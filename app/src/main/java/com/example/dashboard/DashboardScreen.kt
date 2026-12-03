@@ -278,7 +278,7 @@ fun DashboardSuccessState(
     
     var showRepayLoanDialog by remember { mutableStateOf(false) }
     var activeLoanToRepay by remember { mutableStateOf<com.example.models.Loan?>(null) }
-    var isSubmittingRepayment by remember { mutableStateOf(false) }
+    val repaymentPaymentState by viewModel.repaymentPaymentState.collectAsState()
     var isCheckingActiveLoan by remember { mutableStateOf(false) }
 
     var showManualAddContributionDialog by remember { mutableStateOf(false) }
@@ -616,6 +616,7 @@ fun DashboardSuccessState(
                         onSuccess = { loan ->
                             isCheckingActiveLoan = false
                             if (loan != null) {
+                                viewModel.resetRepaymentPaymentState()
                                 activeLoanToRepay = loan
                                 showRepayLoanDialog = true
                             } else {
@@ -791,10 +792,6 @@ fun DashboardSuccessState(
                     viewModel.resetContributionPaymentState()
                     showMakeContributionDialog = false
                 },
-                onCancelWaiting = {
-                    viewModel.cancelWaitingForContribution()
-                    showMakeContributionDialog = false
-                },
                 onRetry = {
                     viewModel.retryContributionPayment()
                 },
@@ -826,8 +823,19 @@ fun DashboardSuccessState(
             RepayLoanDialog(
                 user = user,
                 loan = activeLoanToRepay!!,
-                isSubmitting = isSubmittingRepayment,
-                onDismiss = { showRepayLoanDialog = false },
+                paymentState = repaymentPaymentState,
+                onDismiss = {
+                    viewModel.resetRepaymentPaymentState()
+                    showRepayLoanDialog = false
+                },
+                onRetry = {
+                    viewModel.retryRepaymentPayment()
+                },
+                onSuccessComplete = {
+                    viewModel.resetRepaymentPaymentState()
+                    showRepayLoanDialog = false
+                    onReturnHome()
+                },
                 onSubmit = { amount, phone ->
                     // Format telephone string to standard 254XXXXXXXXX
                     val formattedPhone = when {
@@ -838,20 +846,10 @@ fun DashboardSuccessState(
                         phone.startsWith("1") -> "254$phone"
                         else -> phone
                     }
-                    isSubmittingRepayment = true
-                    viewModel.repayLoan(
+                    viewModel.startRepaymentPayment(
                         loan = activeLoanToRepay!!,
                         amount = amount,
-                        phoneNumber = formattedPhone,
-                        onSuccess = {
-                            isSubmittingRepayment = false
-                            showRepayLoanDialog = false
-                            android.widget.Toast.makeText(context, "STK Push initiated successfully! Please authorize loan repayment of Ksh ${String.format("%,.2f", amount)} on your phone.", android.widget.Toast.LENGTH_LONG).show()
-                        },
-                        onFailure = { errorMsg ->
-                            isSubmittingRepayment = false
-                            android.widget.Toast.makeText(context, "Repayment failed: $errorMsg", android.widget.Toast.LENGTH_LONG).show()
-                        }
+                        phoneNumber = formattedPhone
                     )
                 }
             )
@@ -2118,7 +2116,6 @@ fun MakeContributionDialog(
     user: User,
     paymentState: ContributionPaymentState,
     onDismiss: () -> Unit,
-    onCancelWaiting: () -> Unit,
     onRetry: () -> Unit,
     onSuccessComplete: () -> Unit,
     onSubmit: (Double, String) -> Unit
@@ -2421,19 +2418,21 @@ fun MakeContributionDialog(
                                     fontWeight = FontWeight.Medium
                                 )
 
-                                Spacer(modifier = Modifier.height(24.dp))
+                                Spacer(modifier = Modifier.height(20.dp))
 
-                                OutlinedButton(
-                                    onClick = onCancelWaiting,
+                                Card(
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("contribution_waiting_cancel_button")
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "Cancel / Close",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                        text = "Please complete or cancel the M-Pesa PIN prompt on your phone. This screen will update automatically as soon as Safaricom responds.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                                     )
                                 }
                             }
@@ -2771,8 +2770,10 @@ fun StkPushSimulationDialog(
 fun RepayLoanDialog(
     user: User,
     loan: com.example.models.Loan,
-    isSubmitting: Boolean,
+    paymentState: RepaymentPaymentState,
     onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onSuccessComplete: () -> Unit,
     onSubmit: (Double, String) -> Unit
 ) {
     var isClearEntireLoan by remember { mutableStateOf(true) }
@@ -2782,334 +2783,645 @@ fun RepayLoanDialog(
     var phoneError by remember { mutableStateOf<String?>(null) }
 
     val remaining = loan.remainingBalance
+    val isDispatching = paymentState is RepaymentPaymentState.Dispatching
+    val isWaiting = paymentState is RepaymentPaymentState.WaitingForConfirmation
+    val isBusy = isDispatching || isWaiting
+
+    if (paymentState is RepaymentPaymentState.Success) {
+        LaunchedEffect(paymentState) {
+            kotlinx.coroutines.delay(2500)
+            onSuccessComplete()
+        }
+    }
 
     AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = {
+            if (!isBusy) {
+                if (paymentState is RepaymentPaymentState.Success) {
+                    onSuccessComplete()
+                } else {
+                    onDismiss()
+                }
+            }
+        },
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isBusy,
+            dismissOnClickOutside = !isBusy
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(24.dp)
             .testTag("repay_loan_dialog"),
         content = {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .padding(24.dp)
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Repay Outstanding Loan",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        IconButton(onClick = onDismiss, enabled = !isSubmitting) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Loan details container card (Minimalist, soft-blue high contrast text style)
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFD1E4FF).copy(alpha = 0.3f)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF0061A4).copy(alpha = 0.15f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = "LOAN REPAYMENT STATUS",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                                color = Color(0xFF0061A4)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Total Loan Repayable:",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = "Ksh ${String.format("%,.2f", if (loan.totalRepayment > 0.0) loan.totalRepayment else (loan.principalAmount * 1.10))}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Amount Paid So Far:",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = "Ksh ${String.format("%,.2f", loan.totalPaid)}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color(0xFF0061A4)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Outstanding Balance:",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = "Ksh ${String.format("%,.2f", remaining)}",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.Red.copy(alpha = 0.8f)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            // Progress Bar
-                            LinearProgressIndicator(
-                                progress = { loan.progressPercentage },
+                AnimatedContent(
+                    targetState = paymentState::class,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                    label = "RepaymentStateTransition"
+                ) { _ ->
+                    when (paymentState) {
+                        is RepaymentPaymentState.Input,
+                        is RepaymentPaymentState.Dispatching -> {
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp)),
-                                color = Color(0xFF0061A4),
-                                trackColor = Color(0xFFD1E4FF)
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = "${(loan.progressPercentage * 100).toInt()}% Repaid",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF0061A4),
-                                modifier = Modifier.align(Alignment.End)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Text(
-                        text = "CHOOSE REPAYMENT METHOD",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.fillMaxWidth().align(Alignment.Start)
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Option Cards
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Card(
-                            onClick = { isClearEntireLoan = true },
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                width = if (isClearEntireLoan) 2.dp else 1.dp,
-                                color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                            ),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isClearEntireLoan) Color(0xFFD1E4FF).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                                .testTag("repay_clear_entire_card")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize().padding(8.dp)
+                                    .padding(24.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(
-                                    text = "Clear Full Loan\n(Ksh ${String.format("%,.0f", remaining)})",
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-
-                        Card(
-                            onClick = { isClearEntireLoan = false },
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                width = if (!isClearEntireLoan) 2.dp else 1.dp,
-                                color = if (!isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                            ),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (!isClearEntireLoan) Color(0xFFD1E4FF).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                                .testTag("repay_custom_installment_card")
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize().padding(8.dp)
-                            ) {
-                                Text(
-                                    text = "Pay Custom\nInstallment",
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (!isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (!isClearEntireLoan) {
-                        OutlinedTextField(
-                            value = customAmountText,
-                            onValueChange = {
-                                customAmountText = it
-                                inputError = null
-                            },
-                            label = { Text("Installment Amount (Ksh)") },
-                            placeholder = { Text("Enter amount to pay") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            isError = inputError != null,
-                            modifier = Modifier.fillMaxWidth().testTag("repay_amount_input"),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-
-                        if (inputError != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = inputError ?: "",
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
-                    OutlinedTextField(
-                        value = phoneText,
-                        onValueChange = {
-                            phoneText = it
-                            phoneError = null
-                        },
-                        label = { Text("M-Pesa Phone Number") },
-                        placeholder = { Text("e.g. 0712345678") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        isError = phoneError != null,
-                        modifier = Modifier.fillMaxWidth().testTag("repay_phone_input"),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-
-                    if (phoneError != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = phoneError ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0061A4).copy(alpha = 0.05f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(imageVector = Icons.Default.Info, contentDescription = "Info", tint = Color(0xFF0061A4), modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "This payment will trigger an M-Pesa STK Push request to authorize your transaction.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            enabled = !isSubmitting,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("repay_cancel_button")
-                        ) {
-                            Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                        }
-
-                        Button(
-                            onClick = {
-                                val amount = if (isClearEntireLoan) remaining else customAmountText.toDoubleOrNull()
-                                val phone = phoneText.trim()
-
-                                val isAmountValid = amount != null && amount >= 1.0 && amount <= remaining + 0.01
-                                val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
-
-                                if (!isAmountValid) {
-                                    inputError = if (amount != null && amount > remaining) {
-                                        "Amount cannot exceed outstanding balance of Ksh ${String.format("%,.2f", remaining)}"
-                                    } else {
-                                        "Please enter a valid amount of at least Ksh 1."
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Repay Outstanding Loan",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    IconButton(
+                                        onClick = onDismiss,
+                                        enabled = !isDispatching,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Close",
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
-                                if (!isPhoneValid) {
-                                    phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                // Loan details container card
+                                Card(
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFD1E4FF).copy(alpha = 0.3f)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF0061A4).copy(alpha = 0.15f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Text(
+                                            text = "LOAN REPAYMENT STATUS",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
+                                            color = Color(0xFF0061A4)
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Total Loan Repayable:",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                            )
+                                            Text(
+                                                text = "Ksh ${String.format("%,.2f", if (loan.totalRepayment > 0.0) loan.totalRepayment else (loan.principalAmount * 1.10))}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Amount Paid So Far:",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                            )
+                                            Text(
+                                                text = "Ksh ${String.format("%,.2f", loan.totalPaid)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = Color(0xFF0061A4)
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Outstanding Balance:",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                            )
+                                            Text(
+                                                text = "Ksh ${String.format("%,.2f", remaining)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = Color.Red.copy(alpha = 0.8f)
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(16.dp))
+
+                                        LinearProgressIndicator(
+                                            progress = { loan.progressPercentage },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(8.dp)
+                                                .clip(RoundedCornerShape(4.dp)),
+                                            color = Color(0xFF0061A4),
+                                            trackColor = Color(0xFFD1E4FF)
+                                        )
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        Text(
+                                            text = "${(loan.progressPercentage * 100).toInt()}% Repaid",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFF0061A4),
+                                            modifier = Modifier.align(Alignment.End)
+                                        )
+                                    }
                                 }
 
-                                if (isAmountValid && isPhoneValid && amount != null) {
-                                    onSubmit(amount, phone)
+                                Spacer(modifier = Modifier.height(20.dp))
+
+                                Text(
+                                    text = "CHOOSE REPAYMENT METHOD",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                    modifier = Modifier.fillMaxWidth().align(Alignment.Start)
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Card(
+                                        onClick = { if (!isDispatching) isClearEntireLoan = true },
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            width = if (isClearEntireLoan) 2.dp else 1.dp,
+                                            color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        ),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isClearEntireLoan) Color(0xFFD1E4FF).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(64.dp)
+                                            .testTag("repay_clear_entire_card")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.fillMaxSize().padding(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Clear Full Loan\n(Ksh ${String.format("%,.0f", remaining)})",
+                                                textAlign = TextAlign.Center,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+
+                                    Card(
+                                        onClick = { if (!isDispatching) isClearEntireLoan = false },
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            width = if (!isClearEntireLoan) 2.dp else 1.dp,
+                                            color = if (!isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                        ),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (!isClearEntireLoan) Color(0xFFD1E4FF).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(64.dp)
+                                            .testTag("repay_custom_installment_card")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.fillMaxSize().padding(8.dp)
+                                        ) {
+                                            Text(
+                                                text = "Pay Custom\nInstallment",
+                                                textAlign = TextAlign.Center,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = if (!isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            enabled = !isSubmitting,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("repay_submit_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                            } else {
-                                Text("Repay", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                if (!isClearEntireLoan) {
+                                    OutlinedTextField(
+                                        value = customAmountText,
+                                        onValueChange = {
+                                            customAmountText = it
+                                            inputError = null
+                                        },
+                                        enabled = !isDispatching,
+                                        label = { Text("Installment Amount (Ksh)") },
+                                        placeholder = { Text("Enter amount to pay") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        isError = inputError != null,
+                                        modifier = Modifier.fillMaxWidth().testTag("repay_amount_input"),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+
+                                    if (inputError != null) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = inputError ?: "",
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+
+                                OutlinedTextField(
+                                    value = phoneText,
+                                    onValueChange = {
+                                        phoneText = it
+                                        phoneError = null
+                                    },
+                                    enabled = !isDispatching,
+                                    label = { Text("M-Pesa Phone Number") },
+                                    placeholder = { Text("e.g. 0712345678") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    singleLine = true,
+                                    isError = phoneError != null,
+                                    modifier = Modifier.fillMaxWidth().testTag("repay_phone_input"),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+
+                                if (phoneError != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = phoneError ?: "",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Card(
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0061A4).copy(alpha = 0.05f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(imageVector = Icons.Default.Info, contentDescription = "Info", tint = Color(0xFF0061A4), modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this loan repayment securely.",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismiss,
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("repay_cancel_button")
+                                    ) {
+                                        Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            val amount = if (isClearEntireLoan) remaining else customAmountText.toDoubleOrNull()
+                                            val phone = phoneText.trim()
+
+                                            val isAmountValid = amount != null && amount >= 1.0 && amount <= remaining + 0.01
+                                            val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
+
+                                            if (!isAmountValid) {
+                                                inputError = if (amount != null && amount > remaining) {
+                                                    "Amount cannot exceed outstanding balance of Ksh ${String.format("%,.2f", remaining)}"
+                                                } else {
+                                                    "Please enter a valid amount of at least Ksh 1."
+                                                }
+                                            }
+                                            if (!isPhoneValid) {
+                                                phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
+                                            }
+
+                                            if (isAmountValid && isPhoneValid && amount != null) {
+                                                onSubmit(amount, phone)
+                                            }
+                                        },
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("repay_submit_button"),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
+                                    ) {
+                                        if (isDispatching) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    color = Color.White,
+                                                    strokeWidth = 2.dp
+                                                )
+                                                Text("Sending...", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                            }
+                                        } else {
+                                            Text("Repay", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        is RepaymentPaymentState.WaitingForConfirmation -> {
+                            val pulseTransition = rememberInfiniteTransition(label = "repay_stk_wait_pulse")
+                            val pulseAlpha by pulseTransition.animateFloat(
+                                initialValue = 0.16f,
+                                targetValue = 0.34f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "repayPulseAlpha"
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("repayment_waiting_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha))
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.PhoneAndroid,
+                                        contentDescription = "M-Pesa Prompt Sent",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(20.dp))
+
+                                Text(
+                                    text = "Waiting for Payment Confirmation",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "Ksh ${String.format("%,.2f", paymentState.amount)} • +${paymentState.phoneNumber}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Text(
+                                    text = paymentState.statusMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = "Listening for M-Pesa confirmation (${paymentState.elapsedSeconds}s)...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+
+                                Spacer(modifier = Modifier.height(20.dp))
+
+                                Card(
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Please complete or cancel the M-Pesa PIN prompt on your phone. This screen will update automatically as soon as Safaricom responds.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        is RepaymentPaymentState.Success -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("repayment_success_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981).copy(alpha = 0.14f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Transaction Successful",
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(18.dp))
+
+                                Text(
+                                    text = "Transaction Successful",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = "Ksh ${String.format("%,.2f", paymentState.amount)} loan repayment confirmed from +${paymentState.phoneNumber}.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                if (!paymentState.receiptNumber.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF10B981).copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            text = "M-Pesa Ref: ${paymentState.receiptNumber}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFF047857),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = paymentState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Button(
+                                    onClick = onSuccessComplete,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("repayment_success_done_button")
+                                ) {
+                                    Text(
+                                        text = "Back to Home",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        is RepaymentPaymentState.Failed -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("repayment_failed_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = "Transaction Failed",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Text(
+                                    text = "Payment Not Completed",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Text(
+                                    text = paymentState.errorMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismiss,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("repayment_failed_close_button")
+                                    ) {
+                                        Text("Close", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
+
+                                    Button(
+                                        onClick = onRetry,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("repayment_failed_retry_button")
+                                    ) {
+                                        Text("Try Again", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
+                                }
                             }
                         }
                     }

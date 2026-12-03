@@ -179,22 +179,27 @@ class MpesaService {
     const logPrefix = `[${cid}]`;
 
     const numericAmount = Number(amount);
-    if (!phoneNumber || isNaN(numericAmount) || numericAmount <= 0) {
-      throw new Error('Valid phone number and positive amount are required');
+    if (!phoneNumber || isNaN(numericAmount) || numericAmount < 1) {
+      const err = new Error('Valid phone number and amount of at least KES 1 are required');
+      err.statusCode = 400;
+      throw err;
     }
 
     const isDevMode = env.mpesa.developmentMode;
     const formattedPhone = darajaClient.formatPhoneNumber(phoneNumber);
+    if (!/^254[17]\d{8}$/.test(formattedPhone)) {
+      const err = new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
+      err.statusCode = 400;
+      throw err;
+    }
+
     const { exactDate, exactTime } = this.getFormattedDateTime();
 
     logger.info(`${logPrefix} [MPESA SERVICE] Initiating STK Push (${isDevMode ? 'DEV MODE' : 'PRODUCTION MODE'}) for Member: ${userId}, Phone: ${formattedPhone}, Amount: Ksh ${numericAmount}, Type: ${type}`);
 
     const transactionId = `TX_${Date.now()}_${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
-    let merchantRequestId = `MR_${Date.now()}`;
-    let checkoutRequestId = `WS_${Date.now()}`;
-
-    const transactionData = {
+    const buildTransactionDoc = ({ merchantRequestId, checkoutRequestId, status = 'PENDING', resultDesc = null }) => ({
       transactionId,
       memberId: userId || 'ANONYMOUS',
       memberName: memberName || 'Member',
@@ -208,8 +213,8 @@ class MpesaService {
       OriginatorConversationID: null,
       MpesaReceiptNumber: null,
       ResultCode: null,
-      ResultDescription: null,
-      Status: 'PENDING',
+      ResultDescription: resultDesc,
+      Status: status,
       retryCount: 0,
       isCallbackReceived: false,
       isFinancialRecorded: false,
@@ -221,17 +226,19 @@ class MpesaService {
       exactDate,
       exactTime,
       serverTimestamp: Timestamp ? Timestamp.now() : new Date().toISOString(),
-    };
-
-    if (initialized && db) {
-      await db.collection('payment_transactions').doc(transactionId).set(transactionData);
-    } else {
-      inMemoryTransactions.set(transactionId, transactionData);
-    }
-
-    logger.info(`${logPrefix} [PAYMENT TRANSACTIONS] Recorded PENDING transaction #${transactionId}`);
+    });
 
     if (isDevMode) {
+      const merchantRequestId = `MR_${Date.now()}`;
+      const checkoutRequestId = `WS_${Date.now()}`;
+      const transactionData = buildTransactionDoc({ merchantRequestId, checkoutRequestId });
+
+      if (initialized && db) {
+        await db.collection('payment_transactions').doc(transactionId).set(transactionData);
+      } else {
+        inMemoryTransactions.set(transactionId, transactionData);
+      }
+
       logger.info(`${logPrefix} [STK DEV MODE] Returning simulated pending STK response`);
       return {
         success: true,
@@ -246,7 +253,8 @@ class MpesaService {
       };
     }
 
-    // PRODUCTION MODE: Call real Safaricom Daraja API
+    // PRODUCTION MODE: Dispatch Daraja STK Push first (cached OAuth + keep-alive),
+    // then persist the PENDING transaction once with real CheckoutRequestID (1 Firestore write instead of 2).
     try {
       const darajaRes = await darajaClient.initiateStkPush({
         phoneNumber: formattedPhone,
@@ -256,23 +264,17 @@ class MpesaService {
         correlationId: cid,
       });
 
-      merchantRequestId = darajaRes.MerchantRequestID || merchantRequestId;
-      checkoutRequestId = darajaRes.CheckoutRequestID || checkoutRequestId;
-
-      const updateData = {
-        MerchantRequestID: merchantRequestId,
-        CheckoutRequestID: checkoutRequestId,
-        updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-      };
+      const merchantRequestId = darajaRes.MerchantRequestID || `MR_${Date.now()}`;
+      const checkoutRequestId = darajaRes.CheckoutRequestID || `WS_${Date.now()}`;
+      const transactionData = buildTransactionDoc({ merchantRequestId, checkoutRequestId });
 
       if (initialized && db) {
-        await db.collection('payment_transactions').doc(transactionId).update(updateData);
+        await db.collection('payment_transactions').doc(transactionId).set(transactionData);
       } else {
-        const existing = inMemoryTransactions.get(transactionId);
-        inMemoryTransactions.set(transactionId, { ...existing, ...updateData });
+        inMemoryTransactions.set(transactionId, transactionData);
       }
 
-      logger.info(`${logPrefix} [STK PRODUCTION] Dispatch successful. CheckoutRequestID=${checkoutRequestId}`);
+      logger.info(`${logPrefix} [STK PRODUCTION] Dispatch successful. Transaction=${transactionId}, CheckoutRequestID=${checkoutRequestId}`);
 
       return {
         success: true,
@@ -288,17 +290,19 @@ class MpesaService {
     } catch (error) {
       logger.error(`${logPrefix} [STK PRODUCTION ERROR] STK Push failed: ${error.message}`);
 
-      const failData = {
-        Status: 'FAILED',
-        ResultDescription: error.message,
-        updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-      };
+      const failedData = buildTransactionDoc({
+        merchantRequestId: `MR_${Date.now()}`,
+        checkoutRequestId: `WS_${Date.now()}`,
+        status: 'FAILED',
+        resultDesc: error.message,
+      });
 
       if (initialized && db) {
-        await db.collection('payment_transactions').doc(transactionId).update(failData);
+        db.collection('payment_transactions').doc(transactionId).set(failedData).catch((persistErr) => {
+          logger.warn(`${logPrefix} [PAYMENT TRANSACTIONS] Failed to log failed STK attempt: ${persistErr.message}`);
+        });
       } else {
-        const existing = inMemoryTransactions.get(transactionId);
-        inMemoryTransactions.set(transactionId, { ...existing, ...failData });
+        inMemoryTransactions.set(transactionId, failedData);
       }
 
       throw error;

@@ -429,115 +429,186 @@ class FinancialService {
   }
 
   /**
-   * 4. Approve Loan (Treasurer / Admin)
+   * 4. Approve Loan = Immediate Manual Disbursement (Treasurer / Admin)
    */
   async approveLoan({ loanId, performedBy = 'ADMIN' }) {
-    if (!loanId) throw new Error('Loan ID is required for approval');
-    logger.info(`[FINANCIAL CORE] Approving Loan: ${loanId} by ${performedBy}`);
+    if (!loanId) {
+      const err = new Error('Loan ID is required for approval');
+      err.statusCode = 400;
+      throw err;
+    }
+    logger.info(`[FINANCIAL CORE] Approving & Disbursing Loan: ${loanId} by ${performedBy}`);
 
     if (!initialized || !db) {
-      return { success: true, loanId, status: 'APPROVED' };
+      return { success: true, loanId, status: 'APPROVED', isDisbursed: true };
     }
 
     try {
       return await db.runTransaction(async (transaction) => {
+        // --- ALL READS FIRST (Firestore requires all reads before any writes) ---
         const loanRef = db.collection('loans').doc(loanId);
-        const loanDoc = await transaction.get(loanRef);
+        const summaryRef = db.collection('summary').doc('statistics');
+        const configRef = db.collection('config').doc('global');
+
+        const [loanDoc, summaryDoc, configDoc] = await Promise.all([
+          transaction.get(loanRef),
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
 
         if (!loanDoc.exists) {
-          throw new Error(`Loan with ID ${loanId} does not exist`);
+          const err = new Error(`Loan with ID ${loanId} does not exist`);
+          err.statusCode = 404;
+          throw err;
         }
 
         const loan = loanDoc.data();
-        if (loan.status === 'APPROVED' || loan.status === 'DISBURSED') {
-          throw new Error(`Loan #${loanId} is already approved or disbursed`);
-        }
-        if (loan.status === 'DENIED') {
-          throw new Error(`Cannot approve loan #${loanId} because it was previously denied`);
-        }
-        if (loan.status === 'CLEARED') {
-          throw new Error(`Cannot approve loan #${loanId} because it is already cleared`);
+        const statusUpper = String(loan.status || 'PENDING').trim().toUpperCase();
+        if (statusUpper !== 'PENDING') {
+          const err = new Error(`Loan #${loanId} has already been processed (status: ${loan.status})`);
+          err.statusCode = 409;
+          throw err;
         }
 
-        const principal = Number(loan.principalAmount) || 0;
+        const principal = Number(loan.principalAmount || loan.amount || loan.loanAmount || 0);
+        if (!Number.isFinite(principal) || principal <= 0) {
+          const err = new Error(`Loan #${loanId} has an invalid principal amount`);
+          err.statusCode = 400;
+          throw err;
+        }
+
         const totalRepayment = Number(loan.totalRepayment) || (principal * 1.10);
+        const targetMemberId = loan.memberId || loan.applicantId || loan.userId || loan.applicantUid || '';
+        const targetMemberName = loan.memberName || loan.applicantName || loan.applicantFullName || 'Member';
 
-        // Check Treasury Cash
-        const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const memberProfileRef = targetMemberId ? db.collection('member_profiles').doc(targetMemberId) : null;
+        const memberProfileDoc = memberProfileRef ? await transaction.get(memberProfileRef) : null;
 
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
+        // Check Treasury Cash (config/global is primary live balance, summary/statistics stays synchronized)
+        const currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
+        const currentConfig = configDoc.exists ? configDoc.data() : {};
+        const hasConfigBalance = configDoc.exists && currentConfig.totalBalance !== undefined;
+        const before = hasConfigBalance
+          ? Number(currentConfig.totalBalance || 0)
+          : Number(currentSummary.availableTreasuryCash || 0);
 
         if (before < principal) {
-          throw new Error(`Insufficient treasury cash to disburse loan. Available: Ksh ${before}, Requested: Ksh ${principal}`);
+          const err = new Error(`Insufficient treasury cash to disburse loan. Available: Ksh ${before}, Requested: Ksh ${principal}`);
+          err.statusCode = 400;
+          throw err;
         }
 
         const after = before - principal;
+        const nowMs = Date.now();
+        const { date, exactDate, exactTime } = this.getFormattedDateTime();
 
         // Update Summary
+        const nextOutstanding = Number(currentSummary.outstandingLoans || 0) + totalRepayment;
         currentSummary.availableTreasuryCash = after;
-        currentSummary.outstandingLoans = (currentSummary.outstandingLoans || 0) + totalRepayment;
-        currentSummary.totalLoansDisbursed = (currentSummary.totalLoansDisbursed || 0) + principal;
-        currentSummary.totalAssets = after + currentSummary.outstandingLoans;
-        currentSummary.pendingLoans = Math.max(0, (currentSummary.pendingLoans || 1) - 1);
-        currentSummary.approvedLoans = (currentSummary.approvedLoans || 0) + 1;
+        currentSummary.outstandingLoans = nextOutstanding;
+        currentSummary.totalLoansDisbursed = Number(currentSummary.totalLoansDisbursed || 0) + principal;
+        currentSummary.totalAssets = after + nextOutstanding;
+        currentSummary.pendingLoans = Math.max(0, Number(currentSummary.pendingLoans || 1) - 1);
+        currentSummary.approvedLoans = Number(currentSummary.approvedLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
 
+        const nextConfigActiveLoans = Number(currentConfig.activeLoans || 0) + principal;
+
+        // --- ALL WRITES AFTER READS ---
         transaction.set(summaryRef, currentSummary, { merge: true });
 
-        // Update Member Financial Profile
-        const memberProfileRef = db.collection('member_profiles').doc(loan.memberId);
-        const memberProfileDoc = await transaction.get(memberProfileRef);
-        let profile = memberProfileDoc.exists
-          ? memberProfileDoc.data()
-          : this.getDefaultMemberProfile(loan.memberId, loan.memberName);
+        transaction.set(configRef, {
+          totalBalance: after,
+          activeLoans: nextConfigActiveLoans,
+          totalExpectedBalance: after + nextConfigActiveLoans,
+          numActiveLoans: Number(currentConfig.numActiveLoans || 0) + 1,
+          numPendingLoans: Math.max(0, Number(currentConfig.numPendingLoans || 1) - 1),
+          lastUpdated: nowMs,
+        }, { merge: true });
 
-        profile.totalLoans = (profile.totalLoans || 0) + principal;
-        profile.outstandingBalance = (profile.outstandingBalance || 0) + totalRepayment;
-        profile.activeLoanId = loanId;
-        profile.lastActivity = Timestamp.now();
-        profile.updatedAt = Timestamp.now();
+        if (memberProfileRef) {
+          const profile = (memberProfileDoc && memberProfileDoc.exists)
+            ? memberProfileDoc.data()
+            : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
 
-        transaction.set(memberProfileRef, profile, { merge: true });
+          profile.totalLoans = Number(profile.totalLoans || 0) + principal;
+          profile.outstandingBalance = Number(profile.outstandingBalance || 0) + totalRepayment;
+          profile.activeLoanId = loanId;
+          profile.lastActivity = Timestamp.now();
+          profile.updatedAt = Timestamp.now();
 
-        // Update Loan Document
+          transaction.set(memberProfileRef, profile, { merge: true });
+        }
+
+        // Update Loan Document (immediate manual disbursement)
+        const approvedNow = Timestamp.now();
         transaction.update(loanRef, {
           status: 'APPROVED',
+          isDisbursed: true,
+          disbursementMethod: 'MANUAL_TREASURER',
           balanceRemaining: totalRepayment,
-          approvedAt: Timestamp.now(),
+          approvedAt: approvedNow,
           approvedBy: performedBy,
-          updatedAt: Timestamp.now(),
+          disbursedAt: approvedNow,
+          disbursedBy: performedBy,
+          approvedExactDate: exactDate,
+          approvedExactTime: exactTime,
+          updatedAt: approvedNow,
         });
 
         // Ledger Entry
         const ledgerRef = db.collection('ledger').doc();
-        const { date, exactDate, exactTime } = this.getFormattedDateTime();
         transaction.set(ledgerRef, {
           ledgerId: ledgerRef.id,
           transactionType: 'LOAN_DISBURSAL',
-          memberId: loan.memberId,
-          memberName: loan.memberName,
+          relatedDocumentId: loanId,
+          memberId: targetMemberId,
+          memberName: targetMemberName,
           performedBy,
           amount: principal,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
           receiptNumber: `DISB_${loanId}`,
-          paymentMethod: 'SYSTEM_TRANSFER',
+          paymentMethod: 'MANUAL_TREASURER',
+          source: 'Treasurer',
           referenceId: loanId,
-          notes: `Loan Disbursal for Loan #${loanId}`,
+          notes: `Loan approved and disbursed by treasurer for ${targetMemberName} (Loan #${loanId})`,
           date,
           exactDate,
           exactTime,
           serverTimestamp: Timestamp.now(),
         });
 
+        // Activity & Notification Logs
+        const activityRef = db.collection('activities').doc();
+        transaction.set(activityRef, {
+          id: activityRef.id,
+          userId: targetMemberId || performedBy,
+          userName: performedBy,
+          activityType: 'Loan Approval',
+          amount: principal,
+          details: `Treasurer ${performedBy} approved & disbursed loan of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}`,
+          timestamp: nowMs,
+          dateStr: exactDate,
+          isTreasuryAction: true,
+        });
+
+        const notifRef = db.collection('notifications').doc();
+        transaction.set(notifRef, {
+          id: notifRef.id,
+          title: 'Loan Approved & Disbursed',
+          message: `Treasurer ${performedBy} approved a loan of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}.`,
+          timestamp: nowMs,
+          senderName: performedBy,
+          type: 'loan_decision',
+        });
+
         // Audit Log
         const auditRef = db.collection('audit_logs').doc();
         transaction.set(auditRef, {
-          action: 'LOAN_APPROVED',
+          action: 'LOAN_APPROVED_AND_DISBURSED',
           performedBy,
-          targetMember: loan.memberId,
+          targetMember: targetMemberId,
           targetDocument: `loans/${loanId}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
@@ -548,8 +619,10 @@ class FinancialService {
           success: true,
           loanId,
           status: 'APPROVED',
+          isDisbursed: true,
           principalAmount: principal,
           totalRepayment,
+          treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
         };
       });

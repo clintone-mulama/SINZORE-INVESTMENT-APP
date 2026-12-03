@@ -57,6 +57,37 @@ sealed interface ContributionPaymentState {
     ) : ContributionPaymentState
 }
 
+sealed interface RepaymentPaymentState {
+    object Input : RepaymentPaymentState
+    data class Dispatching(
+        val loanId: String,
+        val amount: Double,
+        val phoneNumber: String
+    ) : RepaymentPaymentState
+    data class WaitingForConfirmation(
+        val loanId: String,
+        val amount: Double,
+        val phoneNumber: String,
+        val transactionId: String? = null,
+        val checkoutRequestId: String? = null,
+        val statusMessage: String = "M-Pesa prompt sent to your phone. Enter your M-Pesa PIN to confirm.",
+        val elapsedSeconds: Int = 0
+    ) : RepaymentPaymentState
+    data class Success(
+        val loanId: String,
+        val amount: Double,
+        val phoneNumber: String,
+        val receiptNumber: String? = null,
+        val message: String = "Your loan repayment has been confirmed and recorded."
+    ) : RepaymentPaymentState
+    data class Failed(
+        val loanId: String,
+        val amount: Double,
+        val phoneNumber: String,
+        val errorMessage: String
+    ) : RepaymentPaymentState
+}
+
 class DashboardViewModel(
     val preferencesManager: PreferencesManager
 ) : ViewModel() {
@@ -108,9 +139,16 @@ class DashboardViewModel(
     private var contributionsListenerRegistration: ListenerRegistration? = null
     private var paymentTxListenerRegistration: ListenerRegistration? = null
     private var contributionJob: Job? = null
+    private var repaymentTxListenerRegistration: ListenerRegistration? = null
+    private var repaymentJob: Job? = null
 
     private val _contributionPaymentState = MutableStateFlow<ContributionPaymentState>(ContributionPaymentState.Input)
     val contributionPaymentState: StateFlow<ContributionPaymentState> = _contributionPaymentState.asStateFlow()
+
+    private val _repaymentPaymentState = MutableStateFlow<RepaymentPaymentState>(RepaymentPaymentState.Input)
+    val repaymentPaymentState: StateFlow<RepaymentPaymentState> = _repaymentPaymentState.asStateFlow()
+
+    private val approvingLoanIds = mutableSetOf<String>()
 
     private val appStartTime = System.currentTimeMillis()
     private val notifiedIds = mutableSetOf<String>()
@@ -462,6 +500,23 @@ class DashboardViewModel(
         _contributionPaymentState.value = ContributionPaymentState.Input
     }
 
+    private fun stopRepaymentTracking() {
+        repaymentJob?.cancel()
+        repaymentJob = null
+        repaymentTxListenerRegistration?.remove()
+        repaymentTxListenerRegistration = null
+    }
+
+    fun retryRepaymentPayment() {
+        stopRepaymentTracking()
+        _repaymentPaymentState.value = RepaymentPaymentState.Input
+    }
+
+    fun resetRepaymentPaymentState() {
+        stopRepaymentTracking()
+        _repaymentPaymentState.value = RepaymentPaymentState.Input
+    }
+
     fun applyLoan(amount: Double, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
             onFailure("User profile is not loaded.")
@@ -641,9 +696,9 @@ class DashboardViewModel(
                 }
             }
 
-            // Bounded polling fallback (gives Safaricom time to display PIN prompt before first query)
+            // Bounded polling fallback (exceeds Safaricom STK prompt expiry window so app never times out early)
             val startMillis = System.currentTimeMillis()
-            val maxWaitMillis = 85_000L
+            val maxWaitMillis = 180_000L
             val initialGraceMillis = 5_000L
             val pollIntervalMillis = 3_500L
 
@@ -770,7 +825,7 @@ class DashboardViewModel(
             var failureReason = "M-Pesa confirmation is still pending. If you completed the PIN prompt, your balance will update automatically once Safaricom confirms."
 
             delay(5000)
-            val maxAttempts = 22
+            val maxAttempts = 50
             for (attempt in 1..maxAttempts) {
                 val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
                     checkoutRequestId = checkoutReqId,
@@ -859,29 +914,56 @@ class DashboardViewModel(
             }
     }
 
-    fun repayLoan(
+    fun startRepaymentPayment(
         loan: com.example.models.Loan,
         amount: Double,
-        phoneNumber: String,
-        onSuccess: () -> Unit,
-        onFailure: (String) -> Unit
+        phoneNumber: String
     ) {
-        val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+        val currentState = _repaymentPaymentState.value
+        if (repaymentJob?.isActive == true ||
+            currentState is RepaymentPaymentState.Dispatching ||
+            currentState is RepaymentPaymentState.WaitingForConfirmation
+        ) {
             return
         }
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
-            onFailure("Please enter a valid repayment amount greater than zero.")
+
+        val user = currentUser ?: run {
+            _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                loanId = loan.id,
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "User profile is not loaded. Please try again."
+            )
+            return
+        }
+        if (amount < 1.0 || amount.isNaN() || amount.isInfinite()) {
+            _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                loanId = loan.id,
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "Please enter a valid repayment amount of at least Ksh 1."
+            )
             return
         }
         val remaining = loan.remainingBalance
         if (amount > remaining + 0.01) {
-            onFailure("Repayment amount KES ${String.format("%,.2f", amount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}.")
+            _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                loanId = loan.id,
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "Repayment amount KES ${String.format("%,.2f", amount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}."
+            )
             return
         }
 
-        viewModelScope.launch {
-            // 1. Dispatch production M-Pesa STK Push via authenticated Render backend
+        stopRepaymentTracking()
+        _repaymentPaymentState.value = RepaymentPaymentState.Dispatching(
+            loanId = loan.id,
+            amount = amount,
+            phoneNumber = phoneNumber
+        )
+
+        repaymentJob = viewModelScope.launch {
             val response = com.example.payments.DarajaService.initiateStkPush(
                 amount = amount,
                 phoneNumber = phoneNumber,
@@ -892,52 +974,172 @@ class DashboardViewModel(
                 memberId = user.uid,
                 memberName = user.fullName
             )
+
+            if (!isActive) return@launch
+
             if (!response.isSuccessful) {
-                onFailure(response.message)
+                _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                    loanId = loan.id,
+                    amount = amount,
+                    phoneNumber = phoneNumber,
+                    errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                        resultCode = null,
+                        status = "FAILED",
+                        resultDesc = response.message
+                    )
+                )
                 return@launch
             }
 
             val checkoutReqId = response.checkoutRequestId ?: ""
             val backendTxId = response.transactionId
 
-            // 2. Poll backend (which checks confirmed Safaricom callback state first, then queries Daraja STK Query)
-            var isConfirmed = false
-            var failureReason = "M-Pesa confirmation is still pending. If you completed the PIN prompt, your loan balance will update automatically once Safaricom confirms."
+            _repaymentPaymentState.value = RepaymentPaymentState.WaitingForConfirmation(
+                loanId = loan.id,
+                amount = amount,
+                phoneNumber = phoneNumber,
+                transactionId = backendTxId,
+                checkoutRequestId = checkoutReqId,
+                statusMessage = "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm.",
+                elapsedSeconds = 0
+            )
 
-            delay(5000)
-            val maxAttempts = 22
-            for (attempt in 1..maxAttempts) {
+            // Observe backend transaction record in Firestore for instant Safaricom callback updates
+            if (!backendTxId.isNullOrBlank()) {
+                try {
+                    repaymentTxListenerRegistration = firestore.collection("payment_transactions")
+                        .document(backendTxId)
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                repaymentTxListenerRegistration?.remove()
+                                repaymentTxListenerRegistration = null
+                                return@addSnapshotListener
+                            }
+                            if (snapshot != null && snapshot.exists()) {
+                                val status = snapshot.getString("Status")?.trim()?.uppercase()
+                                val rawResultCode = snapshot.get("ResultCode")?.toString()?.trim()
+                                val resultDesc = snapshot.getString("ResultDescription")
+                                val receipt = snapshot.getString("MpesaReceiptNumber")
+
+                                if (status == "SUCCESS" || rawResultCode == "0") {
+                                    stopRepaymentTracking()
+                                    _repaymentPaymentState.value = RepaymentPaymentState.Success(
+                                        loanId = loan.id,
+                                        amount = amount,
+                                        phoneNumber = phoneNumber,
+                                        receiptNumber = receipt
+                                    )
+                                } else if (!com.example.payments.DarajaService.isStillProcessing(rawResultCode, status, resultDesc) &&
+                                    status in listOf("FAILED", "CANCELLED", "TIMEOUT")
+                                ) {
+                                    stopRepaymentTracking()
+                                    _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                                        loanId = loan.id,
+                                        amount = amount,
+                                        phoneNumber = phoneNumber,
+                                        errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                                            resultCode = rawResultCode,
+                                            status = status,
+                                            resultDesc = resultDesc
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                } catch (_: Exception) {
+                    // Fallback seamlessly to bounded backend STK query polling below
+                }
+            }
+
+            // Bounded polling fallback matching Safaricom's full STK PIN expiry window (180s)
+            val startMillis = System.currentTimeMillis()
+            val maxWaitMillis = 180_000L
+            val initialGraceMillis = 5_000L
+            val pollIntervalMillis = 3_500L
+
+            var elapsedBeforeFirstQuery = 0L
+            while (isActive && elapsedBeforeFirstQuery < initialGraceMillis) {
+                delay(1_000L)
+                elapsedBeforeFirstQuery = System.currentTimeMillis() - startMillis
+                val current = _repaymentPaymentState.value
+                if (current !is RepaymentPaymentState.WaitingForConfirmation) return@launch
+                _repaymentPaymentState.value = current.copy(
+                    elapsedSeconds = (elapsedBeforeFirstQuery / 1000L).toInt()
+                )
+            }
+
+            while (isActive && (System.currentTimeMillis() - startMillis) < maxWaitMillis) {
+                val currentBeforePoll = _repaymentPaymentState.value
+                if (currentBeforePoll !is RepaymentPaymentState.WaitingForConfirmation) return@launch
+
                 val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
                     checkoutRequestId = checkoutReqId,
                     transactionId = backendTxId
                 )
+
+                if (!isActive) return@launch
+                if (_repaymentPaymentState.value !is RepaymentPaymentState.WaitingForConfirmation) return@launch
+
                 val isPending = !queryResult.isCompleted ||
                     com.example.payments.DarajaService.isStillProcessing(
-                        queryResult.resultCode,
-                        queryResult.status,
-                        queryResult.resultDesc
+                        resultCode = queryResult.resultCode,
+                        status = queryResult.status,
+                        resultDesc = queryResult.resultDesc
                     )
+
                 if (!isPending) {
                     if (queryResult.isSuccessful) {
-                        isConfirmed = true
+                        stopRepaymentTracking()
+                        _repaymentPaymentState.value = RepaymentPaymentState.Success(
+                            loanId = loan.id,
+                            amount = amount,
+                            phoneNumber = phoneNumber,
+                            receiptNumber = queryResult.mpesaReceiptNumber
+                        )
                     } else {
-                        failureReason = com.example.payments.DarajaService.mapFailureMessage(
-                            queryResult.resultCode,
-                            queryResult.status,
-                            queryResult.resultDesc
+                        stopRepaymentTracking()
+                        _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                            loanId = loan.id,
+                            amount = amount,
+                            phoneNumber = phoneNumber,
+                            errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                                resultCode = queryResult.resultCode,
+                                status = queryResult.status,
+                                resultDesc = queryResult.resultDesc
+                            )
                         )
                     }
-                    break
+                    return@launch
                 }
-                delay(3500)
+
+                // Still pending / 4999 ("still under processing") — stay locked in WaitingForConfirmation
+                val pollStepStart = System.currentTimeMillis()
+                while (isActive && (System.currentTimeMillis() - pollStepStart) < pollIntervalMillis &&
+                    (System.currentTimeMillis() - startMillis) < maxWaitMillis
+                ) {
+                    delay(1_000L)
+                    val waitingState = _repaymentPaymentState.value
+                    if (waitingState !is RepaymentPaymentState.WaitingForConfirmation) return@launch
+                    val elapsedSec = ((System.currentTimeMillis() - startMillis) / 1000L).toInt()
+                    _repaymentPaymentState.value = waitingState.copy(
+                        elapsedSeconds = elapsedSec,
+                        statusMessage = if (elapsedSec >= 15) {
+                            "Waiting for M-Pesa confirmation... Please complete the PIN prompt on your phone."
+                        } else {
+                            "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm."
+                        }
+                    )
+                }
             }
 
-            if (isConfirmed) {
-                // Backend atomically recorded repayment, loan balance/status, config/global, ledger,
-                // activity, and notification; active Firestore snapshot listeners update UI automatically.
-                onSuccess()
-            } else {
-                onFailure(failureReason)
+            if (isActive && _repaymentPaymentState.value is RepaymentPaymentState.WaitingForConfirmation) {
+                stopRepaymentTracking()
+                _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                    loanId = loan.id,
+                    amount = amount,
+                    phoneNumber = phoneNumber,
+                    errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your loan balance will update shortly once Safaricom confirms."
+                )
             }
         }
     }
@@ -1283,6 +1485,9 @@ class DashboardViewModel(
             onFailure("Only Treasurers can approve loans.")
             return
         }
+        if (!approvingLoanIds.add(loanId)) {
+            return
+        }
 
         val configRef = firestore.collection("config").document("global")
         val loanRef = firestore.collection("loans").document(loanId)
@@ -1300,10 +1505,22 @@ class DashboardViewModel(
             val configSnapshot = transaction.get(configRef)
             val loanSnapshot = transaction.get(loanRef)
 
+            if (!loanSnapshot.exists()) {
+                throw Exception("Loan record no longer exists.")
+            }
+
+            val currentStatus = (loanSnapshot.getString("status") ?: "PENDING").uppercase(Locale.getDefault())
+            if (currentStatus != "PENDING") {
+                throw Exception("This loan has already been processed (status: $currentStatus).")
+            }
+
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
+            val numActiveLoansVal = (configSnapshot.getLong("numActiveLoans") ?: 0L).toInt()
+            val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
+            val totalRepayment = loanSnapshot.getDouble("totalRepayment") ?: (principal * 1.10)
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
@@ -1314,20 +1531,31 @@ class DashboardViewModel(
                 throw Exception("Insufficient Available Treasury Cash to approve this loan (Requires KES ${String.format("%,.2f", principal)}, Available KES ${String.format("%,.2f", totalBalance)}).")
             }
 
-            // 1. Update Loan Document
+            val nextBalance = totalBalance - principal
+            val nextActiveLoans = activeLoansVal + principal
+
+            // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
                 "status" to "APPROVED",
+                "isDisbursed" to true,
+                "disbursementMethod" to "MANUAL_TREASURER",
+                "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
-                "approvedAt" to Date(),
+                "disbursedBy" to user.fullName,
+                "approvedAt" to now,
+                "disbursedAt" to now,
                 "approvedExactDate" to exactDateStr,
                 "approvedExactTime" to exactTimeStr,
-                "decisionDate" to Date()
+                "decisionDate" to now
             ))
 
             // 2. Update Global Config
             transaction.update(configRef, mapOf(
-                "totalBalance" to totalBalance - principal,
-                "activeLoans" to activeLoansVal + principal,
+                "totalBalance" to nextBalance,
+                "activeLoans" to nextActiveLoans,
+                "totalExpectedBalance" to (nextBalance + nextActiveLoans),
+                "numActiveLoans" to (numActiveLoansVal + 1),
+                "numPendingLoans" to (numPendingLoansVal - 1).coerceAtLeast(0),
                 "lastUpdated" to System.currentTimeMillis()
             ))
 
@@ -1341,11 +1569,11 @@ class DashboardViewModel(
                 performedBy = user.fullName,
                 amount = principal,
                 treasuryBalanceBefore = totalBalance,
-                treasuryBalanceAfter = totalBalance - principal,
-                paymentMethod = "Internal Transfer",
-                receiptNumber = "",
+                treasuryBalanceAfter = nextBalance,
+                paymentMethod = "Manual Treasurer Disbursement",
+                receiptNumber = "DISB_$loanId",
                 source = "Treasurer",
-                notes = "Approved loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
@@ -1353,7 +1581,7 @@ class DashboardViewModel(
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
-            // 2. Treasurer's official treasury activities log
+            // 4. Treasurer's official treasury activities log
             val treasuryActivityDocRef = firestore.collection("activities").document()
             val treasuryActivity = com.example.models.UserActivity(
                 id = treasuryActivityDocRef.id,
@@ -1361,7 +1589,7 @@ class DashboardViewModel(
                 userName = user.fullName,
                 activityType = "Loan Approval",
                 amount = principal,
-                details = "Treasurer ${user.fullName} approved loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,
@@ -1369,14 +1597,16 @@ class DashboardViewModel(
             )
             transaction.set(treasuryActivityDocRef, treasuryActivity)
         }.addOnSuccessListener {
+            approvingLoanIds.remove(loanId)
             addNotification(
-                title = "Loan Approved",
+                title = "Loan Approved & Disbursed",
                 message = "Treasurer ${user.fullName} approved a loan of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName.",
                 type = "loan_decision",
                 senderName = user.fullName
             )
             onSuccess()
         }.addOnFailureListener { e ->
+            approvingLoanIds.remove(loanId)
             onFailure(e.localizedMessage ?: "Failed to approve loan.")
         }
     }
@@ -1689,6 +1919,7 @@ class DashboardViewModel(
     override fun onCleared() {
         super.onCleared()
         stopContributionTracking()
+        stopRepaymentTracking()
         cleanupListeners()
     }
 }

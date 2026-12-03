@@ -1,6 +1,12 @@
+const https = require('https');
 const axios = require('axios');
 const env = require('../config/env');
 const logger = require('../utils/logger');
+
+const safaricomHttpsAgent = new https.Agent({
+  keepAlive: true,
+  maxSockets: 20,
+});
 
 class DarajaClient {
   constructor() {
@@ -24,9 +30,10 @@ class DarajaClient {
       b2c: `${this.baseUrl}/mpesa/b2c/v1/paymentrequest`,
     };
 
-    // OAuth token caching
+    // OAuth token caching + in-flight deduplication
     this.accessToken = null;
     this.tokenExpiresAt = 0;
+    this.tokenInFlightPromise = null;
   }
 
   /**
@@ -49,6 +56,7 @@ class DarajaClient {
 
   /**
    * Generates or fetches cached OAuth token from Safaricom Daraja API
+   * (with 120-second safety margin and concurrent request coalescing)
    */
   async getAccessToken(correlationId = '', forceRefresh = false) {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
@@ -57,40 +65,66 @@ class DarajaClient {
       throw new Error('Daraja Consumer Key and Consumer Secret are not configured');
     }
 
-    // Reuse valid token if available (with 60-second safety margin)
-    if (!forceRefresh && this.accessToken && Date.now() < this.tokenExpiresAt - 60000) {
+    // Reuse valid token if available (with 120-second safety margin)
+    if (!forceRefresh && this.accessToken && Date.now() < this.tokenExpiresAt - 120000) {
       logger.info(`${logPrefix}[DARAJA OAUTH] Using cached access token`);
       return this.accessToken;
     }
 
-    try {
-      logger.info(`${logPrefix}[DARAJA OAUTH] Fetching new access token from ${this.baseUrl}`);
-      const authHeader = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
-      const response = await axios.get(this.endpoints.oauth, {
-        headers: {
-          Authorization: `Basic ${authHeader}`,
-          Accept: 'application/json',
-        },
-        timeout: 15000,
-      });
-
-      if (!response.data || !response.data.access_token) {
-        throw new Error('OAuth response did not include an access token');
-      }
-
-      this.accessToken = response.data.access_token;
-      const expiresInSeconds = parseInt(response.data.expires_in, 10) || 3599;
-      this.tokenExpiresAt = Date.now() + (expiresInSeconds * 1000);
-
-      logger.info(`${logPrefix}[DARAJA OAUTH] New access token cached. Valid for ${expiresInSeconds}s`);
-      return this.accessToken;
-    } catch (error) {
-      this.accessToken = null;
-      this.tokenExpiresAt = 0;
-      const errMsg = error.response?.data?.errorMessage || error.message || 'OAuth request failed';
-      logger.error(`${logPrefix}[DARAJA OAUTH ERROR] Failed to fetch access token: ${errMsg}`);
-      throw new Error(`Daraja Authentication Failed: ${errMsg}`);
+    // Coalesce concurrent OAuth requests so simultaneous STK dispatches share one round-trip
+    if (!forceRefresh && this.tokenInFlightPromise) {
+      logger.info(`${logPrefix}[DARAJA OAUTH] Awaiting in-flight OAuth token request`);
+      return this.tokenInFlightPromise;
     }
+
+    const fetchTokenPromise = (async () => {
+      try {
+        logger.info(`${logPrefix}[DARAJA OAUTH] Fetching new access token from ${this.baseUrl}`);
+        const authHeader = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
+        const response = await axios.get(this.endpoints.oauth, {
+          headers: {
+            Authorization: `Basic ${authHeader}`,
+            Accept: 'application/json',
+          },
+          httpsAgent: safaricomHttpsAgent,
+          timeout: 15000,
+        });
+
+        if (!response.data || !response.data.access_token) {
+          throw new Error('OAuth response did not include an access token');
+        }
+
+        this.accessToken = response.data.access_token;
+        const expiresInSeconds = parseInt(response.data.expires_in, 10) || 3599;
+        this.tokenExpiresAt = Date.now() + (expiresInSeconds * 1000);
+
+        logger.info(`${logPrefix}[DARAJA OAUTH] New access token cached. Valid for ${expiresInSeconds}s`);
+        return this.accessToken;
+      } catch (error) {
+        this.accessToken = null;
+        this.tokenExpiresAt = 0;
+        const errMsg = error.response?.data?.errorMessage || error.message || 'OAuth request failed';
+        logger.error(`${logPrefix}[DARAJA OAUTH ERROR] Failed to fetch access token: ${errMsg}`);
+        throw new Error(`Daraja Authentication Failed: ${errMsg}`);
+      } finally {
+        if (this.tokenInFlightPromise === fetchTokenPromise) {
+          this.tokenInFlightPromise = null;
+        }
+      }
+    })();
+
+    this.tokenInFlightPromise = fetchTokenPromise;
+    return fetchTokenPromise;
+  }
+
+  /**
+   * Non-blocking OAuth token warm-up (called on server start)
+   */
+  async warmAccessToken() {
+    if (!env.mpesa.developmentMode && this.consumerKey && this.consumerSecret) {
+      return this.getAccessToken('WARMUP');
+    }
+    return null;
   }
 
   /**
@@ -170,6 +204,7 @@ class DarajaClient {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
+          httpsAgent: safaricomHttpsAgent,
           timeout: 20000,
         }
       );
@@ -234,6 +269,7 @@ class DarajaClient {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
+          httpsAgent: safaricomHttpsAgent,
           timeout: 15000,
         }
       );

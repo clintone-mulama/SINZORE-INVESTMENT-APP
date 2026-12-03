@@ -317,7 +317,7 @@ fun ApproveDenyLoansDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Approve & Disburse Loan",
+                                text = "Confirm Loan Approval & Disbursement",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -329,7 +329,7 @@ fun ApproveDenyLoansDialog(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "Are you sure you want to approve the loan of KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} for ${currentLoanToApprove.effectiveApplicantName}?\n\nUpon confirmation, this amount will be immediately disbursed from the Available Treasury Cash and logged to the Financial Ledger.",
+                            text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?\n\nApproving immediately deducts this amount from the Available Treasury Cash because funds are disbursed manually by the treasurer, and records the disbursement in the Financial Ledger.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth()
@@ -364,6 +364,7 @@ fun ApproveDenyLoansDialog(
 
                             Button(
                                 onClick = {
+                                    if (isApprovingSubmitting) return@Button
                                     isApprovingSubmitting = true
                                     approveError = null
                                     viewModel.approvePendingLoan(
@@ -386,7 +387,7 @@ fun ApproveDenyLoansDialog(
                                 if (isApprovingSubmitting) {
                                     CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                                 } else {
-                                    Text("Confirm Approve", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    Text("Confirm", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                                 }
                             }
                         }

@@ -2,6 +2,19 @@ const { auth, db, initialized } = require('../firebase/admin');
 const { errorResponse } = require('../utils/response');
 const logger = require('../utils/logger');
 
+// Short-lived auth profile metadata cache (30s TTL, auth role/status only — never caches financial balances)
+const USER_AUTH_CACHE_TTL_MS = 30 * 1000;
+const USER_AUTH_CACHE_MAX_SIZE = 500;
+const userAuthCache = new Map();
+
+function clearUserAuthCache(uid = null) {
+  if (uid) {
+    userAuthCache.delete(uid);
+  } else {
+    userAuthCache.clear();
+  }
+}
+
 /**
  * Middleware to verify Firebase ID Token in Authorization header
  * and load user's Firestore profile and role.
@@ -56,15 +69,40 @@ async function verifyToken(req, res, next) {
     const uid = decodedToken.uid;
     const email = decodedToken.email || '';
 
-    // 2. Load User Profile from Firestore (`users` collection)
+    // 2. Load User Profile metadata from short-lived cache or Firestore (`users` collection)
     let userRole = (decodedToken.role || 'MEMBER').toUpperCase();
     let userProfile = null;
+    const now = Date.now();
+    const cachedEntry = userAuthCache.get(uid);
 
-    if (db) {
+    if (cachedEntry && cachedEntry.expiresAt > now) {
+      userProfile = cachedEntry.profile;
+      if (userProfile?.status && userProfile.status.toUpperCase() === 'DISABLED') {
+        logger.warn(`[AUTH MIDDLEWARE] Access blocked for disabled user: ${uid}`);
+        return errorResponse(res, 'Forbidden: User account has been disabled', 403);
+      }
+      if (userProfile?.role) {
+        userRole = userProfile.role.toUpperCase();
+      }
+    } else if (db) {
       try {
         const userDoc = await db.collection('users').doc(uid).get();
         if (userDoc.exists) {
           userProfile = userDoc.data();
+
+          if (userAuthCache.size >= USER_AUTH_CACHE_MAX_SIZE) {
+            const oldestKey = userAuthCache.keys().next().value;
+            if (oldestKey) userAuthCache.delete(oldestKey);
+          }
+          userAuthCache.set(uid, {
+            profile: {
+              status: userProfile.status || 'ACTIVE',
+              role: userProfile.role || userRole,
+              fullName: userProfile.fullName || '',
+              phoneNumber: userProfile.phoneNumber || '',
+            },
+            expiresAt: now + USER_AUTH_CACHE_TTL_MS,
+          });
 
           // Reject users whose account status is DISABLED or INACTIVE
           if (userProfile.status && userProfile.status.toUpperCase() === 'DISABLED') {
@@ -77,8 +115,6 @@ async function verifyToken(req, res, next) {
           }
         } else {
           logger.warn(`[AUTH MIDDLEWARE] Firestore profile missing for user: ${uid}`);
-          // If strictly required that profile must exist:
-          // return errorResponse(res, 'Unauthorized: User profile does not exist in database', 401);
         }
       } catch (dbError) {
         logger.warn(`[AUTH MIDDLEWARE] Could not read user profile from Firestore: ${dbError.message}`);
@@ -137,4 +173,5 @@ module.exports = {
   verifyToken,
   requireRole,
   requireAdmin,
+  clearUserAuthCache,
 };

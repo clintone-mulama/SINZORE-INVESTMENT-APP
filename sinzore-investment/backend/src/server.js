@@ -7,6 +7,7 @@ const requestLogger = require('./middleware/logger');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 const apiRoutes = require('./routes/index');
 const jobsService = require('./services/jobs.service');
+const darajaClient = require('./mpesa/daraja');
 
 const app = express();
 
@@ -55,11 +56,16 @@ if (require.main === module) {
     logger.info(`Port: ${PORT}`);
     logger.info(`Environment: ${env.nodeEnv}`);
     logger.info(`API Base URL: ${env.apiBaseUrl}/api`);
-logger.info(`Health Endpoint: ${env.apiBaseUrl}/api/health`);
+    logger.info(`Health Endpoint: ${env.apiBaseUrl}/api/health`);
     logger.info(`=======================================================`);
 
     // Start background job scheduler
     jobsService.startScheduler(60000);
+
+    // Pre-warm Safaricom Daraja OAuth token in background so initial STK Push is immediate
+    darajaClient.warmAccessToken().catch((err) => {
+      logger.warn(`[DARAJA WARMUP] Non-blocking OAuth token warm-up deferred: ${err.message}`);
+    });
   });
 
   // Graceful Shutdown

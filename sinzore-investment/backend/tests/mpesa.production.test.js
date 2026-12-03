@@ -250,11 +250,13 @@ function setupTestContext() {
   try {
     const env = require('../src/config/env');
     const darajaClient = require('../src/mpesa/daraja');
+    const financialService = require('../src/services/financial.service');
     const mpesaService = require('../src/services/mpesa.service');
     const mpesaController = require('../src/controllers/mpesa.controller');
     return {
       env,
       darajaClient,
+      financialService,
       mpesaService,
       mpesaController,
       mockDb,
@@ -668,6 +670,90 @@ test('MpesaController initiateStkPush, queryStkStatus, and handleStkCallback HTT
     assert.ok(!allJson.includes(TEST_ENV.MP_CONSUMER_SECRET));
     assert.ok(!allJson.includes(TEST_ENV.MP_PASSKEY));
     assert.ok(!allJson.includes('mock_oauth_token_secret_value'));
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Loan approval immediately disburses from treasury, updates ledger/config, and blocks duplicate approvals', async () => {
+  const ctx = setupTestContext();
+  try {
+    await ctx.mockDb.collection('config').doc('global').set({
+      totalBalance: 10000,
+      activeLoans: 0,
+      totalExpectedBalance: 10000,
+      numActiveLoans: 0,
+      numPendingLoans: 1,
+    });
+    await ctx.mockDb.collection('summary').doc('statistics').set({
+      availableTreasuryCash: 10000,
+      outstandingLoans: 0,
+      totalLoansDisbursed: 0,
+      pendingLoans: 1,
+      approvedLoans: 0,
+    });
+    await ctx.mockDb.collection('loans').doc('LOAN_APPROVE_1').set({
+      id: 'LOAN_APPROVE_1',
+      memberId: 'member_100',
+      memberName: 'Brian Kiprop',
+      principalAmount: 3000,
+      totalRepayment: 3300,
+      status: 'PENDING',
+    });
+
+    const approveRes = await ctx.financialService.approveLoan({
+      loanId: 'LOAN_APPROVE_1',
+      performedBy: 'Treasurer Jane',
+    });
+
+    assert.equal(approveRes.success, true);
+    assert.equal(approveRes.status, 'APPROVED');
+    assert.equal(approveRes.isDisbursed, true);
+    assert.equal(approveRes.treasuryBalanceBefore, 10000);
+    assert.equal(approveRes.treasuryBalanceAfter, 7000);
+
+    const updatedLoan = (await ctx.mockDb.collection('loans').doc('LOAN_APPROVE_1').get()).data();
+    assert.equal(updatedLoan.status, 'APPROVED');
+    assert.equal(updatedLoan.isDisbursed, true);
+    assert.equal(updatedLoan.balanceRemaining, 3300);
+
+    const updatedConfig = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(updatedConfig.totalBalance, 7000);
+    assert.equal(updatedConfig.activeLoans, 3000);
+    assert.equal(updatedConfig.numActiveLoans, 1);
+    assert.equal(updatedConfig.numPendingLoans, 0);
+
+    assert.equal(ctx.mockDb._dump('ledger').size, 1);
+
+    // Second approval attempt must fail idempotently without deducting treasury balance again
+    await assert.rejects(
+      () => ctx.financialService.approveLoan({ loanId: 'LOAN_APPROVE_1', performedBy: 'Treasurer Jane' }),
+      (err) => err.statusCode === 409 && /already been processed/i.test(err.message)
+    );
+    assert.equal((await ctx.mockDb.collection('config').doc('global').get()).data().totalBalance, 7000);
+    assert.equal(ctx.mockDb._dump('ledger').size, 1);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Daraja getAccessToken coalesces concurrent OAuth calls and reuses cached token', async () => {
+  const ctx = setupTestContext();
+  try {
+    const [t1, t2, t3] = await Promise.all([
+      ctx.darajaClient.getAccessToken('REQ1'),
+      ctx.darajaClient.getAccessToken('REQ2'),
+      ctx.darajaClient.getAccessToken('REQ3'),
+    ]);
+    assert.equal(t1, 'mock_oauth_token_secret_value');
+    assert.equal(t2, t1);
+    assert.equal(t3, t1);
+    assert.equal(ctx.axiosCalls.gets.length, 1);
+
+    // Subsequent call reuses cached token
+    const t4 = await ctx.darajaClient.getAccessToken('REQ4');
+    assert.equal(t4, t1);
+    assert.equal(ctx.axiosCalls.gets.length, 1);
   } finally {
     ctx.restore();
   }

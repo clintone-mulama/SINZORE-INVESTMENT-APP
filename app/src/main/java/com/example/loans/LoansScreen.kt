@@ -53,6 +53,7 @@ fun LoansScreen(
     var showApplyDialog by remember { mutableStateOf(false) }
     var showManualLoanDialog by remember { mutableStateOf(false) }
     var showTreasurerActionSelector by remember { mutableStateOf(false) }
+    var loanToApprove by remember { mutableStateOf<Loan?>(null) }
     var loanToDeny by remember { mutableStateOf<Loan?>(null) }
     var loanForRepayment by remember { mutableStateOf<Loan?>(null) }
 
@@ -219,7 +220,7 @@ fun LoansScreen(
                         LoansListContent(
                             currentUser = state.currentUser,
                             loans = state.loans,
-                            onApprove = { viewModel.approveLoan(it.id) },
+                            onApprove = { loanToApprove = it },
                             onDenyPrompt = { loanToDeny = it },
                             onRepayClick = { loanForRepayment = it }
                         )
@@ -298,6 +299,22 @@ fun LoansScreen(
                     onSubmit = { member, amount ->
                         viewModel.recordManualLoan(member, amount)
                         showManualLoanDialog = false
+                    }
+                )
+            }
+
+            // Loan Approval & Immediate Disbursement Confirmation Dialog
+            loanToApprove?.let { loan ->
+                ApproveLoanConfirmDialog(
+                    loan = loan,
+                    isSubmitting = isSubmitting,
+                    onDismiss = { if (!isSubmitting) loanToApprove = null },
+                    onConfirm = {
+                        viewModel.approveLoan(
+                            loanId = loan.id,
+                            onSuccess = { loanToApprove = null },
+                            onFailure = { loanToApprove = null }
+                        )
                     }
                 )
             }
@@ -641,6 +658,130 @@ fun LoanItemCard(
                                     color = Color(0xFFB71C1C)
                                 )
                             )
+                        }
+                    }
+                }
+            }
+
+            if (isPending && currentUser.role == "Treasurer") {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDeny,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("loans_deny_button_${loan.id}"),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB71C1C).copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB71C1C))
+                    ) {
+                        Text("Deny", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    }
+                    Button(
+                        onClick = onApprove,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .testTag("loans_approve_button_${loan.id}"),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
+                    ) {
+                        Text("Approve", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ApproveLoanConfirmDialog(
+    loan: Loan,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    Dialog(onDismissRequest = { if (!isSubmitting) onDismiss() }) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .border(1.dp, Color(0xFFD1E4FF), RoundedCornerShape(16.dp))
+                .testTag("loans_approve_confirmation_dialog")
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Confirm Loan Approval & Disbursement",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, enabled = !isSubmitting, modifier = Modifier.size(24.dp)) {
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "Approve and disburse KES ${String.format("%,.2f", loan.effectiveAmount)} to ${loan.effectiveApplicantName}?\n\nApproving immediately deducts this amount from the treasury balance because funds are disbursed manually by the treasurer.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !isSubmitting,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("cancel_approve_loan_button")
+                    ) {
+                        Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    }
+
+                    Button(
+                        onClick = {
+                            if (!isSubmitting) onConfirm()
+                        },
+                        enabled = !isSubmitting,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("confirm_approve_loan_button")
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Confirm", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                         }
                     }
                 }

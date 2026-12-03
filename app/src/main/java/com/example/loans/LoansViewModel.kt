@@ -279,10 +279,19 @@ class LoansViewModel(
      * Approves a loan using an atomic transaction to decrease available treasury cash
      * and record to the Financial Ledger. (Treasurer Only)
      */
-    fun approveLoan(loanId: String) {
+    fun approveLoan(
+        loanId: String,
+        onSuccess: (() -> Unit)? = null,
+        onFailure: ((String) -> Unit)? = null
+    ) {
         val user = currentUser ?: return
         if (user.role != "Treasurer") {
-            _errorMessage.value = "Only Treasurers can approve loans."
+            val msg = "Only Treasurers can approve loans."
+            _errorMessage.value = msg
+            onFailure?.invoke(msg)
+            return
+        }
+        if (_isSubmitting.value) {
             return
         }
 
@@ -303,10 +312,22 @@ class LoansViewModel(
             val configSnapshot = transaction.get(configRef)
             val loanSnapshot = transaction.get(loanRef)
 
+            if (!loanSnapshot.exists()) {
+                throw Exception("Loan record no longer exists.")
+            }
+
+            val currentStatus = (loanSnapshot.getString("status") ?: "PENDING").uppercase(Locale.getDefault())
+            if (currentStatus != "PENDING") {
+                throw Exception("This loan has already been processed (status: $currentStatus).")
+            }
+
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
+            val numActiveLoansVal = (configSnapshot.getLong("numActiveLoans") ?: 0L).toInt()
+            val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
+            val totalRepayment = loanSnapshot.getDouble("totalRepayment") ?: (principal * 1.10)
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
@@ -314,20 +335,31 @@ class LoansViewModel(
                 throw Exception("Insufficient Available Treasury Cash to approve this loan (Requires KES ${String.format("%,.2f", principal)}, Available KES ${String.format("%,.2f", totalBalance)}).")
             }
 
-            // 1. Update Loan Document
+            val nextBalance = totalBalance - principal
+            val nextActiveLoans = activeLoansVal + principal
+
+            // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
                 "status" to "APPROVED",
+                "isDisbursed" to true,
+                "disbursementMethod" to "MANUAL_TREASURER",
+                "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
-                "approvedAt" to Date(),
+                "disbursedBy" to user.fullName,
+                "approvedAt" to now,
+                "disbursedAt" to now,
                 "approvedExactDate" to exactDateStr,
                 "approvedExactTime" to exactTimeStr,
-                "decisionDate" to Date() // backward compatibility
+                "decisionDate" to now // backward compatibility
             ))
 
             // 2. Update Global Config
             transaction.update(configRef, mapOf(
-                "totalBalance" to totalBalance - principal,
-                "activeLoans" to activeLoansVal + principal,
+                "totalBalance" to nextBalance,
+                "activeLoans" to nextActiveLoans,
+                "totalExpectedBalance" to (nextBalance + nextActiveLoans),
+                "numActiveLoans" to (numActiveLoansVal + 1),
+                "numPendingLoans" to (numPendingLoansVal - 1).coerceAtLeast(0),
                 "lastUpdated" to System.currentTimeMillis()
             ))
 
@@ -341,11 +373,11 @@ class LoansViewModel(
                 performedBy = user.fullName,
                 amount = principal,
                 treasuryBalanceBefore = totalBalance,
-                treasuryBalanceAfter = totalBalance - principal,
-                paymentMethod = "Internal Transfer",
-                receiptNumber = "",
+                treasuryBalanceAfter = nextBalance,
+                paymentMethod = "Manual Treasurer Disbursement",
+                receiptNumber = "DISB_$loanId",
                 source = "Treasurer",
-                notes = "Approved loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
@@ -353,7 +385,7 @@ class LoansViewModel(
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
-            // 2. Treasurer's official treasury activities log
+            // 4. Treasurer's official treasury activities log
             val activityDocRef2 = firestore.collection("activities").document()
             val userActivity2 = com.example.models.UserActivity(
                 id = activityDocRef2.id,
@@ -361,7 +393,7 @@ class LoansViewModel(
                 userName = user.fullName,
                 activityType = "Loan Approval",
                 amount = principal,
-                details = "Treasurer ${user.fullName} approved loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,
@@ -371,10 +403,13 @@ class LoansViewModel(
         }.addOnSuccessListener {
             _isSubmitting.value = false
             _successMessage.value = "Loan request approved and disbursed!"
+            onSuccess?.invoke()
         }
             .addOnFailureListener { e ->
                 _isSubmitting.value = false
-                _errorMessage.value = "Failed to approve loan: ${e.localizedMessage}"
+                val msg = "Failed to approve loan: ${e.localizedMessage}"
+                _errorMessage.value = msg
+                onFailure?.invoke(msg)
             }
     }
 
