@@ -9,9 +9,12 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.FieldValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -25,6 +28,33 @@ sealed interface DashboardUiState {
         val config: GlobalConfig
     ) : DashboardUiState
     data class Error(val message: String) : DashboardUiState
+}
+
+sealed interface ContributionPaymentState {
+    object Input : ContributionPaymentState
+    data class Dispatching(
+        val amount: Double,
+        val phoneNumber: String
+    ) : ContributionPaymentState
+    data class WaitingForConfirmation(
+        val amount: Double,
+        val phoneNumber: String,
+        val transactionId: String? = null,
+        val checkoutRequestId: String? = null,
+        val statusMessage: String = "M-Pesa prompt sent to your phone. Enter your M-Pesa PIN to confirm.",
+        val elapsedSeconds: Int = 0
+    ) : ContributionPaymentState
+    data class Success(
+        val amount: Double,
+        val phoneNumber: String,
+        val receiptNumber: String? = null,
+        val message: String = "Your contribution has been confirmed and recorded."
+    ) : ContributionPaymentState
+    data class Failed(
+        val amount: Double,
+        val phoneNumber: String,
+        val errorMessage: String
+    ) : ContributionPaymentState
 }
 
 class DashboardViewModel(
@@ -76,6 +106,11 @@ class DashboardViewModel(
     private var activeLoansListenerRegistration: ListenerRegistration? = null
     private var notificationsListenerRegistration: ListenerRegistration? = null
     private var contributionsListenerRegistration: ListenerRegistration? = null
+    private var paymentTxListenerRegistration: ListenerRegistration? = null
+    private var contributionJob: Job? = null
+
+    private val _contributionPaymentState = MutableStateFlow<ContributionPaymentState>(ContributionPaymentState.Input)
+    val contributionPaymentState: StateFlow<ContributionPaymentState> = _contributionPaymentState.asStateFlow()
 
     private val appStartTime = System.currentTimeMillis()
     private val notifiedIds = mutableSetOf<String>()
@@ -405,6 +440,28 @@ class DashboardViewModel(
         contributionsListenerRegistration = null
     }
 
+    private fun stopContributionTracking() {
+        contributionJob?.cancel()
+        contributionJob = null
+        paymentTxListenerRegistration?.remove()
+        paymentTxListenerRegistration = null
+    }
+
+    fun cancelWaitingForContribution() {
+        stopContributionTracking()
+        _contributionPaymentState.value = ContributionPaymentState.Input
+    }
+
+    fun retryContributionPayment() {
+        stopContributionTracking()
+        _contributionPaymentState.value = ContributionPaymentState.Input
+    }
+
+    fun resetContributionPaymentState() {
+        stopContributionTracking()
+        _contributionPaymentState.value = ContributionPaymentState.Input
+    }
+
     fun applyLoan(amount: Double, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
             onFailure("User profile is not loaded.")
@@ -466,6 +523,214 @@ class DashboardViewModel(
                         }
     }
 
+    fun startContributionPayment(
+        amount: Double,
+        phoneNumber: String
+    ) {
+        val currentState = _contributionPaymentState.value
+        if (contributionJob?.isActive == true ||
+            currentState is ContributionPaymentState.Dispatching ||
+            currentState is ContributionPaymentState.WaitingForConfirmation
+        ) {
+            return
+        }
+
+        val user = currentUser ?: run {
+            _contributionPaymentState.value = ContributionPaymentState.Failed(
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "User profile is not loaded. Please try again."
+            )
+            return
+        }
+        if (amount < 1.0 || amount.isNaN() || amount.isInfinite()) {
+            _contributionPaymentState.value = ContributionPaymentState.Failed(
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "Contribution amount must be at least Ksh 1."
+            )
+            return
+        }
+
+        stopContributionTracking()
+        _contributionPaymentState.value = ContributionPaymentState.Dispatching(
+            amount = amount,
+            phoneNumber = phoneNumber
+        )
+
+        contributionJob = viewModelScope.launch {
+            val response = com.example.payments.DarajaService.initiateStkPush(
+                amount = amount,
+                phoneNumber = phoneNumber,
+                type = "CONTRIBUTION",
+                accountReference = "SinzoreFund",
+                transactionDesc = "Contribution",
+                memberId = user.uid,
+                memberName = user.fullName
+            )
+
+            if (!isActive) return@launch
+
+            if (!response.isSuccessful) {
+                _contributionPaymentState.value = ContributionPaymentState.Failed(
+                    amount = amount,
+                    phoneNumber = phoneNumber,
+                    errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                        resultCode = null,
+                        status = "FAILED",
+                        resultDesc = response.message
+                    )
+                )
+                return@launch
+            }
+
+            val checkoutReqId = response.checkoutRequestId ?: ""
+            val backendTxId = response.transactionId
+
+            _contributionPaymentState.value = ContributionPaymentState.WaitingForConfirmation(
+                amount = amount,
+                phoneNumber = phoneNumber,
+                transactionId = backendTxId,
+                checkoutRequestId = checkoutReqId,
+                statusMessage = "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm.",
+                elapsedSeconds = 0
+            )
+
+            // Observe backend transaction record in Firestore if available for instant callback updates
+            if (!backendTxId.isNullOrBlank()) {
+                try {
+                    paymentTxListenerRegistration = firestore.collection("payment_transactions")
+                        .document(backendTxId)
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                paymentTxListenerRegistration?.remove()
+                                paymentTxListenerRegistration = null
+                                return@addSnapshotListener
+                            }
+                            if (snapshot != null && snapshot.exists()) {
+                                val status = snapshot.getString("Status")?.trim()?.uppercase()
+                                val rawResultCode = snapshot.get("ResultCode")?.toString()?.trim()
+                                val resultDesc = snapshot.getString("ResultDescription")
+                                val receipt = snapshot.getString("MpesaReceiptNumber")
+
+                                if (status == "SUCCESS" || rawResultCode == "0") {
+                                    stopContributionTracking()
+                                    _contributionPaymentState.value = ContributionPaymentState.Success(
+                                        amount = amount,
+                                        phoneNumber = phoneNumber,
+                                        receiptNumber = receipt
+                                    )
+                                } else if (!com.example.payments.DarajaService.isStillProcessing(rawResultCode, status, resultDesc) &&
+                                    status in listOf("FAILED", "CANCELLED", "TIMEOUT")
+                                ) {
+                                    stopContributionTracking()
+                                    _contributionPaymentState.value = ContributionPaymentState.Failed(
+                                        amount = amount,
+                                        phoneNumber = phoneNumber,
+                                        errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                                            resultCode = rawResultCode,
+                                            status = status,
+                                            resultDesc = resultDesc
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                } catch (_: Exception) {
+                    // Fallback seamlessly to bounded backend STK query polling below
+                }
+            }
+
+            // Bounded polling fallback (gives Safaricom time to display PIN prompt before first query)
+            val startMillis = System.currentTimeMillis()
+            val maxWaitMillis = 85_000L
+            val initialGraceMillis = 5_000L
+            val pollIntervalMillis = 3_500L
+
+            var elapsedBeforeFirstQuery = 0L
+            while (isActive && elapsedBeforeFirstQuery < initialGraceMillis) {
+                delay(1_000L)
+                elapsedBeforeFirstQuery = System.currentTimeMillis() - startMillis
+                val current = _contributionPaymentState.value
+                if (current !is ContributionPaymentState.WaitingForConfirmation) return@launch
+                _contributionPaymentState.value = current.copy(
+                    elapsedSeconds = (elapsedBeforeFirstQuery / 1000L).toInt()
+                )
+            }
+
+            while (isActive && (System.currentTimeMillis() - startMillis) < maxWaitMillis) {
+                val currentBeforePoll = _contributionPaymentState.value
+                if (currentBeforePoll !is ContributionPaymentState.WaitingForConfirmation) return@launch
+
+                val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
+                    checkoutRequestId = checkoutReqId,
+                    transactionId = backendTxId
+                )
+
+                if (!isActive) return@launch
+                if (_contributionPaymentState.value !is ContributionPaymentState.WaitingForConfirmation) return@launch
+
+                val isPending = !queryResult.isCompleted ||
+                    com.example.payments.DarajaService.isStillProcessing(
+                        resultCode = queryResult.resultCode,
+                        status = queryResult.status,
+                        resultDesc = queryResult.resultDesc
+                    )
+
+                if (!isPending) {
+                    if (queryResult.isSuccessful) {
+                        stopContributionTracking()
+                        _contributionPaymentState.value = ContributionPaymentState.Success(
+                            amount = amount,
+                            phoneNumber = phoneNumber,
+                            receiptNumber = queryResult.mpesaReceiptNumber
+                        )
+                    } else {
+                        stopContributionTracking()
+                        _contributionPaymentState.value = ContributionPaymentState.Failed(
+                            amount = amount,
+                            phoneNumber = phoneNumber,
+                            errorMessage = com.example.payments.DarajaService.mapFailureMessage(
+                                resultCode = queryResult.resultCode,
+                                status = queryResult.status,
+                                resultDesc = queryResult.resultDesc
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                // Still pending / 4999 ("still under processing") — stay in WaitingForConfirmation
+                val pollStepStart = System.currentTimeMillis()
+                while (isActive && (System.currentTimeMillis() - pollStepStart) < pollIntervalMillis &&
+                    (System.currentTimeMillis() - startMillis) < maxWaitMillis
+                ) {
+                    delay(1_000L)
+                    val waitingState = _contributionPaymentState.value
+                    if (waitingState !is ContributionPaymentState.WaitingForConfirmation) return@launch
+                    val elapsedSec = ((System.currentTimeMillis() - startMillis) / 1000L).toInt()
+                    _contributionPaymentState.value = waitingState.copy(
+                        elapsedSeconds = elapsedSec,
+                        statusMessage = if (elapsedSec >= 15) {
+                            "Waiting for M-Pesa confirmation... Please complete the PIN prompt on your phone."
+                        } else {
+                            "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm."
+                        }
+                    )
+                }
+            }
+
+            if (isActive && _contributionPaymentState.value is ContributionPaymentState.WaitingForConfirmation) {
+                stopContributionTracking()
+                _contributionPaymentState.value = ContributionPaymentState.Failed(
+                    amount = amount,
+                    phoneNumber = phoneNumber,
+                    errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your balance will update shortly once Safaricom confirms."
+                )
+            }
+        }
+    }
+
     fun makeContribution(
         amount: Double,
         phoneNumber: String,
@@ -504,27 +769,35 @@ class DashboardViewModel(
             var isConfirmed = false
             var failureReason = "M-Pesa confirmation is still pending. If you completed the PIN prompt, your balance will update automatically once Safaricom confirms."
 
-            val maxAttempts = 20
+            delay(5000)
+            val maxAttempts = 22
             for (attempt in 1..maxAttempts) {
-                kotlinx.coroutines.delay(3000)
-
                 val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
                     checkoutRequestId = checkoutReqId,
                     transactionId = backendTxId
                 )
-                if (queryResult.isCompleted) {
+                val isPending = !queryResult.isCompleted ||
+                    com.example.payments.DarajaService.isStillProcessing(
+                        queryResult.resultCode,
+                        queryResult.status,
+                        queryResult.resultDesc
+                    )
+                if (!isPending) {
                     if (queryResult.isSuccessful) {
                         isConfirmed = true
                     } else {
-                        failureReason = queryResult.resultDesc ?: "M-Pesa payment failed or was cancelled."
+                        failureReason = com.example.payments.DarajaService.mapFailureMessage(
+                            queryResult.resultCode,
+                            queryResult.status,
+                            queryResult.resultDesc
+                        )
                     }
                     break
                 }
+                delay(3500)
             }
 
             if (isConfirmed) {
-                // Backend atomically recorded contribution, config/global, ledger, and activity;
-                // active Firestore snapshot listeners update UI automatically.
                 onSuccess()
             } else {
                 onFailure(failureReason)
@@ -631,22 +904,32 @@ class DashboardViewModel(
             var isConfirmed = false
             var failureReason = "M-Pesa confirmation is still pending. If you completed the PIN prompt, your loan balance will update automatically once Safaricom confirms."
 
-            val maxAttempts = 20
+            delay(5000)
+            val maxAttempts = 22
             for (attempt in 1..maxAttempts) {
-                kotlinx.coroutines.delay(3000)
-
                 val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
                     checkoutRequestId = checkoutReqId,
                     transactionId = backendTxId
                 )
-                if (queryResult.isCompleted) {
+                val isPending = !queryResult.isCompleted ||
+                    com.example.payments.DarajaService.isStillProcessing(
+                        queryResult.resultCode,
+                        queryResult.status,
+                        queryResult.resultDesc
+                    )
+                if (!isPending) {
                     if (queryResult.isSuccessful) {
                         isConfirmed = true
                     } else {
-                        failureReason = queryResult.resultDesc ?: "M-Pesa payment failed or was cancelled."
+                        failureReason = com.example.payments.DarajaService.mapFailureMessage(
+                            queryResult.resultCode,
+                            queryResult.status,
+                            queryResult.resultDesc
+                        )
                     }
                     break
                 }
+                delay(3500)
             }
 
             if (isConfirmed) {
@@ -1405,6 +1688,7 @@ class DashboardViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        stopContributionTracking()
         cleanupListeners()
     }
 }

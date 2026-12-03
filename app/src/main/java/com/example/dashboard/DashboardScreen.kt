@@ -1,6 +1,10 @@
 package com.example.dashboard
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -183,7 +187,8 @@ fun DashboardScreen(
                         viewModel = viewModel,
                         onNavigate = onNavigate,
                         onRetry = { viewModel.retry() },
-                        onInitializeConfig = { viewModel.initializeDefaultGlobalConfig() }
+                        onInitializeConfig = { viewModel.initializeDefaultGlobalConfig() },
+                        onReturnHome = { activeTab = DashboardTab.DASHBOARD }
                     )
                 }
                 DashboardTab.NOTIFICATIONS -> {
@@ -225,7 +230,8 @@ fun DashboardTabContent(
     viewModel: DashboardViewModel,
     onNavigate: (String) -> Unit,
     onRetry: () -> Unit,
-    onInitializeConfig: () -> Unit
+    onInitializeConfig: () -> Unit,
+    onReturnHome: () -> Unit = {}
 ) {
     when (uiState) {
         is DashboardUiState.Loading -> {
@@ -243,7 +249,8 @@ fun DashboardTabContent(
                 config = uiState.config,
                 viewModel = viewModel,
                 onNavigate = onNavigate,
-                onInitializeConfig = onInitializeConfig
+                onInitializeConfig = onInitializeConfig,
+                onReturnHome = onReturnHome
             )
         }
     }
@@ -258,12 +265,13 @@ fun DashboardSuccessState(
     config: GlobalConfig,
     viewModel: DashboardViewModel,
     onNavigate: (String) -> Unit,
-    onInitializeConfig: () -> Unit
+    onInitializeConfig: () -> Unit,
+    onReturnHome: () -> Unit = {}
 ) {
     var showMakeContributionDialog by remember { mutableStateOf(false) }
     var showApplyLoanDialog by remember { mutableStateOf(false) }
     var isSubmittingLoan by remember { mutableStateOf(false) }
-    var isSubmittingContribution by remember { mutableStateOf(false) }
+    val contributionPaymentState by viewModel.contributionPaymentState.collectAsState()
     var showStkSimulation by remember { mutableStateOf(false) }
     var stkAmount by remember { mutableStateOf(0.0) }
     var stkPhone by remember { mutableStateOf("") }
@@ -587,6 +595,7 @@ fun DashboardSuccessState(
         // Render sections based on roles and requirements
         val customNavigate: (String) -> Unit = { destination ->
             if (destination == "make_contribution") {
+                viewModel.resetContributionPaymentState()
                 showMakeContributionDialog = true
             } else if (destination == "apply_loan") {
                 showApplyLoanDialog = true
@@ -777,11 +786,25 @@ fun DashboardSuccessState(
         if (showMakeContributionDialog) {
             MakeContributionDialog(
                 user = user,
-                isSubmitting = isSubmittingContribution,
-                onDismiss = { showMakeContributionDialog = false },
+                paymentState = contributionPaymentState,
+                onDismiss = {
+                    viewModel.resetContributionPaymentState()
+                    showMakeContributionDialog = false
+                },
+                onCancelWaiting = {
+                    viewModel.cancelWaitingForContribution()
+                    showMakeContributionDialog = false
+                },
+                onRetry = {
+                    viewModel.retryContributionPayment()
+                },
+                onSuccessComplete = {
+                    viewModel.resetContributionPaymentState()
+                    showMakeContributionDialog = false
+                    onReturnHome()
+                },
                 onSubmit = { amount, phone ->
                     stkAmount = amount
-                    // Format telephone string to standard 254XXXXXXXXX
                     val formattedPhone = when {
                         phone.startsWith("+254") -> phone.substring(1)
                         phone.startsWith("07") -> "254" + phone.substring(1)
@@ -791,19 +814,9 @@ fun DashboardSuccessState(
                         else -> phone
                     }
                     stkPhone = formattedPhone
-                    isSubmittingContribution = true
-                    viewModel.makeContribution(
+                    viewModel.startContributionPayment(
                         amount = stkAmount,
-                        phoneNumber = stkPhone,
-                        onSuccess = {
-                            isSubmittingContribution = false
-                            showMakeContributionDialog = false
-                            android.widget.Toast.makeText(context, "STK Push initiated successfully! Please authorize on your phone.", android.widget.Toast.LENGTH_LONG).show()
-                        },
-                        onFailure = { errorMsg ->
-                            isSubmittingContribution = false
-                            android.widget.Toast.makeText(context, "Transaction failed: $errorMsg", android.widget.Toast.LENGTH_LONG).show()
-                        }
+                        phoneNumber = stkPhone
                     )
                 }
             )
@@ -2103,8 +2116,11 @@ fun ManualUpdateBalanceDialog(
 @Composable
 fun MakeContributionDialog(
     user: User,
-    isSubmitting: Boolean,
+    paymentState: ContributionPaymentState,
     onDismiss: () -> Unit,
+    onCancelWaiting: () -> Unit,
+    onRetry: () -> Unit,
+    onSuccessComplete: () -> Unit,
     onSubmit: (Double, String) -> Unit
 ) {
     var amountText by remember { mutableStateOf("") }
@@ -2112,157 +2128,472 @@ fun MakeContributionDialog(
     var inputError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
 
+    val isDispatching = paymentState is ContributionPaymentState.Dispatching
+    val isWaiting = paymentState is ContributionPaymentState.WaitingForConfirmation
+    val isBusy = isDispatching || isWaiting
+
+    if (paymentState is ContributionPaymentState.Success) {
+        LaunchedEffect(paymentState) {
+            kotlinx.coroutines.delay(2500)
+            onSuccessComplete()
+        }
+    }
+
     AlertDialog(
-        onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = {
+            if (!isBusy) {
+                if (paymentState is ContributionPaymentState.Success) {
+                    onSuccessComplete()
+                } else {
+                    onDismiss()
+                }
+            }
+        },
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isBusy,
+            dismissOnClickOutside = !isBusy
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(24.dp)
             .testTag("make_contribution_dialog"),
         content = {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Contribute Seeds",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        IconButton(onClick = onDismiss, enabled = !isSubmitting) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+                AnimatedContent(
+                    targetState = paymentState::class,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                    label = "ContributionStateTransition"
+                ) { _ ->
+                    when (paymentState) {
+                        is ContributionPaymentState.Input,
+                        is ContributionPaymentState.Dispatching -> {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Contribute Seeds",
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    IconButton(
+                                        onClick = onDismiss,
+                                        enabled = !isDispatching,
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Close",
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                OutlinedTextField(
+                                    value = amountText,
+                                    onValueChange = {
+                                        amountText = it
+                                        inputError = null
+                                    },
+                                    enabled = !isDispatching,
+                                    label = { Text("Contribution Amount (Ksh)") },
+                                    placeholder = { Text("Enter amount, min Ksh 1") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    isError = inputError != null,
+                                    modifier = Modifier.fillMaxWidth().testTag("contribution_amount_input"),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+
+                                if (inputError != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = inputError ?: "",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                OutlinedTextField(
+                                    value = phoneText,
+                                    onValueChange = {
+                                        phoneText = it
+                                        phoneError = null
+                                    },
+                                    enabled = !isDispatching,
+                                    label = { Text("M-Pesa Phone Number") },
+                                    placeholder = { Text("e.g. 0712345678") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                    singleLine = true,
+                                    isError = phoneError != null,
+                                    modifier = Modifier.fillMaxWidth().testTag("contribution_phone_input"),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+
+                                if (phoneError != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = phoneError ?: "",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(16.dp))
+
+                                Card(
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = "Info",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this contribution securely.",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismiss,
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_cancel_button")
+                                    ) {
+                                        Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            val amount = amountText.toDoubleOrNull()
+                                            val phone = phoneText.trim()
+
+                                            val isAmountValid = amount != null && amount >= 1.0
+                                            val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
+
+                                            if (!isAmountValid) {
+                                                inputError = "Contribution amount must be at least Ksh 1."
+                                            }
+                                            if (!isPhoneValid) {
+                                                phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
+                                            }
+
+                                            if (isAmountValid && isPhoneValid && amount != null) {
+                                                onSubmit(amount, phone)
+                                            }
+                                        },
+                                        enabled = !isDispatching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_submit_button"),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                                    ) {
+                                        if (isDispatching) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    color = Color.White,
+                                                    strokeWidth = 2.dp
+                                                )
+                                                Text("Sending...", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                            }
+                                        } else {
+                                            Text("Contribute", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = {
-                            amountText = it
-                            inputError = null
-                        },
-                        label = { Text("Contribution Amount (Ksh)") },
-                        placeholder = { Text("Enter amount, min Ksh 1") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        isError = inputError != null,
-                        modifier = Modifier.fillMaxWidth().testTag("contribution_amount_input"),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-
-                    if (inputError != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = inputError ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = phoneText,
-                        onValueChange = {
-                            phoneText = it
-                            phoneError = null
-                        },
-                        label = { Text("M-Pesa Phone Number") },
-                        placeholder = { Text("e.g. 0712345678") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        isError = phoneError != null,
-                        modifier = Modifier.fillMaxWidth().testTag("contribution_phone_input"),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-
-                    if (phoneError != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = phoneError ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0061A4).copy(alpha = 0.05f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(imageVector = Icons.Default.Info, contentDescription = "Info", tint = Color(0xFF0061A4), modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Submitting will initiate an M-Pesa STK Push request to authorize contribution securely.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        is ContributionPaymentState.WaitingForConfirmation -> {
+                            val pulseTransition = rememberInfiniteTransition(label = "stk_wait_pulse")
+                            val pulseAlpha by pulseTransition.animateFloat(
+                                initialValue = 0.16f,
+                                targetValue = 0.34f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "pulseAlpha"
                             )
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("contribution_waiting_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha))
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(64.dp)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.PhoneAndroid,
+                                        contentDescription = "M-Pesa Prompt Sent",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(20.dp))
+
+                                Text(
+                                    text = "Waiting for Payment Confirmation",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "Ksh ${String.format("%,.2f", paymentState.amount)} • +${paymentState.phoneNumber}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Text(
+                                    text = paymentState.statusMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = "Listening for M-Pesa confirmation (${paymentState.elapsedSeconds}s)...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                OutlinedButton(
+                                    onClick = onCancelWaiting,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("contribution_waiting_cancel_button")
+                                ) {
+                                    Text(
+                                        text = "Cancel / Close",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                        is ContributionPaymentState.Success -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("contribution_success_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF10B981).copy(alpha = 0.14f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Transaction Successful",
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            enabled = !isSubmitting,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_cancel_button")
-                        ) {
-                            Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                Spacer(modifier = Modifier.height(18.dp))
+
+                                Text(
+                                    text = "Transaction Successful",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = "Ksh ${String.format("%,.2f", paymentState.amount)} confirmed from +${paymentState.phoneNumber}.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                if (!paymentState.receiptNumber.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFF10B981).copy(alpha = 0.12f)
+                                    ) {
+                                        Text(
+                                            text = "M-Pesa Ref: ${paymentState.receiptNumber}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = Color(0xFF047857),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = paymentState.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Button(
+                                    onClick = onSuccessComplete,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("contribution_success_done_button")
+                                ) {
+                                    Text(
+                                        text = "Back to Home",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
 
-                        Button(
-                            onClick = {
-                                val amount = amountText.toDoubleOrNull()
-                                val phone = phoneText.trim()
-                                
-                                val isAmountValid = amount != null && amount >= 1.0
-                                val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
+                        is ContributionPaymentState.Failed -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                                    .testTag("contribution_failed_card"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = "Transaction Failed",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                }
 
-                                if (!isAmountValid) {
-                                    inputError = "Contribution amount must be at least Ksh 1."
-                                }
-                                if (!isPhoneValid) {
-                                    phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
-                                }
+                                Spacer(modifier = Modifier.height(16.dp))
 
-                                if (isAmountValid && isPhoneValid && amount != null) {
-                                    onSubmit(amount, phone)
+                                Text(
+                                    text = "Payment Not Completed",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Text(
+                                    text = paymentState.errorMessage,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+                                    textAlign = TextAlign.Center
+                                )
+
+                                Spacer(modifier = Modifier.height(24.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onDismiss,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("contribution_failed_close_button")
+                                    ) {
+                                        Text("Close", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
+
+                                    Button(
+                                        onClick = onRetry,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("contribution_failed_retry_button")
+                                    ) {
+                                        Text("Try Again", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                                    }
                                 }
-                            },
-                            enabled = !isSubmitting,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_submit_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
-                        ) {
-                            if (isSubmitting) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                            } else {
-                                Text("Contribute", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
                             }
                         }
                     }

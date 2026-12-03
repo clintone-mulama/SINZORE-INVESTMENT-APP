@@ -108,6 +108,50 @@ object DarajaService {
         }
     }
 
+    fun isStillProcessing(
+        resultCode: String?,
+        status: String?,
+        resultDesc: String?
+    ): Boolean {
+        val code = resultCode?.trim()
+        val normalizedStatus = status?.trim()?.uppercase()
+        if (code == "0" || normalizedStatus == "SUCCESS") return false
+        if (code == "4999" || code == "500.001.1001") return true
+        if (normalizedStatus == "PENDING" || normalizedStatus == "PROCESSING") return true
+
+        val desc = resultDesc?.lowercase() ?: ""
+        return desc.contains("still under processing") ||
+            desc.contains("being processed") ||
+            desc.contains("under processing") ||
+            desc.contains("in progress")
+    }
+
+    fun mapFailureMessage(
+        resultCode: String?,
+        status: String?,
+        resultDesc: String?
+    ): String {
+        val code = resultCode?.trim()
+        val normalizedStatus = status?.trim()?.uppercase()
+        val desc = resultDesc?.trim().orEmpty()
+        val lower = desc.lowercase()
+
+        return when {
+            code == "2001" || lower.contains("wrong") || lower.contains("initiator") || lower.contains("pin") ->
+                "Transaction failed: Cancelled or wrong M-Pesa PIN entered. Please try again."
+            code == "1032" || normalizedStatus == "CANCELLED" || lower.contains("cancelled") || lower.contains("canceled") ->
+                "Transaction failed: Cancelled or wrong M-Pesa PIN entered. Please try again."
+            code == "1037" || code == "1019" || normalizedStatus == "TIMEOUT" || lower.contains("timeout") || lower.contains("timed out") ->
+                "Transaction failed: M-Pesa prompt timed out before PIN confirmation. Please try again."
+            code == "1" || lower.contains("insufficient") ->
+                "Transaction failed: Insufficient M-Pesa balance. Please top up and try again."
+            desc.isNotBlank() ->
+                if (desc.startsWith("Transaction failed", ignoreCase = true)) desc else "Transaction failed: $desc"
+            else ->
+                "Transaction failed: Payment could not be completed. Please try again."
+        }
+    }
+
     /**
      * Queries STK Push transaction status via the authenticated Render backend service.
      * Backend inspects confirmed Safaricom callback state first and falls back to Safaricom's
@@ -121,6 +165,7 @@ object DarajaService {
             return@withContext StkQueryResult(
                 isCompleted = false,
                 isSuccessful = false,
+                status = "PENDING",
                 resultDesc = "Invalid transaction identifier"
             )
         }
@@ -136,17 +181,52 @@ object DarajaService {
             if (response.isSuccessful) {
                 val data = response.body()?.data
                 if (data != null) {
+                    val code = data.resultCode?.trim()
+                    val statusUpper = data.status?.trim()?.uppercase()
+                    val isSuccess = data.isSuccessful || statusUpper == "SUCCESS" || code == "0"
+                    if (isSuccess) {
+                        return@withContext StkQueryResult(
+                            isCompleted = true,
+                            isSuccessful = true,
+                            status = "SUCCESS",
+                            resultCode = code ?: "0",
+                            resultDesc = data.resultDesc,
+                            mpesaReceiptNumber = data.mpesaReceiptNumber
+                        )
+                    }
+
+                    if (!data.isCompleted || isStillProcessing(data.resultCode, data.status, data.resultDesc)) {
+                        return@withContext StkQueryResult(
+                            isCompleted = false,
+                            isSuccessful = false,
+                            status = "PENDING",
+                            resultCode = data.resultCode,
+                            resultDesc = data.resultDesc ?: "The transaction is still under processing",
+                            mpesaReceiptNumber = data.mpesaReceiptNumber
+                        )
+                    }
+
                     return@withContext StkQueryResult(
-                        isCompleted = data.isCompleted,
-                        isSuccessful = data.isSuccessful,
-                        status = data.status,
+                        isCompleted = true,
+                        isSuccessful = false,
+                        status = data.status ?: "FAILED",
                         resultCode = data.resultCode,
                         resultDesc = data.resultDesc,
                         mpesaReceiptNumber = data.mpesaReceiptNumber
                     )
                 }
             } else {
-                Log.w(TAG, "STK Query returned HTTP ${response.code()}")
+                val rawErr = response.errorBody()?.string()
+                val errMsg = extractErrorMessage(rawErr, "")
+                Log.w(TAG, "STK Query returned HTTP ${response.code()}: $errMsg")
+                if (isStillProcessing(null, null, errMsg)) {
+                    return@withContext StkQueryResult(
+                        isCompleted = false,
+                        isSuccessful = false,
+                        status = "PENDING",
+                        resultDesc = errMsg
+                    )
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Exception during STK push query", e)
