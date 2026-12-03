@@ -2154,7 +2154,7 @@ fun MakeContributionDialog(
                             inputError = null
                         },
                         label = { Text("Contribution Amount (Ksh)") },
-                        placeholder = { Text("Enter amount, min Ksh 10") },
+                        placeholder = { Text("Enter amount, min Ksh 1") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         isError = inputError != null,
@@ -2240,11 +2240,11 @@ fun MakeContributionDialog(
                                 val amount = amountText.toDoubleOrNull()
                                 val phone = phoneText.trim()
                                 
-                                val isAmountValid = amount != null && amount >= 10.0
+                                val isAmountValid = amount != null && amount >= 1.0
                                 val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
 
                                 if (!isAmountValid) {
-                                    inputError = "Contribution amount must be at least Ksh 10."
+                                    inputError = "Contribution amount must be at least Ksh 1."
                                 }
                                 if (!isPhoneValid) {
                                     phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
