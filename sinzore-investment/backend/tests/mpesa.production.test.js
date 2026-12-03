@@ -1,0 +1,663 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const path = require('node:path');
+
+// Test-only dummy secrets (NOT real credentials)
+const TEST_ENV = {
+  NODE_ENV: 'production',
+  MP_ENVIRONMENT: 'production',
+  MP_DEV_MODE: 'false',
+  MP_SHORTCODE: '4243179',
+  MP_PARTY_B: '4243179',
+  MP_TRANSACTION_TYPE: 'CustomerPayBillOnline',
+  MP_CONSUMER_KEY: 'test_prod_consumer_key_only',
+  MP_CONSUMER_SECRET: 'test_prod_consumer_secret_only',
+  MP_PASSKEY: 'test_prod_passkey_only',
+  MP_CALLBACK_URL: 'https://sinzore-backend.onrender.com/api/mpesa/callback',
+};
+
+function createInMemoryFirestore() {
+  const collections = new Map();
+
+  function getCollection(name) {
+    if (!collections.has(name)) {
+      collections.set(name, new Map());
+    }
+    return collections.get(name);
+  }
+
+  let autoIdCounter = 0;
+
+  function makeDocRef(collName, docId) {
+    const id = docId || `AUTO_${++autoIdCounter}`;
+    return {
+      id,
+      path: `${collName}/${id}`,
+      async get() {
+        const store = getCollection(collName);
+        const exists = store.has(id);
+        const data = exists ? structuredClone(store.get(id)) : undefined;
+        return {
+          id,
+          exists,
+          ref: this,
+          data: () => (data ? structuredClone(data) : undefined),
+        };
+      },
+      async set(val, opts = {}) {
+        const store = getCollection(collName);
+        if (opts.merge && store.has(id)) {
+          store.set(id, { ...store.get(id), ...structuredClone(val) });
+        } else {
+          store.set(id, structuredClone(val));
+        }
+      },
+      async update(val) {
+        const store = getCollection(collName);
+        if (!store.has(id)) {
+          throw new Error(`Document ${collName}/${id} does not exist`);
+        }
+        store.set(id, { ...store.get(id), ...structuredClone(val) });
+      },
+    };
+  }
+
+  const db = {
+    collection(name) {
+      return {
+        doc(id) {
+          return makeDocRef(name, id);
+        },
+        async add(data) {
+          const ref = makeDocRef(name);
+          await ref.set(data);
+          return ref;
+        },
+        where(field, op, value) {
+          const filters = [{ field, op, value }];
+          const queryObj = {
+            where(f2, o2, v2) {
+              filters.push({ field: f2, op: o2, value: v2 });
+              return queryObj;
+            },
+            limit(n) {
+              return {
+                async get() {
+                  const res = await queryObj.get();
+                  return {
+                    empty: res.docs.slice(0, n).length === 0,
+                    size: res.docs.slice(0, n).length,
+                    docs: res.docs.slice(0, n),
+                  };
+                },
+              };
+            },
+            async get() {
+              const store = getCollection(name);
+              const docs = [];
+              for (const [id, data] of store.entries()) {
+                const match = filters.every((f) => {
+                  if (f.op === '==') return data[f.field] === f.value;
+                  if (f.op === 'in') return Array.isArray(f.value) && f.value.includes(data[f.field]);
+                  return false;
+                });
+                if (match) {
+                  docs.push({
+                    id,
+                    exists: true,
+                    ref: makeDocRef(name, id),
+                    data: () => structuredClone(data),
+                  });
+                }
+              }
+              return { empty: docs.length === 0, size: docs.length, docs };
+            },
+          };
+          return queryObj;
+        },
+        async get() {
+          const store = getCollection(name);
+          const docs = [];
+          for (const [id, data] of store.entries()) {
+            docs.push({
+              id,
+              exists: true,
+              ref: makeDocRef(name, id),
+              data: () => structuredClone(data),
+            });
+          }
+          return { empty: docs.length === 0, size: docs.length, docs };
+        },
+      };
+    },
+    async runTransaction(fn) {
+      let hasWritten = false;
+      const pendingOps = [];
+      const tx = {
+        async get(docRef) {
+          if (hasWritten) {
+            throw new Error('Firestore transactions require all reads to be executed before all writes.');
+          }
+          return docRef.get();
+        },
+        set(docRef, data, opts = {}) {
+          hasWritten = true;
+          pendingOps.push(() => docRef.set(data, opts));
+        },
+        update(docRef, data) {
+          hasWritten = true;
+          pendingOps.push(() => docRef.update(data));
+        },
+      };
+      const result = await fn(tx);
+      for (const op of pendingOps) {
+        await op();
+      }
+      return result;
+    },
+    _dump(collName) {
+      return getCollection(collName);
+    },
+  };
+
+  return db;
+}
+
+function setupTestContext() {
+  Object.assign(process.env, TEST_ENV);
+
+  // Clear backend module cache so env/daraja/services pick up fresh mocks
+  const backendRoot = path.resolve(__dirname, '..');
+  for (const key of Object.keys(require.cache)) {
+    if (key.startsWith(backendRoot)) {
+      delete require.cache[key];
+    }
+  }
+
+  const mockDb = createInMemoryFirestore();
+  const axiosCalls = { gets: [], posts: [] };
+  let nextPostHandler = null;
+
+  const mockAxios = {
+    async get(url, config) {
+      axiosCalls.gets.push({ url, config });
+      return {
+        data: {
+          access_token: 'mock_oauth_token_secret_value',
+          expires_in: '3599',
+        },
+      };
+    },
+    async post(url, payload, config) {
+      axiosCalls.posts.push({ url, payload, config });
+      if (nextPostHandler) {
+        return nextPostHandler(url, payload, config);
+      }
+      if (url.includes('/mpesa/stkpush/v1/processrequest')) {
+        return {
+          data: {
+            MerchantRequestID: 'MR_PROD_1001',
+            CheckoutRequestID: 'ws_CO_PROD_1001',
+            ResponseCode: '0',
+            ResponseDescription: 'Success. Request accepted for processing',
+            CustomerMessage: 'Success. Request accepted for processing',
+          },
+        };
+      }
+      if (url.includes('/mpesa/stkpushquery/v1/query')) {
+        return {
+          data: {
+            ResponseCode: '0',
+            ResponseDescription: 'The service request has been accepted successfully',
+            MerchantRequestID: 'MR_PROD_1001',
+            CheckoutRequestID: 'ws_CO_PROD_1001',
+            ResultCode: '0',
+            ResultDesc: 'The service request is processed successfully.',
+          },
+        };
+      }
+      throw new Error(`Unexpected POST URL: ${url}`);
+    },
+  };
+
+  const originalLoad = Module._load;
+  const originalResolveFilename = Module._resolveFilename;
+  Module._resolveFilename = function patchedResolve(request, parent, isMain, options) {
+    if (request === 'dotenv' || request === 'axios') {
+      return request;
+    }
+    return originalResolveFilename.apply(this, arguments);
+  };
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === 'dotenv') {
+      return { config: () => ({ parsed: {} }) };
+    }
+    if (request === 'axios') {
+      return mockAxios;
+    }
+    if (request === '../firebase/admin' || request.endsWith('/firebase/admin')) {
+      return {
+        db: mockDb,
+        auth: { verifyIdToken: async () => ({ uid: 'user_1', email: 'member@sinzore.org' }) },
+        initialized: true,
+        Timestamp: { now: () => ({ _seconds: Math.floor(Date.now() / 1000) }) },
+      };
+    }
+    return originalLoad.apply(this, arguments);
+  };
+
+  try {
+    const env = require('../src/config/env');
+    const darajaClient = require('../src/mpesa/daraja');
+    const mpesaService = require('../src/services/mpesa.service');
+    const mpesaController = require('../src/controllers/mpesa.controller');
+    return {
+      env,
+      darajaClient,
+      mpesaService,
+      mpesaController,
+      mockDb,
+      axiosCalls,
+      setPostHandler(fn) {
+        nextPostHandler = fn;
+      },
+      restore() {
+        Module._load = originalLoad;
+        Module._resolveFilename = originalResolveFilename;
+      },
+    };
+  } catch (err) {
+    Module._load = originalLoad;
+    Module._resolveFilename = originalResolveFilename;
+    throw err;
+  }
+}
+
+test('Production endpoints, shortcode 4243179, password format, and STK push payload', async () => {
+  const ctx = setupTestContext();
+  try {
+    assert.equal(ctx.env.mpesa.environment, 'production');
+    assert.equal(ctx.env.mpesa.developmentMode, false);
+    assert.equal(ctx.env.mpesa.shortcode, '4243179');
+    assert.equal(ctx.darajaClient.endpoints.oauth, 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials');
+    assert.equal(ctx.darajaClient.endpoints.stkPush, 'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest');
+    assert.equal(ctx.darajaClient.endpoints.stkPushQuery, 'https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query');
+
+    const res = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 1,
+      accountReference: 'SinzoreFund',
+      transactionDesc: 'Contribution',
+      userId: 'member_001',
+      memberName: 'Jane Doe',
+      type: 'CONTRIBUTION',
+    });
+
+    assert.equal(res.success, true);
+    assert.equal(res.isDevMode, false);
+    assert.equal(res.checkoutRequestId, 'ws_CO_PROD_1001');
+    assert.equal(res.merchantRequestId, 'MR_PROD_1001');
+
+    // Verify no secrets leak in API response
+    const serialized = JSON.stringify(res);
+    assert.ok(!serialized.includes(TEST_ENV.MP_CONSUMER_KEY));
+    assert.ok(!serialized.includes(TEST_ENV.MP_CONSUMER_SECRET));
+    assert.ok(!serialized.includes(TEST_ENV.MP_PASSKEY));
+    assert.ok(!serialized.includes('mock_oauth_token_secret_value'));
+
+    assert.equal(ctx.axiosCalls.gets.length, 1);
+    assert.equal(ctx.axiosCalls.gets[0].url, 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials');
+
+    assert.equal(ctx.axiosCalls.posts.length, 1);
+    const stkPost = ctx.axiosCalls.posts[0];
+    assert.equal(stkPost.url, 'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest');
+    assert.equal(stkPost.payload.BusinessShortCode, '4243179');
+    assert.equal(stkPost.payload.PartyB, '4243179');
+    assert.equal(stkPost.payload.TransactionType, 'CustomerPayBillOnline');
+    assert.equal(stkPost.payload.Amount, 1);
+    assert.equal(stkPost.payload.PartyA, '254712345678');
+    assert.equal(stkPost.payload.PhoneNumber, '254712345678');
+    assert.equal(stkPost.payload.CallBackURL, 'https://sinzore-backend.onrender.com/api/mpesa/callback');
+    assert.match(stkPost.payload.Timestamp, /^\d{14}$/);
+
+    const decodedPassword = Buffer.from(stkPost.payload.Password, 'base64').toString('utf8');
+    assert.equal(decodedPassword, `4243179${TEST_ENV.MP_PASSKEY}${stkPost.payload.Timestamp}`);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('STK callback updates contribution once and rejects duplicate callback + STK query races', async () => {
+  const ctx = setupTestContext();
+  try {
+    const stkRes = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 500,
+      userId: 'member_002',
+      memberName: 'John Kamau',
+      type: 'CONTRIBUTION',
+    });
+
+    const callbackPayload = {
+      Body: {
+        stkCallback: {
+          MerchantRequestID: stkRes.merchantRequestId,
+          CheckoutRequestID: stkRes.checkoutRequestId,
+          ResultCode: 0,
+          ResultDesc: 'The service request is processed successfully.',
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 500 },
+              { Name: 'MpesaReceiptNumber', Value: 'UAK9988776' },
+              { Name: 'TransactionDate', Value: 20261202101500 },
+              { Name: 'PhoneNumber', Value: 254712345678 },
+            ],
+          },
+        },
+      },
+    };
+
+    const cb1 = await ctx.mpesaService.processStkCallback(callbackPayload);
+    assert.equal(cb1.success, true);
+    assert.equal(cb1.status, 'SUCCESS');
+    assert.equal(cb1.mpesaReceiptNumber, 'UAK9988776');
+
+    const configDoc = ctx.mockDb._dump('config').get('global');
+    assert.equal(configDoc.totalBalance, 500);
+    assert.equal(configDoc.totalContributions, 500);
+    assert.equal(ctx.mockDb._dump('contributions').size, 1);
+
+    // Duplicate callback replay
+    const cb2 = await ctx.mpesaService.processStkCallback(callbackPayload);
+    assert.equal(cb2.alreadyProcessed, true);
+    assert.equal(ctx.mockDb._dump('config').get('global').totalBalance, 500);
+    assert.equal(ctx.mockDb._dump('contributions').size, 1);
+
+    // STK Query after callback is already processed must NOT double-credit or call Safaricom
+    const postsBeforeQuery = ctx.axiosCalls.posts.length;
+    const queryAfterCb = await ctx.mpesaService.queryStkPushStatus({
+      checkoutRequestId: stkRes.checkoutRequestId,
+      transactionId: stkRes.transactionId,
+    });
+    assert.equal(queryAfterCb.isCompleted, true);
+    assert.equal(queryAfterCb.isSuccessful, true);
+    assert.equal(queryAfterCb.mpesaReceiptNumber, 'UAK9988776');
+    assert.equal(ctx.axiosCalls.posts.length, postsBeforeQuery);
+    assert.equal(ctx.mockDb._dump('config').get('global').totalBalance, 500);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('STK Query fallback finalizes payment cleanly and later callback does not double-credit', async () => {
+  const ctx = setupTestContext();
+  try {
+    const stkRes = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0722000111',
+      amount: 1000,
+      userId: 'member_003',
+      memberName: 'Mary Wanjiku',
+      type: 'CONTRIBUTION',
+    });
+
+    // First query: Safaricom returns 500.001.1001 ("still being processed")
+    ctx.setPostHandler(async (url) => {
+      if (url.includes('/mpesa/stkpushquery/v1/query')) {
+        const err = new Error('Request failed with status code 500');
+        err.response = {
+          status: 500,
+          data: {
+            requestId: 'req_pending_1',
+            errorCode: '500.001.1001',
+            errorMessage: 'The transaction is being processed',
+          },
+        };
+        throw err;
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    });
+
+    const pendingRes = await ctx.mpesaService.queryStkPushStatus({
+      checkoutRequestId: stkRes.checkoutRequestId,
+      transactionId: stkRes.transactionId,
+    });
+    assert.equal(pendingRes.isCompleted, false);
+    assert.equal(pendingRes.status, 'PENDING');
+    assert.equal(ctx.mockDb._dump('contributions').size, 0);
+
+    // Second query: Safaricom returns ResultCode 0
+    ctx.setPostHandler(null);
+    const confirmedQuery = await ctx.mpesaService.queryStkPushStatus({
+      checkoutRequestId: stkRes.checkoutRequestId,
+      transactionId: stkRes.transactionId,
+    });
+    assert.equal(confirmedQuery.isCompleted, true);
+    assert.equal(confirmedQuery.isSuccessful, true);
+    assert.equal(ctx.mockDb._dump('config').get('global').totalBalance, 1000);
+    assert.equal(ctx.mockDb._dump('contributions').size, 1);
+
+    // Delayed callback arrives afterwards -> must NOT double-credit!
+    const delayedCb = await ctx.mpesaService.processStkCallback({
+      Body: {
+        stkCallback: {
+          MerchantRequestID: stkRes.merchantRequestId,
+          CheckoutRequestID: stkRes.checkoutRequestId,
+          ResultCode: 0,
+          ResultDesc: 'The service request is processed successfully.',
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 1000 },
+              { Name: 'MpesaReceiptNumber', Value: 'UAL5554443' },
+            ],
+          },
+        },
+      },
+    });
+    assert.equal(delayedCb.alreadyProcessed, true);
+    assert.equal(ctx.mockDb._dump('config').get('global').totalBalance, 1000);
+    assert.equal(ctx.mockDb._dump('contributions').size, 1);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Cancelled (1032), timed-out (1037), and failed (2001) transactions do not alter balances', async () => {
+  const ctx = setupTestContext();
+  try {
+    const cases = [
+      { code: 1032, desc: 'Request cancelled by user', expectedStatus: 'CANCELLED', checkout: 'ws_CO_CANC' },
+      { code: 1037, desc: 'DS timeout user cannot be reached', expectedStatus: 'TIMEOUT', checkout: 'ws_CO_TOUT' },
+      { code: 2001, desc: 'The initiator information is invalid.', expectedStatus: 'FAILED', checkout: 'ws_CO_FAIL' },
+    ];
+
+    for (const c of cases) {
+      ctx.setPostHandler(async (url) => {
+        if (url.includes('/mpesa/stkpush/v1/processrequest')) {
+          return {
+            data: {
+              MerchantRequestID: `MR_${c.code}`,
+              CheckoutRequestID: c.checkout,
+              ResponseCode: '0',
+              ResponseDescription: 'Accepted',
+              CustomerMessage: 'Accepted',
+            },
+          };
+        }
+        throw new Error(`Unexpected URL ${url}`);
+      });
+
+      const stkRes = await ctx.mpesaService.processStkPush({
+        phoneNumber: '0712345678',
+        amount: 250,
+        userId: 'member_004',
+        memberName: 'Peter Ochieng',
+        type: 'CONTRIBUTION',
+      });
+
+      const cbRes = await ctx.mpesaService.processStkCallback({
+        Body: {
+          stkCallback: {
+            MerchantRequestID: stkRes.merchantRequestId,
+            CheckoutRequestID: stkRes.checkoutRequestId,
+            ResultCode: c.code,
+            ResultDesc: c.desc,
+          },
+        },
+      });
+
+      assert.equal(cbRes.success, false);
+      assert.equal(cbRes.status, c.expectedStatus);
+    }
+
+    assert.equal(ctx.mockDb._dump('config').get('global'), undefined);
+    assert.equal(ctx.mockDb._dump('contributions').size, 0);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Loan repayment STK callback updates loan balance, clears loan on full payment, and protects against duplicates', async () => {
+  const ctx = setupTestContext();
+  try {
+    await ctx.mockDb.collection('config').doc('global').set({
+      totalBalance: 5000,
+      activeLoans: 1100,
+      totalContributions: 6000,
+      totalExpectedBalance: 6100,
+    });
+    await ctx.mockDb.collection('loans').doc('LOAN_1').set({
+      loanId: 'LOAN_1',
+      memberId: 'member_005',
+      memberName: 'Alice Mutua',
+      principalAmount: 1000,
+      totalRepayment: 1100,
+      balanceRemaining: 1100,
+      status: 'Approved',
+      repayments: [],
+    });
+
+    const stkRes = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 1100,
+      userId: 'member_005',
+      memberName: 'Alice Mutua',
+      type: 'REPAYMENT',
+      loanId: 'LOAN_1',
+    });
+
+    const cb = await ctx.mpesaService.processStkCallback({
+      Body: {
+        stkCallback: {
+          MerchantRequestID: stkRes.merchantRequestId,
+          CheckoutRequestID: stkRes.checkoutRequestId,
+          ResultCode: 0,
+          ResultDesc: 'The service request is processed successfully.',
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 1100 },
+              { Name: 'MpesaReceiptNumber', Value: 'UAM7778889' },
+            ],
+          },
+        },
+      },
+    });
+
+    assert.equal(cb.success, true);
+    const updatedLoan = (await ctx.mockDb.collection('loans').doc('LOAN_1').get()).data();
+    assert.equal(updatedLoan.status, 'Cleared');
+    assert.equal(updatedLoan.balanceRemaining, 0);
+    assert.equal(updatedLoan.repayments.length, 1);
+    assert.equal(updatedLoan.repayments[0].receiptNumber, 'UAM7778889');
+
+    const updatedConfig = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(updatedConfig.totalBalance, 6100);
+    assert.equal(updatedConfig.activeLoans, 0);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('MpesaController initiateStkPush, queryStkStatus, and handleStkCallback HTTP handlers return clean responses without credential leaks', async () => {
+  const ctx = setupTestContext();
+  try {
+    const makeRes = () => {
+      const out = { statusCode: 200, body: null };
+      return {
+        out,
+        status(code) {
+          out.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          out.body = payload;
+          return this;
+        },
+      };
+    };
+
+    const res1 = makeRes();
+    await ctx.mpesaController.initiateStkPush(
+      {
+        body: { phoneNumber: '0712345678', amount: 1, type: 'CONTRIBUTION' },
+        user: { uid: 'user_ctrl_1', fullName: 'Controller Tester' },
+      },
+      res1,
+      (err) => { throw err; }
+    );
+    assert.equal(res1.out.statusCode, 200);
+    assert.equal(res1.out.body.success, true);
+    assert.equal(res1.out.body.data.checkoutRequestId, 'ws_CO_PROD_1001');
+
+    const resCb = makeRes();
+    await ctx.mpesaController.handleStkCallback(
+      {
+        body: {
+          Body: {
+            stkCallback: {
+              MerchantRequestID: res1.out.body.data.merchantRequestId,
+              CheckoutRequestID: res1.out.body.data.checkoutRequestId,
+              ResultCode: 0,
+              ResultDesc: 'The service request is processed successfully.',
+              CallbackMetadata: {
+                Item: [
+                  { Name: 'Amount', Value: 1 },
+                  { Name: 'MpesaReceiptNumber', Value: 'CTRL0001' },
+                ],
+              },
+            },
+          },
+        },
+      },
+      resCb,
+      (err) => { throw err; }
+    );
+    assert.equal(resCb.out.statusCode, 200);
+    assert.equal(resCb.out.body.ResultCode, 0);
+
+    const resQ = makeRes();
+    await ctx.mpesaController.queryStkStatus(
+      {
+        body: {
+          checkoutRequestId: res1.out.body.data.checkoutRequestId,
+          transactionId: res1.out.body.data.transactionId,
+        },
+      },
+      resQ,
+      (err) => { throw err; }
+    );
+    assert.equal(resQ.out.statusCode, 200);
+    assert.equal(resQ.out.body.success, true);
+    assert.equal(resQ.out.body.data.isCompleted, true);
+    assert.equal(resQ.out.body.data.isSuccessful, true);
+    assert.equal(resQ.out.body.data.mpesaReceiptNumber, 'CTRL0001');
+
+    const allJson = JSON.stringify([res1.out, resCb.out, resQ.out]);
+    assert.ok(!allJson.includes(TEST_ENV.MP_CONSUMER_KEY));
+    assert.ok(!allJson.includes(TEST_ENV.MP_CONSUMER_SECRET));
+    assert.ok(!allJson.includes(TEST_ENV.MP_PASSKEY));
+    assert.ok(!allJson.includes('mock_oauth_token_secret_value'));
+  } finally {
+    ctx.restore();
+  }
+});

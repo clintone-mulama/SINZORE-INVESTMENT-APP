@@ -1,0 +1,6 @@
+{
+  "name": "Zinzore Investment",
+  "description": "Zinzore Sons and Daughters Investment platform featuring loans, M-Pesa STK push integration, ledger, and contribution management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
