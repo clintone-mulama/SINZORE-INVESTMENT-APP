@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 object ApiClient {
 
-    private const val DEFAULT_BASE_URL = "https://sinzore-backend.onrender.com/api/"
+    private const val DEFAULT_BASE_URL = "https://sinzore-backend-v2.onrender.com/api/"
 
     @Volatile
     private var currentBaseUrl: String = DEFAULT_BASE_URL
