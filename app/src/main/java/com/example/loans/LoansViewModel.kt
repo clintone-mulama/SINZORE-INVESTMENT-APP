@@ -250,6 +250,11 @@ class LoansViewModel(
             "principalAmount" to amount,
             "interestRate" to interestRate,
             "interestAmount" to interestAmount,
+            "profitAmount" to interestAmount,
+            "remainingPrincipal" to amount,
+            "remainingProfit" to interestAmount,
+            "remainingInterest" to interestAmount,
+            "balanceRemaining" to totalRepayment,
             "isManual" to false,
             "dateSubmitted" to FieldValue.serverTimestamp(),
             "exactDate" to exactDateStr,
@@ -327,7 +332,11 @@ class LoansViewModel(
             val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
-            val totalRepayment = loanSnapshot.getDouble("totalRepayment") ?: (principal * 1.10)
+            val profitAmount = loanSnapshot.getDouble("profitAmount")
+                ?: loanSnapshot.getDouble("interestAmount")
+                ?: (kotlin.math.round(principal * 10.0) / 100.0)
+            val totalRepayment = loanSnapshot.getDouble("totalRepayment")?.takeIf { it > principal }
+                ?: (principal + profitAmount)
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
@@ -336,13 +345,20 @@ class LoansViewModel(
             }
 
             val nextBalance = totalBalance - principal
-            val nextActiveLoans = activeLoansVal + principal
+            val nextActiveLoans = activeLoansVal + totalRepayment
 
             // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
                 "status" to "APPROVED",
                 "isDisbursed" to true,
                 "disbursementMethod" to "MANUAL_TREASURER",
+                "principalAmount" to principal,
+                "interestAmount" to profitAmount,
+                "profitAmount" to profitAmount,
+                "totalRepayment" to totalRepayment,
+                "remainingPrincipal" to principal,
+                "remainingProfit" to profitAmount,
+                "remainingInterest" to profitAmount,
                 "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
                 "disbursedBy" to user.fullName,
@@ -507,11 +523,14 @@ class LoansViewModel(
 
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
+            val numActiveLoansVal = (configSnapshot.getLong("numActiveLoans") ?: 0L).toInt()
 
-            val loan = loanSnapshot.toObject(Loan::class.java) ?: throw Exception("Loan not found.")
+            val loan = loanSnapshot.toObject(Loan::class.java)?.copy(id = loanId) ?: throw Exception("Loan not found.")
             val remaining = loan.remainingBalance
+            val currentRemProfit = loan.effectiveRemainingProfit
+            val currentRemPrincipal = loan.effectiveRemainingPrincipal
 
-            if (amount > remaining) {
+            if (amount > remaining + 0.01) {
                 throw Exception("Repayment amount KES ${String.format("%,.2f", amount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}.")
             }
 
@@ -532,15 +551,29 @@ class LoansViewModel(
             )
 
             val updatedRepayments = loan.repayments + repayment
-            val updatedTotalPaid = updatedRepayments.sumOf { it.amount }
-            val loanTotalRepayment = loan.effectiveTotalRepayment
-            val newRemaining = (loanTotalRepayment - updatedTotalPaid).coerceAtLeast(0.0)
+            val appliedToLoan = kotlin.math.min(remaining, amount)
+            val profitPaid = kotlin.math.min(currentRemProfit, appliedToLoan)
+            val principalPaid = kotlin.math.min(currentRemPrincipal, (appliedToLoan - profitPaid).coerceAtLeast(0.0))
+
+            var newRemProfit = kotlin.math.round((currentRemProfit - profitPaid).coerceAtLeast(0.0) * 100.0) / 100.0
+            var newRemPrincipal = kotlin.math.round((currentRemPrincipal - principalPaid).coerceAtLeast(0.0) * 100.0) / 100.0
+            val rawNewRemaining = kotlin.math.round((newRemPrincipal + newRemProfit).coerceAtLeast(0.0) * 100.0) / 100.0
+
+            val isCleared = rawNewRemaining <= 0.01
+            if (isCleared) {
+                newRemProfit = 0.0
+                newRemPrincipal = 0.0
+            }
+            val newRemaining = if (isCleared) 0.0 else rawNewRemaining
 
             val loanUpdates = hashMapOf<String, Any>(
-                "repayments" to updatedRepayments
+                "repayments" to updatedRepayments,
+                "remainingPrincipal" to newRemPrincipal,
+                "remainingProfit" to newRemProfit,
+                "remainingInterest" to newRemProfit,
+                "balanceRemaining" to newRemaining
             )
 
-            val isCleared = newRemaining <= 0.01 // allow tiny margin for double division
             if (isCleared) {
                 loanUpdates["status"] = "CLEARED"
                 loanUpdates["clearedBy"] = user.fullName
@@ -549,15 +582,18 @@ class LoansViewModel(
                 loanUpdates["clearedExactTime"] = exactTimeStr
             }
 
-            // 1. Update Loan Document (append repayments, update status if fully paid)
+            // 1. Update Loan Document (append repayments, update principal/profit/balance, mark CLEARED if 0)
             transaction.update(loanRef, loanUpdates)
 
             // 2. Update config values atomically
             val nextBalance = totalBalance + amount
-            val nextActiveLoans = (activeLoansVal - amount).coerceAtLeast(0.0)
+            val nextActiveLoans = (activeLoansVal - appliedToLoan).coerceAtLeast(0.0)
+            val nextNumActive = if (isCleared) (numActiveLoansVal - 1).coerceAtLeast(0) else numActiveLoansVal
             transaction.update(configRef, mapOf(
                 "totalBalance" to nextBalance,
                 "activeLoans" to nextActiveLoans,
+                "totalExpectedBalance" to (nextBalance + nextActiveLoans),
+                "numActiveLoans" to nextNumActive,
                 "lastUpdated" to System.currentTimeMillis()
             ))
 
@@ -712,6 +748,11 @@ class LoansViewModel(
                 "principalAmount" to amount,
                 "interestRate" to interestRate,
                 "interestAmount" to interestAmount,
+                "profitAmount" to interestAmount,
+                "remainingPrincipal" to amount,
+                "remainingProfit" to interestAmount,
+                "remainingInterest" to interestAmount,
+                "balanceRemaining" to totalRepayment,
                 "isManual" to true,
                 "approvedBy" to user.fullName,
                 "approvedAt" to Date(),
@@ -727,9 +768,12 @@ class LoansViewModel(
             transaction.set(loanDocRef, loanData)
 
             // 2. Update config values atomically
+            val nextBalance = totalBalance - amount
+            val nextActiveLoans = activeLoansVal + totalRepayment
             transaction.update(configRef, mapOf(
-                "totalBalance" to totalBalance - amount,
-                "activeLoans" to activeLoansVal + amount,
+                "totalBalance" to nextBalance,
+                "activeLoans" to nextActiveLoans,
+                "totalExpectedBalance" to (nextBalance + nextActiveLoans),
                 "lastUpdated" to System.currentTimeMillis()
             ))
 

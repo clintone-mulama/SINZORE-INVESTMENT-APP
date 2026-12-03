@@ -25,27 +25,45 @@ class FirebaseService {
 
     try {
       const summaryRef = db.collection('summary').doc('statistics');
-      const doc = await summaryRef.get();
+      const configRef = db.collection('config').doc('global');
+      const [doc, configDoc] = await Promise.all([
+        summaryRef.get(),
+        configRef.get(),
+      ]);
+
+      const authoritativeCash = configDoc.exists && configDoc.data().totalBalance !== undefined
+        ? Number(configDoc.data().totalBalance || 0)
+        : null;
 
       if (!doc.exists) {
         const defaultSummary = {
-          availableTreasuryCash: 0.0,
+          availableTreasuryCash: authoritativeCash !== null ? authoritativeCash : 0.0,
           outstandingLoanBalance: 0.0,
-          totalAssets: 0.0,
-          totalContributions: 0.0,
+          totalAssets: authoritativeCash !== null ? authoritativeCash : 0.0,
+          totalContributions: configDoc.exists ? Number(configDoc.data().totalContributions || 0) : 0.0,
           totalLoans: 0.0,
           totalRepayments: 0.0,
-          pendingLoans: 0,
-          approvedLoans: 0,
+          pendingLoans: configDoc.exists ? Number(configDoc.data().numPendingLoans || 0) : 0,
+          approvedLoans: configDoc.exists ? Number(configDoc.data().numActiveLoans || 0) : 0,
           clearedLoans: 0,
-          totalMembers: 0,
+          totalMembers: configDoc.exists ? Number(configDoc.data().registeredMembers || 0) : 0,
           updatedAt: Timestamp.now(),
         };
         await summaryRef.set(defaultSummary);
         return defaultSummary;
       }
 
-      return doc.data();
+      const data = doc.data();
+      if (authoritativeCash !== null) {
+        const outstanding = Number(data.outstandingLoans ?? data.outstandingLoanBalance ?? 0);
+        return {
+          ...data,
+          availableTreasuryCash: authoritativeCash,
+          totalBalance: authoritativeCash,
+          totalAssets: authoritativeCash + outstanding,
+        };
+      }
+      return data;
     } catch (error) {
       logger.error(`[FIREBASE SERVICE] Error reading summary statistics: ${error.message}`);
       throw error;
@@ -53,7 +71,7 @@ class FirebaseService {
   }
 
   /**
-   * Atomically updates summary statistics document and writes a ledger entry inside a Firestore transaction
+   * Atomically updates summary statistics document and config/global and writes a ledger entry inside a Firestore transaction
    */
   async updateSummaryAndLedger({ transactionType, amount, memberId, memberName, referenceId, description }) {
     if (!initialized || !db) {
@@ -64,7 +82,11 @@ class FirebaseService {
     try {
       await db.runTransaction(async (transaction) => {
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const [summaryDoc, configDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
 
         let currentData = summaryDoc.exists ? summaryDoc.data() : {
           availableTreasuryCash: 0.0,
@@ -78,6 +100,10 @@ class FirebaseService {
           clearedLoans: 0,
           totalMembers: 0,
         };
+        const currentConfig = configDoc.exists ? configDoc.data() : {};
+        const authoritativeBefore = (configDoc.exists && currentConfig.totalBalance !== undefined)
+          ? Number(currentConfig.totalBalance || 0)
+          : Number(currentData.availableTreasuryCash || 0);
 
         const numericAmount = Number(amount);
         let cashDelta = 0;
@@ -110,11 +136,12 @@ class FirebaseService {
             break;
         }
 
-        const newCash = (currentData.availableTreasuryCash || 0) + cashDelta;
+        const newCash = authoritativeBefore + cashDelta;
         const newOutstanding = Math.max(0, (currentData.outstandingLoanBalance || 0) + loanBalanceDelta);
         const newTotalAssets = newCash + newOutstanding;
+        const nextConfigActiveLoans = Math.max(0, Number(currentConfig.activeLoans || 0) + loanBalanceDelta);
 
-        // 1. Update summary document
+        // 1. Update summary document and authoritative config/global atomically
         transaction.set(summaryRef, {
           availableTreasuryCash: newCash,
           outstandingLoanBalance: newOutstanding,
@@ -124,11 +151,21 @@ class FirebaseService {
           updatedAt: Timestamp.now(),
         }, { merge: true });
 
+        transaction.set(configRef, {
+          totalBalance: newCash,
+          activeLoans: nextConfigActiveLoans,
+          totalExpectedBalance: newCash + nextConfigActiveLoans,
+          totalContributions: Number(currentConfig.totalContributions || 0) + totalContributionsDelta,
+          lastUpdated: Date.now(),
+        }, { merge: true });
+
         // 2. Write ledger entry
         const ledgerRef = db.collection('ledger').doc();
         transaction.set(ledgerRef, {
           transactionType,
           amount: numericAmount,
+          treasuryBalanceBefore: authoritativeBefore,
+          treasuryBalanceAfter: newCash,
           memberId: memberId || 'SYSTEM',
           memberName: memberName || 'System Admin',
           referenceId: referenceId || ledgerRef.id,

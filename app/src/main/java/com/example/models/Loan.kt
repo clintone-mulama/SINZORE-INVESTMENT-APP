@@ -33,6 +33,11 @@ data class Loan(
     val principalAmount: Double = 0.0,
     val interestRate: Double = 0.10,
     val interestAmount: Double = 0.0,
+    val profitAmount: Double? = null,
+    val remainingPrincipal: Double? = null,
+    val remainingProfit: Double? = null,
+    val remainingInterest: Double? = null,
+    val balanceRemaining: Double? = null,
     
     // Approval Details
     val approvedBy: String = "",
@@ -62,7 +67,12 @@ data class Loan(
     val exactTime: String = "",
     val firestoreServerTimestamp: Date? = null
 ) {
-    // Robust Getters for Spec and Compatibility compatibility
+    private fun roundCurrency(value: Double): Double {
+        if (value.isNaN() || value.isInfinite()) return 0.0
+        return kotlin.math.round(value * 100.0) / 100.0
+    }
+
+    // Robust Getters for Spec and Compatibility
     val effectiveApplicantId: String
         get() = applicantId.ifBlank { userId.ifBlank { memberId.ifBlank { applicantUid } } }
 
@@ -70,10 +80,29 @@ data class Loan(
         get() = applicantName.ifBlank { applicantFullName.ifBlank { "Member" } }
 
     val effectiveAmount: Double
-        get() = if (amount > 0.0) amount else if (principalAmount > 0.0) principalAmount else loanAmount
+        get() = roundCurrency(if (amount > 0.0) amount else if (principalAmount > 0.0) principalAmount else loanAmount)
+
+    val effectiveInterestRateDecimal: Double
+        get() = when {
+            interestRate > 1.0 -> interestRate / 100.0
+            interestRate > 0.0 -> interestRate
+            else -> 0.10
+        }
+
+    val effectiveProfitAmount: Double
+        get() = when {
+            (profitAmount ?: 0.0) > 0.0 -> roundCurrency(profitAmount!!)
+            interestAmount > 0.0 -> roundCurrency(interestAmount)
+            totalRepayment > effectiveAmount -> roundCurrency(totalRepayment - effectiveAmount)
+            else -> roundCurrency(effectiveAmount * effectiveInterestRateDecimal)
+        }
 
     val effectiveTotalRepayment: Double
-        get() = if (totalRepayment > 0.0) totalRepayment else (effectiveAmount * 1.10)
+        get() = if (totalRepayment > effectiveAmount) {
+            roundCurrency(totalRepayment)
+        } else {
+            roundCurrency(effectiveAmount + effectiveProfitAmount)
+        }
 
     val effectiveStatus: String
         get() = status.uppercase(Locale.getDefault())
@@ -99,19 +128,50 @@ data class Loan(
         get() {
             @Suppress("SENSELESS_COMPARISON")
             if (repayments == null) return 0.0
-            return repayments.sumOf { it?.amount ?: 0.0 }
+            return roundCurrency(repayments.sumOf { it?.amount ?: 0.0 })
+        }
+
+    val effectiveRemainingProfit: Double
+        get() {
+            if (effectiveStatus == "CLEARED") return 0.0
+            val explicit = remainingProfit ?: remainingInterest
+            if (explicit != null) {
+                return roundCurrency(explicit.coerceAtLeast(0.0))
+            }
+            val totalDue = remainingBalance
+            val paidAgainstTotal = (effectiveTotalRepayment - totalDue).coerceAtLeast(0.0)
+            return roundCurrency((effectiveProfitAmount - paidAgainstTotal).coerceAtLeast(0.0))
+        }
+
+    val effectiveRemainingPrincipal: Double
+        get() {
+            if (effectiveStatus == "CLEARED") return 0.0
+            if (remainingPrincipal != null) {
+                return roundCurrency(remainingPrincipal.coerceAtLeast(0.0))
+            }
+            val totalDue = remainingBalance
+            return roundCurrency((totalDue - effectiveRemainingProfit).coerceAtLeast(0.0))
         }
 
     val remainingBalance: Double
         get() {
-            return (effectiveTotalRepayment - totalPaid).coerceAtLeast(0.0)
+            if (effectiveStatus == "CLEARED") return 0.0
+            val explicitProfit = remainingProfit ?: remainingInterest
+            if (remainingPrincipal != null && explicitProfit != null) {
+                return roundCurrency(remainingPrincipal.coerceAtLeast(0.0) + explicitProfit.coerceAtLeast(0.0))
+            }
+            if (balanceRemaining != null) {
+                return roundCurrency(balanceRemaining.coerceAtLeast(0.0))
+            }
+            return roundCurrency((effectiveTotalRepayment - totalPaid).coerceAtLeast(0.0))
         }
 
     val progressPercentage: Float
         get() {
             val total = effectiveTotalRepayment
             if (total <= 0.0) return 0f
-            return (totalPaid / total).toFloat().coerceIn(0f, 1f)
+            val paid = (total - remainingBalance).coerceAtLeast(totalPaid).coerceAtLeast(0.0)
+            return (paid / total).toFloat().coerceIn(0f, 1f)
         }
 }
 

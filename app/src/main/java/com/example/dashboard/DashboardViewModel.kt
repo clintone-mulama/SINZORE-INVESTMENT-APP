@@ -170,6 +170,50 @@ class DashboardViewModel(
     }
 
     /**
+     * Forces a fresh server read of the authoritative treasury config (`config/global`)
+     * and active loans when returning to the Dashboard or after payment confirmation.
+     */
+    fun refreshTreasuryState() {
+        val uid = firebaseAuth.currentUser?.uid ?: return
+        firestore.collection("config")
+            .document("global")
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                if (snapshot != null && snapshot.exists()) {
+                    val config = snapshot.toObject(GlobalConfig::class.java)
+                    if (config != null) {
+                        currentConfig = config
+                        updateSuccessState()
+                    }
+                }
+            }
+
+        firestore.collection("loans")
+            .whereIn("status", listOf("APPROVED", "Approved", "DISBURSED"))
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
+                    }
+                    _activeLoans.value = list
+                    updateSuccessState()
+                }
+            }
+
+        firestore.collection("users")
+            .document(uid)
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                val user = snapshot?.toObject(User::class.java)
+                if (user != null) {
+                    currentUser = user
+                    updateSuccessState()
+                }
+            }
+    }
+
+    /**
      * Initializes a standard global configuration document cleanly initialized to 0.0 values
      * in the Firestore DB if requested by an Admin or Treasurer.
      */
@@ -281,8 +325,8 @@ class DashboardViewModel(
 
                 if (snapshot != null && snapshot.exists()) {
                     val config = snapshot.toObject(GlobalConfig::class.java)
-                    if (config != null && (config.totalBalance == 250000.0 || config.totalExpectedBalance == 295000.0 || config.activeLoans == 45000.0)) {
-                        // Reset legacy test configuration in database to 0.0 clean slate
+                    if (config != null && config.totalBalance == 250000.0 && config.totalExpectedBalance == 295000.0 && config.activeLoans == 45000.0) {
+                        // Reset only if exact legacy seed configuration is still present
                         resetGlobalConfigToZero()
                     } else {
                         currentConfig = config ?: GlobalConfig()
@@ -360,7 +404,7 @@ class DashboardViewModel(
 
         // 7. Real-time Active Loans sync
         activeLoansListenerRegistration = firestore.collection("loans")
-            .whereIn("status", listOf("APPROVED", "Approved"))
+            .whereIn("status", listOf("APPROVED", "Approved", "DISBURSED"))
             .addSnapshotListener { snapshot, error ->
                 if (error == null && snapshot != null) {
                     val list = mutableListOf<com.example.models.Loan>()
@@ -430,28 +474,25 @@ class DashboardViewModel(
             val pendingLoansList = _pendingLoans.value
             val contribsList = _contributions.value
 
-            val activeLoansAmount = activeLoansList.sumOf { loan ->
-                val rem = loan.remainingBalance
-                if (rem > 0) rem else (loan.totalRepayment - loan.totalPaid).coerceAtLeast(0.0)
-            }
+            val activeLoansAmount = activeLoansList.sumOf { it.remainingBalance }
             val numActiveLoansCount = activeLoansList.size
             val numPendingLoansCount = pendingLoansList.size
-            val pendingLoansAmount = pendingLoansList.sumOf { it.amount }
+            val pendingLoansAmount = pendingLoansList.sumOf { it.effectiveAmount }
             val memberCount = _members.value.size
             val contribsTotal = contribsList.sumOf { it.amount }
 
-            // Live treasury total: If contributions exist, use sum of contributions; if no contributions exist, total balance is strictly 0.00
-            val liveTotalBalance = if (contribsList.isNotEmpty()) contribsTotal else 0.0
+            // Authoritative Current Treasury Balance comes directly from Firestore `config/global.totalBalance`
+            val authoritativeTotalBalance = config.totalBalance
 
             val updatedConfig = config.copy(
-                totalBalance = liveTotalBalance,
-                totalContributions = contribsTotal,
+                totalBalance = authoritativeTotalBalance,
+                totalContributions = if (contribsList.isNotEmpty()) contribsTotal else config.totalContributions,
                 activeLoans = activeLoansAmount,
                 numActiveLoans = numActiveLoansCount,
                 numPendingLoans = numPendingLoansCount,
                 pendingLoans = pendingLoansAmount,
                 registeredMembers = if (memberCount > 0) memberCount else config.registeredMembers,
-                totalExpectedBalance = liveTotalBalance + activeLoansAmount
+                totalExpectedBalance = authoritativeTotalBalance + activeLoansAmount
             )
             _uiState.value = DashboardUiState.Success(user, updatedConfig)
         }
@@ -866,43 +907,45 @@ class DashboardViewModel(
             return
         }
 
+        fun pickActiveLoan(docs: List<com.google.firebase.firestore.DocumentSnapshot>): com.example.models.Loan? {
+            return docs.mapNotNull { doc ->
+                try {
+                    doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
+                } catch (e: Exception) {
+                    null
+                }
+            }.firstOrNull {
+                val statusUpper = it.effectiveStatus
+                (statusUpper == "APPROVED" || statusUpper == "DISBURSED") && it.remainingBalance > 0.01
+            }
+        }
+
         firestore.collection("loans")
             .whereEqualTo("userId", user.uid)
-            .get()
+            .get(com.google.firebase.firestore.Source.SERVER)
             .addOnSuccessListener { querySnapshot ->
-                val loans = querySnapshot.documents.mapNotNull { doc ->
-                    try {
-                        doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
-                    } catch (e: Exception) {
-                        null
-                    }
-                }
-                val activeLoan = loans.firstOrNull { 
-                    val status = it.status
-                    val isApproved = status != null && status.equals("Approved", ignoreCase = true)
-                    isApproved && it.remainingBalance > 0.05 
-                }
-
+                val activeLoan = pickActiveLoan(querySnapshot.documents)
                 if (activeLoan != null) {
                     onSuccess(activeLoan)
                 } else {
                     firestore.collection("loans")
                         .whereEqualTo("applicantId", user.uid)
-                        .get()
+                        .get(com.google.firebase.firestore.Source.SERVER)
                         .addOnSuccessListener { querySnapshot2 ->
-                            val loans2 = querySnapshot2.documents.mapNotNull { doc ->
-                                try {
-                                    doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
-                                } catch (e: Exception) {
-                                    null
-                                }
+                            val activeLoan2 = pickActiveLoan(querySnapshot2.documents)
+                            if (activeLoan2 != null) {
+                                onSuccess(activeLoan2)
+                            } else {
+                                firestore.collection("loans")
+                                    .whereEqualTo("memberId", user.uid)
+                                    .get(com.google.firebase.firestore.Source.SERVER)
+                                    .addOnSuccessListener { querySnapshot3 ->
+                                        onSuccess(pickActiveLoan(querySnapshot3.documents))
+                                    }
+                                    .addOnFailureListener { e ->
+                                        onFailure("Failed to retrieve loans: ${e.localizedMessage}")
+                                    }
                             }
-                            val activeLoan2 = loans2.firstOrNull { 
-                                val status = it.status
-                                val isApproved = status != null && status.equals("Approved", ignoreCase = true)
-                                isApproved && it.remainingBalance > 0.05 
-                            }
-                            onSuccess(activeLoan2)
                         }
                         .addOnFailureListener { e ->
                             onFailure("Failed to retrieve loans: ${e.localizedMessage}")
@@ -1318,6 +1361,11 @@ class DashboardViewModel(
                         "principalAmount" to amount,
                         "interestRate" to interestRate,
                         "interestAmount" to interestAmount,
+                        "profitAmount" to interestAmount,
+                        "remainingPrincipal" to amount,
+                        "remainingProfit" to interestAmount,
+                        "remainingInterest" to interestAmount,
+                        "balanceRemaining" to totalRepayment,
                         "isManual" to true,
                         "approvedBy" to user.fullName,
                         "approvedAt" to Date(),
@@ -1331,9 +1379,12 @@ class DashboardViewModel(
 
                     transaction.set(loanDocRef, loanData)
 
+                    val nextBal = totalBalance - amount
+                    val nextActiveLoans = activeLoansVal + totalRepayment
                     transaction.update(configRef, mapOf(
-                        "totalBalance" to totalBalance - amount,
-                        "activeLoans" to activeLoansVal + amount,
+                        "totalBalance" to nextBal,
+                        "activeLoans" to nextActiveLoans,
+                        "totalExpectedBalance" to (nextBal + nextActiveLoans),
                         "lastUpdated" to System.currentTimeMillis()
                     ))
 
@@ -1416,11 +1467,13 @@ class DashboardViewModel(
         firestore.runTransaction { transaction ->
             val configSnapshot = transaction.get(configRef)
             val currentBal = configSnapshot.getDouble("totalBalance") ?: 0.0
+            val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
             transaction.update(
                 configRef,
                 mapOf(
                     "totalBalance" to newBalance,
+                    "totalExpectedBalance" to (newBalance + activeLoansVal),
                     "lastUpdated" to System.currentTimeMillis()
                 )
             )
@@ -1520,7 +1573,11 @@ class DashboardViewModel(
             val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
-            val totalRepayment = loanSnapshot.getDouble("totalRepayment") ?: (principal * 1.10)
+            val profitAmount = loanSnapshot.getDouble("profitAmount")
+                ?: loanSnapshot.getDouble("interestAmount")
+                ?: (kotlin.math.round(principal * 10.0) / 100.0)
+            val totalRepayment = loanSnapshot.getDouble("totalRepayment")?.takeIf { it > principal }
+                ?: (principal + profitAmount)
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
@@ -1532,13 +1589,20 @@ class DashboardViewModel(
             }
 
             val nextBalance = totalBalance - principal
-            val nextActiveLoans = activeLoansVal + principal
+            val nextActiveLoans = activeLoansVal + totalRepayment
 
             // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
                 "status" to "APPROVED",
                 "isDisbursed" to true,
                 "disbursementMethod" to "MANUAL_TREASURER",
+                "principalAmount" to principal,
+                "interestAmount" to profitAmount,
+                "profitAmount" to profitAmount,
+                "totalRepayment" to totalRepayment,
+                "remainingPrincipal" to principal,
+                "remainingProfit" to profitAmount,
+                "remainingInterest" to profitAmount,
                 "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
                 "disbursedBy" to user.fullName,

@@ -43,9 +43,14 @@ class IntegrityService {
     }
 
     try {
-      // 1. Fetch current stored treasury balance from summary/statistics
-      const summaryDoc = await db.collection('summary').doc('statistics').get();
-      if (summaryDoc.exists) {
+      // 1. Fetch authoritative stored treasury balance from config/global (with summary/statistics fallback)
+      const [configDoc, summaryDoc] = await Promise.all([
+        db.collection('config').doc('global').get(),
+        db.collection('summary').doc('statistics').get(),
+      ]);
+      if (configDoc.exists && configDoc.data().totalBalance !== undefined) {
+        currentStoredBalance = Number(configDoc.data().totalBalance || 0);
+      } else if (summaryDoc.exists) {
         currentStoredBalance = Number(summaryDoc.data().availableTreasuryCash || 0);
       }
 
@@ -85,6 +90,13 @@ class IntegrityService {
             break;
           case 'TREASURY_DEBIT_ADJUSTMENT':
             totalManualDebits += amt;
+            break;
+          case 'Manual Balance Update':
+            if (amt >= 0) {
+              totalManualCredits += amt;
+            } else {
+              totalManualDebits += Math.abs(amt);
+            }
             break;
           default:
             break;
@@ -149,7 +161,7 @@ class IntegrityService {
           action: 'TREASURY_INTEGRITY_MISMATCH_DETECTED',
           performedBy,
           targetMember: 'SYSTEM',
-          targetDocument: 'summary/statistics',
+          targetDocument: 'config/global',
           timestamp: Timestamp ? Timestamp.now() : timestamp,
           result: 'ALERT',
           details: { storedBalance: currentStoredBalance, recalculatedBalance, discrepancy },
@@ -162,7 +174,7 @@ class IntegrityService {
           action: 'TREASURY_INTEGRITY_VERIFIED_CLEAN',
           performedBy,
           targetMember: 'SYSTEM',
-          targetDocument: 'summary/statistics',
+          targetDocument: 'config/global',
           timestamp: Timestamp ? Timestamp.now() : timestamp,
           result: 'SUCCESS',
           details: { verifiedBalance: currentStoredBalance },

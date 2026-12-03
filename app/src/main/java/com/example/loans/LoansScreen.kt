@@ -1291,7 +1291,15 @@ fun RepaymentDialog(
     onDismiss: () -> Unit,
     onSubmit: (Double, String, String) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(String.format(Locale.US, "%.0f", loan.remainingBalance)) }
+    val remainingPrincipal = loan.effectiveRemainingPrincipal
+    val remainingProfit = loan.effectiveRemainingProfit
+    val totalDue = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
+    val formattedPrefill = if (totalDue % 1.0 == 0.0) {
+        String.format(Locale.US, "%.0f", totalDue)
+    } else {
+        String.format(Locale.US, "%.2f", totalDue)
+    }
+    var amountText by remember { mutableStateOf(formattedPrefill) }
     var paymentMethod by remember { mutableStateOf("M-PESA") }
     var receiptNumber by remember { mutableStateOf("") }
     var inputError by remember { mutableStateOf<String?>(null) }
@@ -1357,7 +1365,13 @@ fun RepaymentDialog(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "OUTSTANDING BALANCE: ${CurrencyFormatter.formatToCurrency(loan.remainingBalance)}",
+                        text = "Principal: ${CurrencyFormatter.formatToCurrency(remainingPrincipal)} + Profit: ${CurrencyFormatter.formatToCurrency(remainingProfit)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF5E6064)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "TOTAL FULL LOAN DUE: ${CurrencyFormatter.formatToCurrency(totalDue)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color(0xFF0061A4)
                     )
@@ -1470,7 +1484,7 @@ fun RepaymentDialog(
                                 val amount = amountText.toDoubleOrNull()
                                 if (amount == null || amount <= 0) {
                                     inputError = "Please enter a valid amount."
-                                } else if (amount > loan.remainingBalance) {
+                                } else if (amount > totalDue + 0.01) {
                                     inputError = "Amount exceeds outstanding balance."
                                 } else {
                                     if (paymentMethod == "M-PESA" && currentUser.role != "Treasurer" && currentUser.role != "Admin") {

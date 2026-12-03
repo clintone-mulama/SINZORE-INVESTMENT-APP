@@ -54,11 +54,113 @@ class FinancialService {
     };
   }
 
+  roundCurrency(value) {
+    const num = Number(value || 0);
+    if (!Number.isFinite(num)) return 0;
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  }
+
+  /**
+   * Single Authoritative Treasury Balance Source:
+   * `config/global.totalBalance` is authoritative. Falls back to `summary/statistics.availableTreasuryCash`
+   * only when `config/global` has not been created or initialized yet.
+   */
+  resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc) {
+    const currentConfig = configDoc && configDoc.exists ? configDoc.data() : {};
+    const currentSummary = summaryDoc && summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
+    const hasConfigBalance = Boolean(
+      configDoc && configDoc.exists &&
+      currentConfig.totalBalance !== undefined &&
+      currentConfig.totalBalance !== null
+    );
+    const balance = hasConfigBalance
+      ? Number(currentConfig.totalBalance || 0)
+      : Number(currentSummary.availableTreasuryCash || 0);
+    return {
+      balance: this.roundCurrency(balance),
+      currentConfig,
+      currentSummary,
+    };
+  }
+
+  /**
+   * Resolves loan Principal + Profit (Interest) breakdown consistently for new and legacy loans.
+   */
+  resolveLoanBreakdown(loan) {
+    const principal = this.roundCurrency(
+      Number(loan.principalAmount || loan.amount || loan.loanAmount || 0)
+    );
+    const rawRate = Number(loan.interestRate);
+    const rateDecimal = Number.isFinite(rawRate) && rawRate > 0
+      ? (rawRate > 1 ? rawRate / 100 : rawRate)
+      : 0.10;
+
+    const storedProfit = Number(loan.profitAmount ?? loan.interestAmount ?? 0);
+    const storedTotal = Number(loan.totalRepayment || 0);
+    const profitAmount = storedProfit > 0
+      ? this.roundCurrency(storedProfit)
+      : (storedTotal > principal
+          ? this.roundCurrency(storedTotal - principal)
+          : this.roundCurrency(principal * rateDecimal));
+
+    const totalRepayment = storedTotal > principal
+      ? this.roundCurrency(storedTotal)
+      : this.roundCurrency(principal + profitAmount);
+
+    const existingRepayments = Array.isArray(loan.repayments) ? loan.repayments : [];
+    const existingPaid = this.roundCurrency(
+      existingRepayments.reduce((sum, r) => sum + (Number(r?.amount) || 0), 0)
+    );
+
+    const hasExplicitRemainingSplit =
+      loan.remainingPrincipal !== undefined && loan.remainingPrincipal !== null &&
+      (loan.remainingProfit !== undefined || loan.remainingInterest !== undefined);
+
+    let currentRemainingPrincipal;
+    let currentRemainingProfit;
+    let currentBalance;
+
+    if (hasExplicitRemainingSplit) {
+      currentRemainingPrincipal = this.roundCurrency(Math.max(0, Number(loan.remainingPrincipal || 0)));
+      currentRemainingProfit = this.roundCurrency(
+        Math.max(0, Number(loan.remainingProfit ?? loan.remainingInterest ?? 0))
+      );
+      const splitSum = this.roundCurrency(currentRemainingPrincipal + currentRemainingProfit);
+      currentBalance = loan.balanceRemaining !== undefined && loan.balanceRemaining !== null
+        ? this.roundCurrency(Math.max(0, Number(loan.balanceRemaining)))
+        : splitSum;
+
+      // Reconcile if balanceRemaining and splitSum diverged slightly
+      if (Math.abs(currentBalance - splitSum) > 0.01) {
+        currentBalance = splitSum;
+      }
+    } else {
+      currentBalance = loan.balanceRemaining !== undefined && loan.balanceRemaining !== null
+        ? this.roundCurrency(Math.max(0, Number(loan.balanceRemaining)))
+        : this.roundCurrency(Math.max(0, totalRepayment - existingPaid));
+
+      const paidAgainstTotal = this.roundCurrency(Math.max(0, totalRepayment - currentBalance));
+      currentRemainingProfit = this.roundCurrency(Math.max(0, profitAmount - paidAgainstTotal));
+      currentRemainingPrincipal = this.roundCurrency(Math.max(0, currentBalance - currentRemainingProfit));
+    }
+
+    return {
+      principal,
+      profitAmount,
+      totalRepayment,
+      existingRepayments,
+      existingPaid,
+      currentRemainingPrincipal,
+      currentRemainingProfit,
+      currentBalance,
+    };
+  }
+
   /**
    * 1. Initialize Treasury Balance
    */
   async initializeTreasuryBalance({ amount, performedBy = 'ADMIN' }) {
-    const initialAmount = Number(amount);
+    const initialAmount = this.roundCurrency(Number(amount));
     if (isNaN(initialAmount) || initialAmount < 0) {
       throw new Error('Initial treasury amount must be a non-negative number');
     }
@@ -67,23 +169,36 @@ class FinancialService {
 
     if (!initialized || !db) {
       logger.warn('[FINANCIAL CORE] Dev Mode: Simulated Treasury Initialization');
-      return { success: true, availableTreasuryCash: initialAmount };
+      return { success: true, availableTreasuryCash: initialAmount, totalBalance: initialAmount };
     }
 
     try {
       return await db.runTransaction(async (transaction) => {
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const [summaryDoc, configDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
 
-        let current = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = current.availableTreasuryCash || 0;
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
         const after = initialAmount;
+        const nowMs = Date.now();
 
-        current.availableTreasuryCash = after;
-        current.totalAssets = after + (current.outstandingLoans || 0);
-        current.lastUpdated = Timestamp.now();
+        currentSummary.availableTreasuryCash = after;
+        currentSummary.totalAssets = this.roundCurrency(after + Number(currentSummary.outstandingLoans || 0));
+        currentSummary.lastUpdated = Timestamp.now();
 
-        transaction.set(summaryRef, current, { merge: true });
+        transaction.set(summaryRef, currentSummary, { merge: true });
+        transaction.set(configRef, {
+          totalBalance: after,
+          totalExpectedBalance: this.roundCurrency(after + Number(currentConfig.activeLoans || 0)),
+          lastUpdated: nowMs,
+        }, { merge: true });
 
         // Ledger entry
         const ledgerRef = db.collection('ledger').doc();
@@ -113,13 +228,13 @@ class FinancialService {
           action: 'INITIALIZE_TREASURY',
           performedBy,
           targetMember: 'SYSTEM',
-          targetDocument: 'summary/statistics',
+          targetDocument: 'config/global',
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
           details: { initialAmount, before, after },
         });
 
-        return { success: true, availableTreasuryCash: after };
+        return { success: true, availableTreasuryCash: after, totalBalance: after };
       });
     } catch (error) {
       logger.error(`[FINANCIAL CORE ERROR] initializeTreasuryBalance failed: ${error.message}`);
@@ -187,28 +302,28 @@ class FinancialService {
           throw new Error(`Duplicate transaction reference detected: ${cleanRefId}`);
         }
 
-        // --- COMPUTE UPDATES ---
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
-        const after = before + numericAmount;
+        // --- COMPUTE UPDATES (Authoritative balance from config/global.totalBalance) ---
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
+        const after = this.roundCurrency(before + numericAmount);
 
         currentSummary.availableTreasuryCash = after;
-        currentSummary.totalContributions = (currentSummary.totalContributions || 0) + numericAmount;
-        currentSummary.totalAssets = after + (currentSummary.outstandingLoans || 0);
+        currentSummary.totalContributions = this.roundCurrency(Number(currentSummary.totalContributions || 0) + numericAmount);
+        currentSummary.totalAssets = this.roundCurrency(after + Number(currentSummary.outstandingLoans || 0));
         currentSummary.lastUpdated = Timestamp.now();
 
-        const currentConfig = configDoc.exists ? configDoc.data() : {};
-        const configBefore = Number(currentConfig.totalBalance || 0);
-        const configAfter = configBefore + numericAmount;
-        const configTotalContrib = Number(currentConfig.totalContributions || 0) + numericAmount;
-        const configActiveLoans = Number(currentConfig.activeLoans || 0);
+        const configTotalContrib = this.roundCurrency(Number(currentConfig.totalContributions || 0) + numericAmount);
+        const configActiveLoans = this.roundCurrency(Number(currentConfig.activeLoans || 0));
 
         let profile = memberProfileDoc.exists
           ? memberProfileDoc.data()
           : this.getDefaultMemberProfile(memberId, memberName);
 
         profile.memberName = memberName || profile.memberName;
-        profile.totalContributions = (profile.totalContributions || 0) + numericAmount;
+        profile.totalContributions = this.roundCurrency((profile.totalContributions || 0) + numericAmount);
         profile.lastActivity = Timestamp.now();
         profile.updatedAt = Timestamp.now();
 
@@ -241,9 +356,9 @@ class FinancialService {
         transaction.set(summaryRef, currentSummary, { merge: true });
 
         transaction.set(configRef, {
-          totalBalance: configAfter,
+          totalBalance: after,
           totalContributions: configTotalContrib,
-          totalExpectedBalance: configAfter + configActiveLoans,
+          totalExpectedBalance: this.roundCurrency(after + configActiveLoans),
           lastUpdated: nowMs,
         }, { merge: true });
 
@@ -373,16 +488,26 @@ class FinancialService {
     try {
       return await db.runTransaction(async (transaction) => {
         const interestRate = 10.0;
-        const totalRepayment = principal * (1 + interestRate / 100);
+        const profitAmount = this.roundCurrency(principal * (interestRate / 100));
+        const totalRepayment = this.roundCurrency(principal + profitAmount);
 
-        // Update Statistics summary pending count
+        // Update Statistics summary & config/global pending counts (reads first)
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const [summaryDoc, configDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
         let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
+        const currentConfig = configDoc.exists ? configDoc.data() : {};
 
         currentSummary.pendingLoans = (currentSummary.pendingLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
         transaction.set(summaryRef, currentSummary, { merge: true });
+        transaction.set(configRef, {
+          numPendingLoans: Number(currentConfig.numPendingLoans || 0) + 1,
+          lastUpdated: Date.now(),
+        }, { merge: true });
 
         // Create Loan document
         const loanRef = db.collection('loans').doc();
@@ -392,7 +517,12 @@ class FinancialService {
           memberName,
           principalAmount: principal,
           interestRate,
+          interestAmount: profitAmount,
+          profitAmount,
           totalRepayment,
+          remainingPrincipal: principal,
+          remainingProfit: profitAmount,
+          remainingInterest: profitAmount,
           balanceRemaining: totalRepayment,
           durationMonths: Number(durationMonths),
           purpose,
@@ -411,7 +541,7 @@ class FinancialService {
           targetDocument: `loans/${loanRef.id}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId: loanRef.id, principalAmount: principal, totalRepayment },
+          details: { loanId: loanRef.id, principalAmount: principal, profitAmount, totalRepayment },
         });
 
         return {
@@ -419,6 +549,7 @@ class FinancialService {
           loanId: loanRef.id,
           status: 'PENDING',
           principalAmount: principal,
+          profitAmount,
           totalRepayment,
         };
       });
@@ -470,27 +601,28 @@ class FinancialService {
           throw err;
         }
 
-        const principal = Number(loan.principalAmount || loan.amount || loan.loanAmount || 0);
+        const breakdown = this.resolveLoanBreakdown(loan);
+        const principal = breakdown.principal;
         if (!Number.isFinite(principal) || principal <= 0) {
           const err = new Error(`Loan #${loanId} has an invalid principal amount`);
           err.statusCode = 400;
           throw err;
         }
 
-        const totalRepayment = Number(loan.totalRepayment) || (principal * 1.10);
+        const profitAmount = breakdown.profitAmount;
+        const totalRepayment = breakdown.totalRepayment;
         const targetMemberId = loan.memberId || loan.applicantId || loan.userId || loan.applicantUid || '';
         const targetMemberName = loan.memberName || loan.applicantName || loan.applicantFullName || 'Member';
 
         const memberProfileRef = targetMemberId ? db.collection('member_profiles').doc(targetMemberId) : null;
         const memberProfileDoc = memberProfileRef ? await transaction.get(memberProfileRef) : null;
 
-        // Check Treasury Cash (config/global is primary live balance, summary/statistics stays synchronized)
-        const currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const currentConfig = configDoc.exists ? configDoc.data() : {};
-        const hasConfigBalance = configDoc.exists && currentConfig.totalBalance !== undefined;
-        const before = hasConfigBalance
-          ? Number(currentConfig.totalBalance || 0)
-          : Number(currentSummary.availableTreasuryCash || 0);
+        // Check Treasury Cash (config/global.totalBalance is single authoritative live balance)
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
         if (before < principal) {
           const err = new Error(`Insufficient treasury cash to disburse loan. Available: Ksh ${before}, Requested: Ksh ${principal}`);
@@ -498,21 +630,21 @@ class FinancialService {
           throw err;
         }
 
-        const after = before - principal;
+        const after = this.roundCurrency(before - principal);
         const nowMs = Date.now();
         const { date, exactDate, exactTime } = this.getFormattedDateTime();
 
         // Update Summary
-        const nextOutstanding = Number(currentSummary.outstandingLoans || 0) + totalRepayment;
+        const nextOutstanding = this.roundCurrency(Number(currentSummary.outstandingLoans || 0) + totalRepayment);
         currentSummary.availableTreasuryCash = after;
         currentSummary.outstandingLoans = nextOutstanding;
-        currentSummary.totalLoansDisbursed = Number(currentSummary.totalLoansDisbursed || 0) + principal;
-        currentSummary.totalAssets = after + nextOutstanding;
+        currentSummary.totalLoansDisbursed = this.roundCurrency(Number(currentSummary.totalLoansDisbursed || 0) + principal);
+        currentSummary.totalAssets = this.roundCurrency(after + nextOutstanding);
         currentSummary.pendingLoans = Math.max(0, Number(currentSummary.pendingLoans || 1) - 1);
         currentSummary.approvedLoans = Number(currentSummary.approvedLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
 
-        const nextConfigActiveLoans = Number(currentConfig.activeLoans || 0) + principal;
+        const nextConfigActiveLoans = this.roundCurrency(Number(currentConfig.activeLoans || 0) + totalRepayment);
 
         // --- ALL WRITES AFTER READS ---
         transaction.set(summaryRef, currentSummary, { merge: true });
@@ -520,7 +652,7 @@ class FinancialService {
         transaction.set(configRef, {
           totalBalance: after,
           activeLoans: nextConfigActiveLoans,
-          totalExpectedBalance: after + nextConfigActiveLoans,
+          totalExpectedBalance: this.roundCurrency(after + nextConfigActiveLoans),
           numActiveLoans: Number(currentConfig.numActiveLoans || 0) + 1,
           numPendingLoans: Math.max(0, Number(currentConfig.numPendingLoans || 1) - 1),
           lastUpdated: nowMs,
@@ -531,8 +663,8 @@ class FinancialService {
             ? memberProfileDoc.data()
             : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
 
-          profile.totalLoans = Number(profile.totalLoans || 0) + principal;
-          profile.outstandingBalance = Number(profile.outstandingBalance || 0) + totalRepayment;
+          profile.totalLoans = this.roundCurrency(Number(profile.totalLoans || 0) + principal);
+          profile.outstandingBalance = this.roundCurrency(Number(profile.outstandingBalance || 0) + totalRepayment);
           profile.activeLoanId = loanId;
           profile.lastActivity = Timestamp.now();
           profile.updatedAt = Timestamp.now();
@@ -546,6 +678,13 @@ class FinancialService {
           status: 'APPROVED',
           isDisbursed: true,
           disbursementMethod: 'MANUAL_TREASURER',
+          principalAmount: principal,
+          interestAmount: profitAmount,
+          profitAmount,
+          totalRepayment,
+          remainingPrincipal: principal,
+          remainingProfit: profitAmount,
+          remainingInterest: profitAmount,
           balanceRemaining: totalRepayment,
           approvedAt: approvedNow,
           approvedBy: performedBy,
@@ -657,16 +796,25 @@ class FinancialService {
           throw new Error(`Cannot deny loan #${loanId} because its status is '${loan.status}'`);
         }
 
-        // Update statistics pending & denied counts
+        // Read summary & config first before any writes
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const [summaryDoc, configDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
         let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
+        const currentConfig = configDoc.exists ? configDoc.data() : {};
 
         currentSummary.pendingLoans = Math.max(0, (currentSummary.pendingLoans || 1) - 1);
         currentSummary.deniedLoans = (currentSummary.deniedLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
 
         transaction.set(summaryRef, currentSummary, { merge: true });
+        transaction.set(configRef, {
+          numPendingLoans: Math.max(0, Number(currentConfig.numPendingLoans || 1) - 1),
+          lastUpdated: Date.now(),
+        }, { merge: true });
 
         // Update Loan Document
         transaction.update(loanRef, {
@@ -739,41 +887,85 @@ class FinancialService {
 
     try {
       return await db.runTransaction(async (transaction) => {
+        // --- ALL READS FIRST ---
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const memberProfileRef = db.collection('member_profiles').doc(memberId);
 
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
+        const [summaryDoc, configDoc, memberProfileDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+          transaction.get(memberProfileRef),
+        ]);
+
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
         if (before < principal) {
           throw new Error(`Insufficient treasury cash to issue manual loan. Available: Ksh ${before}, Required: Ksh ${principal}`);
         }
 
-        const after = before - principal;
-        const totalRepayment = principal * (1 + Number(interestRate) / 100);
+        const after = this.roundCurrency(before - principal);
+        const rateNum = Number(interestRate);
+        const rateDecimal = rateNum > 1 ? rateNum / 100 : rateNum;
+        const profitAmount = this.roundCurrency(principal * rateDecimal);
+        const totalRepayment = this.roundCurrency(principal + profitAmount);
+        const nowMs = Date.now();
 
+        const nextOutstanding = this.roundCurrency((currentSummary.outstandingLoans || 0) + totalRepayment);
         currentSummary.availableTreasuryCash = after;
-        currentSummary.outstandingLoans = (currentSummary.outstandingLoans || 0) + totalRepayment;
-        currentSummary.totalLoansDisbursed = (currentSummary.totalLoansDisbursed || 0) + principal;
-        currentSummary.totalAssets = after + currentSummary.outstandingLoans;
+        currentSummary.outstandingLoans = nextOutstanding;
+        currentSummary.totalLoansDisbursed = this.roundCurrency((currentSummary.totalLoansDisbursed || 0) + principal);
+        currentSummary.totalAssets = this.roundCurrency(after + nextOutstanding);
         currentSummary.approvedLoans = (currentSummary.approvedLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
 
+        const nextConfigActiveLoans = this.roundCurrency(Number(currentConfig.activeLoans || 0) + totalRepayment);
+
+        let profile = memberProfileDoc.exists
+          ? memberProfileDoc.data()
+          : this.getDefaultMemberProfile(memberId, memberName);
+
+        profile.totalLoans = this.roundCurrency((profile.totalLoans || 0) + principal);
+        profile.outstandingBalance = this.roundCurrency((profile.outstandingBalance || 0) + totalRepayment);
+
+        const loanRef = db.collection('loans').doc();
+        profile.activeLoanId = loanRef.id;
+        profile.lastActivity = Timestamp.now();
+        profile.updatedAt = Timestamp.now();
+
+        // --- ALL WRITES AFTER READS ---
         transaction.set(summaryRef, currentSummary, { merge: true });
 
+        transaction.set(configRef, {
+          totalBalance: after,
+          activeLoans: nextConfigActiveLoans,
+          totalExpectedBalance: this.roundCurrency(after + nextConfigActiveLoans),
+          numActiveLoans: Number(currentConfig.numActiveLoans || 0) + 1,
+          lastUpdated: nowMs,
+        }, { merge: true });
+
         // Record Manual Loan Document
-        const loanRef = db.collection('loans').doc();
         transaction.set(loanRef, {
           loanId: loanRef.id,
           memberId,
           memberName,
           principalAmount: principal,
-          interestRate: Number(interestRate),
+          interestRate: rateNum,
+          interestAmount: profitAmount,
+          profitAmount,
           totalRepayment,
+          remainingPrincipal: principal,
+          remainingProfit: profitAmount,
+          remainingInterest: profitAmount,
           balanceRemaining: totalRepayment,
           durationMonths: Number(durationMonths),
           purpose,
           status: 'APPROVED',
+          isDisbursed: true,
           isManual: true,
           paymentMethod,
           referenceId: referenceId || loanRef.id,
@@ -781,19 +973,6 @@ class FinancialService {
           performedBy,
           createdAt: Timestamp.now(),
         });
-
-        // Update Member Financial Profile
-        const memberProfileRef = db.collection('member_profiles').doc(memberId);
-        const memberProfileDoc = await transaction.get(memberProfileRef);
-        let profile = memberProfileDoc.exists
-          ? memberProfileDoc.data()
-          : this.getDefaultMemberProfile(memberId, memberName);
-
-        profile.totalLoans = (profile.totalLoans || 0) + principal;
-        profile.outstandingBalance = (profile.outstandingBalance || 0) + totalRepayment;
-        profile.activeLoanId = loanRef.id;
-        profile.lastActivity = Timestamp.now();
-        profile.updatedAt = Timestamp.now();
 
         transaction.set(memberProfileRef, profile, { merge: true });
 
@@ -803,6 +982,7 @@ class FinancialService {
         transaction.set(ledgerRef, {
           ledgerId: ledgerRef.id,
           transactionType: 'MANUAL_LOAN_DISBURSAL',
+          relatedDocumentId: loanRef.id,
           memberId,
           memberName,
           performedBy,
@@ -828,13 +1008,14 @@ class FinancialService {
           targetDocument: `loans/${loanRef.id}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId: loanRef.id, principal, totalRepayment },
+          details: { loanId: loanRef.id, principal, profitAmount, totalRepayment },
         });
 
         return {
           success: true,
           loanId: loanRef.id,
           totalRepayment,
+          profitAmount,
           treasuryBalanceAfter: after,
         };
       });
@@ -913,16 +1094,19 @@ class FinancialService {
           throw new Error(`Cannot record repayment on loan #${loanId} because status is '${loan.status}'`);
         }
 
-        const totalRepaymentVal = Number(
-          loan.totalRepayment || (Number(loan.principalAmount || loan.amount || loan.loanAmount || 0) * 1.10)
-        ) || 0;
-        const existingRepayments = Array.isArray(loan.repayments) ? loan.repayments : [];
-        const existingPaid = existingRepayments.reduce((sum, r) => sum + (Number(r?.amount) || 0), 0);
-        const currentBalance = loan.balanceRemaining !== undefined
-          ? Number(loan.balanceRemaining)
-          : Math.max(0, totalRepaymentVal - existingPaid);
+        const breakdown = this.resolveLoanBreakdown(loan);
+        const {
+          principal,
+          profitAmount,
+          totalRepayment: totalRepaymentVal,
+          existingRepayments,
+          currentRemainingPrincipal,
+          currentRemainingProfit,
+          currentBalance,
+        } = breakdown;
 
-        if (repaymentAmount > currentBalance + 0.01) {
+        // Allow up to 1.00 KES tolerance for M-Pesa integer STK rounding on fractional full clearance
+        if (repaymentAmount > currentBalance + 1.0) {
           throw new Error(`Repayment amount (Ksh ${repaymentAmount}) exceeds remaining loan balance of Ksh ${currentBalance}`);
         }
 
@@ -932,21 +1116,39 @@ class FinancialService {
         const memberProfileRef = db.collection('member_profiles').doc(targetMemberId);
         const memberProfileDoc = await transaction.get(memberProfileRef);
 
-        // --- COMPUTE UPDATES ---
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
-        const after = before + repaymentAmount;
+        // --- COMPUTE UPDATES (Authoritative balance from config/global.totalBalance) ---
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
+        const after = this.roundCurrency(before + repaymentAmount);
 
-        const currentOutstanding = currentSummary.outstandingLoans || 0;
-        const newOutstanding = Math.max(0, currentOutstanding - repaymentAmount);
-        const rawNewBalance = Math.max(0, currentBalance - repaymentAmount);
+        const appliedToLoan = this.roundCurrency(Math.min(currentBalance, repaymentAmount));
+        const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
+        const principalPaid = this.roundCurrency(
+          Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
+        );
+
+        let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
+        let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
+        const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
+
         const isLoanCleared = rawNewBalance <= 0.01;
+        if (isLoanCleared) {
+          newRemainingProfit = 0;
+          newRemainingPrincipal = 0;
+        }
         const newBalance = isLoanCleared ? 0 : rawNewBalance;
+
+        const currentOutstanding = Number(currentSummary.outstandingLoans || 0);
+        const newOutstanding = this.roundCurrency(Math.max(0, currentOutstanding - appliedToLoan));
 
         currentSummary.availableTreasuryCash = after;
         currentSummary.outstandingLoans = newOutstanding;
-        currentSummary.totalLoanRepayments = (currentSummary.totalLoanRepayments || 0) + repaymentAmount;
-        currentSummary.totalAssets = after + newOutstanding;
+        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + repaymentAmount);
+        currentSummary.totalInterestEarned = this.roundCurrency((currentSummary.totalInterestEarned || 0) + profitPaid);
+        currentSummary.totalAssets = this.roundCurrency(after + newOutstanding);
 
         if (isLoanCleared) {
           currentSummary.clearedLoans = (currentSummary.clearedLoans || 0) + 1;
@@ -954,18 +1156,21 @@ class FinancialService {
         }
         currentSummary.lastUpdated = Timestamp.now();
 
-        const currentConfig = configDoc.exists ? configDoc.data() : {};
-        const configBefore = Number(currentConfig.totalBalance || 0);
-        const configAfter = configBefore + repaymentAmount;
-        const configActiveLoans = Math.max(0, Number(currentConfig.activeLoans || 0) - repaymentAmount);
+        const configActiveLoans = this.roundCurrency(
+          Math.max(0, Number(currentConfig.activeLoans || 0) - appliedToLoan)
+        );
+        const nextNumActiveLoans = isLoanCleared
+          ? Math.max(0, Number(currentConfig.numActiveLoans || 1) - 1)
+          : Number(currentConfig.numActiveLoans || 0);
         const nowMs = Date.now();
 
         let profile = memberProfileDoc.exists
           ? memberProfileDoc.data()
           : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
 
-        profile.totalRepaid = (profile.totalRepaid || 0) + repaymentAmount;
-        profile.outstandingBalance = Math.max(0, (profile.outstandingBalance || 0) - repaymentAmount);
+        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + repaymentAmount);
+        profile.interestPaid = this.roundCurrency((profile.interestPaid || 0) + profitPaid);
+        profile.outstandingBalance = this.roundCurrency(Math.max(0, (profile.outstandingBalance || 0) - appliedToLoan));
         if (isLoanCleared) {
           profile.activeLoanId = null;
         }
@@ -980,6 +1185,8 @@ class FinancialService {
           repaymentId: repaymentRef.id,
           loanId,
           amount: repaymentAmount,
+          principalPortion: principalPaid,
+          profitPortion: profitPaid,
           paymentMethod,
           receiptNumber: finalReceipt,
           transactionId: finalReceipt,
@@ -991,9 +1198,16 @@ class FinancialService {
         };
 
         const loanUpdates = {
+          principalAmount: principal,
+          profitAmount,
+          interestAmount: profitAmount,
+          totalRepayment: totalRepaymentVal,
+          remainingPrincipal: newRemainingPrincipal,
+          remainingProfit: newRemainingProfit,
+          remainingInterest: newRemainingProfit,
           balanceRemaining: newBalance,
           repayments: [...existingRepayments, repaymentEntryForLoan],
-          status: isLoanCleared ? 'Cleared' : loan.status,
+          status: isLoanCleared ? 'CLEARED' : loan.status,
           updatedAt: Timestamp.now(),
         };
         if (isLoanCleared) {
@@ -1026,9 +1240,10 @@ class FinancialService {
         transaction.set(summaryRef, currentSummary, { merge: true });
 
         transaction.set(configRef, {
-          totalBalance: configAfter,
+          totalBalance: after,
           activeLoans: configActiveLoans,
-          totalExpectedBalance: configAfter + configActiveLoans,
+          totalExpectedBalance: this.roundCurrency(after + configActiveLoans),
+          numActiveLoans: nextNumActiveLoans,
           lastUpdated: nowMs,
         }, { merge: true });
 
@@ -1041,6 +1256,8 @@ class FinancialService {
           memberId: targetMemberId,
           memberName: targetMemberName,
           amount: repaymentAmount,
+          principalPortion: principalPaid,
+          profitPortion: profitPaid,
           paymentMethod,
           receiptNumber: finalReceipt,
           referenceId: referenceId || finalReceipt,
@@ -1058,6 +1275,8 @@ class FinancialService {
           memberName: targetMemberName,
           performedBy,
           amount: repaymentAmount,
+          principalPortion: principalPaid,
+          profitPortion: profitPaid,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
           receiptNumber: finalReceipt,
@@ -1104,7 +1323,17 @@ class FinancialService {
           targetDocument: `repayments/${repaymentRef.id}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId, repaymentAmount, isLoanCleared, treasuryBalanceAfter: after },
+          details: {
+            loanId,
+            repaymentAmount,
+            principalPaid,
+            profitPaid,
+            remainingPrincipal: newRemainingPrincipal,
+            remainingProfit: newRemainingProfit,
+            balanceRemaining: newBalance,
+            isLoanCleared,
+            treasuryBalanceAfter: after,
+          },
         });
 
         return {
@@ -1112,6 +1341,10 @@ class FinancialService {
           repaymentId: repaymentRef.id,
           receiptNumber: finalReceipt,
           amount: repaymentAmount,
+          principalPaid,
+          profitPaid,
+          remainingPrincipal: newRemainingPrincipal,
+          remainingProfit: newRemainingProfit,
           balanceRemaining: newBalance,
           isLoanCleared,
           treasuryBalanceAfter: after,
@@ -1136,56 +1369,77 @@ class FinancialService {
 
     try {
       return await db.runTransaction(async (transaction) => {
+        // --- ALL READS FIRST ---
         const loanRef = db.collection('loans').doc(loanId);
-        const loanDoc = await transaction.get(loanRef);
+        const summaryRef = db.collection('summary').doc('statistics');
+        const configRef = db.collection('config').doc('global');
+
+        const [loanDoc, summaryDoc, configDoc] = await Promise.all([
+          transaction.get(loanRef),
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
 
         if (!loanDoc.exists) throw new Error(`Loan #${loanId} not found`);
 
         const loan = loanDoc.data();
-        const remaining = Number(loan.balanceRemaining || 0);
+        const remaining = this.roundCurrency(Number(loan.balanceRemaining || 0));
+        const targetMemberId = loan.memberId || loan.applicantId || loan.userId || loan.applicantUid || '';
+        const memberProfileRef = targetMemberId ? db.collection('member_profiles').doc(targetMemberId) : null;
+        const memberProfileDoc = memberProfileRef ? await transaction.get(memberProfileRef) : null;
 
-        const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
-
-        currentSummary.outstandingLoans = Math.max(0, (currentSummary.outstandingLoans || 0) - remaining);
+        currentSummary.availableTreasuryCash = before;
+        currentSummary.outstandingLoans = this.roundCurrency(Math.max(0, (currentSummary.outstandingLoans || 0) - remaining));
         currentSummary.clearedLoans = (currentSummary.clearedLoans || 0) + 1;
         currentSummary.approvedLoans = Math.max(0, (currentSummary.approvedLoans || 1) - 1);
-        currentSummary.totalAssets = before + currentSummary.outstandingLoans;
+        currentSummary.totalAssets = this.roundCurrency(before + currentSummary.outstandingLoans);
         currentSummary.lastUpdated = Timestamp.now();
 
-        transaction.set(summaryRef, currentSummary, { merge: true });
+        const configActiveLoans = this.roundCurrency(Math.max(0, Number(currentConfig.activeLoans || 0) - remaining));
+        const nextNumActiveLoans = Math.max(0, Number(currentConfig.numActiveLoans || 1) - 1);
 
-        // Update Member Financial Profile
-        const memberProfileRef = db.collection('member_profiles').doc(loan.memberId);
-        const memberProfileDoc = await transaction.get(memberProfileRef);
-        if (memberProfileDoc.exists) {
+        // --- ALL WRITES AFTER READS ---
+        transaction.set(summaryRef, currentSummary, { merge: true });
+        transaction.set(configRef, {
+          totalBalance: before,
+          activeLoans: configActiveLoans,
+          totalExpectedBalance: this.roundCurrency(before + configActiveLoans),
+          numActiveLoans: nextNumActiveLoans,
+          lastUpdated: Date.now(),
+        }, { merge: true });
+
+        if (memberProfileRef && memberProfileDoc && memberProfileDoc.exists) {
           const profile = memberProfileDoc.data();
           transaction.set(memberProfileRef, {
-            outstandingBalance: Math.max(0, (profile.outstandingBalance || 0) - remaining),
+            outstandingBalance: this.roundCurrency(Math.max(0, (profile.outstandingBalance || 0) - remaining)),
             activeLoanId: null,
             lastActivity: Timestamp.now(),
             updatedAt: Timestamp.now(),
           }, { merge: true });
         }
 
-        // Update Loan
         transaction.update(loanRef, {
           status: 'CLEARED',
+          remainingPrincipal: 0,
+          remainingProfit: 0,
+          remainingInterest: 0,
           balanceRemaining: 0,
           clearedAt: Timestamp.now(),
           clearedBy: performedBy,
           notes,
         });
 
-        // Audit Log
         const auditRef = db.collection('audit_logs').doc();
         transaction.set(auditRef, {
           action: 'LOAN_CLEARED',
           performedBy,
-          targetMember: loan.memberId,
+          targetMember: targetMemberId,
           targetDocument: `loans/${loanId}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
@@ -1204,7 +1458,7 @@ class FinancialService {
    * 9. Manual Treasury Adjustment
    */
   async manualTreasuryAdjustment({ amount, reason = 'Adjustment', type = 'CREDIT', performedBy = 'ADMIN' }) {
-    const adjAmount = Math.abs(Number(amount));
+    const adjAmount = this.roundCurrency(Math.abs(Number(amount)));
     if (!adjAmount) throw new Error('Adjustment amount must be greater than zero');
 
     logger.info(`[FINANCIAL CORE] Manual Treasury Adjustment (${type}): Ksh ${adjAmount}`);
@@ -1216,23 +1470,36 @@ class FinancialService {
     try {
       return await db.runTransaction(async (transaction) => {
         const summaryRef = db.collection('summary').doc('statistics');
-        const summaryDoc = await transaction.get(summaryRef);
+        const configRef = db.collection('config').doc('global');
+        const [summaryDoc, configDoc] = await Promise.all([
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+        ]);
 
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
-        const before = currentSummary.availableTreasuryCash || 0;
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
         const isCredit = type.toUpperCase() === 'CREDIT';
         if (!isCredit && before < adjAmount) {
           throw new Error(`Insufficient treasury funds for debit adjustment. Available: Ksh ${before}, Requested: Ksh ${adjAmount}`);
         }
 
-        const after = isCredit ? before + adjAmount : before - adjAmount;
+        const after = this.roundCurrency(isCredit ? before + adjAmount : before - adjAmount);
+        const nowMs = Date.now();
 
         currentSummary.availableTreasuryCash = after;
-        currentSummary.totalAssets = after + (currentSummary.outstandingLoans || 0);
+        currentSummary.totalAssets = this.roundCurrency(after + Number(currentSummary.outstandingLoans || 0));
         currentSummary.lastUpdated = Timestamp.now();
 
         transaction.set(summaryRef, currentSummary, { merge: true });
+        transaction.set(configRef, {
+          totalBalance: after,
+          totalExpectedBalance: this.roundCurrency(after + Number(currentConfig.activeLoans || 0)),
+          lastUpdated: nowMs,
+        }, { merge: true });
 
         // Ledger Entry
         const ledgerRef = db.collection('ledger').doc();
@@ -1262,13 +1529,13 @@ class FinancialService {
           action: 'MANUAL_TREASURY_ADJUSTMENT',
           performedBy,
           targetMember: 'SYSTEM',
-          targetDocument: 'summary/statistics',
+          targetDocument: 'config/global',
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
           details: { amount: adjAmount, type, reason, before, after },
         });
 
-        return { success: true, availableTreasuryCash: after };
+        return { success: true, availableTreasuryCash: after, totalBalance: after };
       });
     } catch (error) {
       logger.error(`[FINANCIAL CORE ERROR] manualTreasuryAdjustment failed: ${error.message}`);

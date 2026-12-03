@@ -290,6 +290,19 @@ fun DashboardSuccessState(
     var isSubmittingManualLoan by remember { mutableStateOf(false) }
     var isSubmittingManualBalance by remember { mutableStateOf(false) }
 
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTreasuryState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -797,6 +810,7 @@ fun DashboardSuccessState(
                 },
                 onSuccessComplete = {
                     viewModel.resetContributionPaymentState()
+                    viewModel.refreshTreasuryState()
                     showMakeContributionDialog = false
                     onReturnHome()
                 },
@@ -833,6 +847,7 @@ fun DashboardSuccessState(
                 },
                 onSuccessComplete = {
                     viewModel.resetRepaymentPaymentState()
+                    viewModel.refreshTreasuryState()
                     showRepayLoanDialog = false
                     onReturnHome()
                 },
@@ -2782,7 +2797,9 @@ fun RepayLoanDialog(
     var inputError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
 
-    val remaining = loan.remainingBalance
+    val remainingPrincipal = loan.effectiveRemainingPrincipal
+    val remainingProfit = loan.effectiveRemainingProfit
+    val remaining = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
     val isDispatching = paymentState is RepaymentPaymentState.Dispatching
     val isWaiting = paymentState is RepaymentPaymentState.WaitingForConfirmation
     val isBusy = isDispatching || isWaiting
@@ -2886,7 +2903,7 @@ fun RepayLoanDialog(
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
                                             Text(
-                                                text = "Ksh ${String.format("%,.2f", if (loan.totalRepayment > 0.0) loan.totalRepayment else (loan.principalAmount * 1.10))}",
+                                                text = "Ksh ${String.format("%,.2f", loan.effectiveTotalRepayment)}",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
@@ -2917,14 +2934,52 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Outstanding Balance:",
+                                                text = "Remaining Principal:",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
                                             Text(
-                                                text = "Ksh ${String.format("%,.2f", remaining)}",
+                                                text = "Ksh ${String.format("%,.2f", remainingPrincipal)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(6.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Remaining Profit (10%):",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                            )
+                                            Text(
+                                                text = "Ksh ${String.format("%,.2f", remainingProfit)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        HorizontalDivider(color = Color(0xFF0061A4).copy(alpha = 0.15f))
+                                        Spacer(modifier = Modifier.height(8.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "Total Due (Principal + Profit):",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = Color.Red.copy(alpha = 0.8f)
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Ksh ${String.format("%,.2f", remaining)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = Color.Red.copy(alpha = 0.85f)
                                             )
                                         }
 
@@ -2987,7 +3042,7 @@ fun RepayLoanDialog(
                                             modifier = Modifier.fillMaxSize().padding(8.dp)
                                         ) {
                                             Text(
-                                                text = "Clear Full Loan\n(Ksh ${String.format("%,.0f", remaining)})",
+                                                text = "Clear Full Loan\nKsh ${String.format("%,.2f", remaining)}",
                                                 textAlign = TextAlign.Center,
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
@@ -3027,7 +3082,29 @@ fun RepayLoanDialog(
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                if (!isClearEntireLoan) {
+                                if (isClearEntireLoan) {
+                                    Card(
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0061A4).copy(alpha = 0.08f)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF0061A4).copy(alpha = 0.25f)),
+                                        modifier = Modifier.fillMaxWidth().testTag("repay_full_breakdown_card")
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text(
+                                                text = "FULL LOAN SETTLEMENT BREAKDOWN",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
+                                                color = Color(0xFF0061A4)
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = "Principal (Ksh ${String.format("%,.2f", remainingPrincipal)}) + Profit (Ksh ${String.format("%,.2f", remainingProfit)}) = Ksh ${String.format("%,.2f", remaining)}",
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                } else {
                                     OutlinedTextField(
                                         value = customAmountText,
                                         onValueChange = {
