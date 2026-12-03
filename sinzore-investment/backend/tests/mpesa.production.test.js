@@ -9,12 +9,12 @@ const TEST_ENV = {
   MP_ENVIRONMENT: 'production',
   MP_DEV_MODE: 'false',
   MP_SHORTCODE: '4243179',
-  MP_PARTY_B: '4243179',
-  MP_TRANSACTION_TYPE: 'CustomerPayBillOnline',
+  MP_PARTY_B: '3497247',
+  MP_TRANSACTION_TYPE: 'CustomerBuyGoodsOnline',
   MP_CONSUMER_KEY: 'test_prod_consumer_key_only',
   MP_CONSUMER_SECRET: 'test_prod_consumer_secret_only',
   MP_PASSKEY: 'test_prod_passkey_only',
-  MP_CALLBACK_URL: 'https://sinzore-backend.onrender.com/api/mpesa/callback',
+  MP_CALLBACK_URL: 'https://sinzore-backend-v2.onrender.com/api/mpesa/callback',
 };
 
 function createInMemoryFirestore() {
@@ -280,6 +280,8 @@ test('Production endpoints, shortcode 4243179, password format, and STK push pay
     assert.equal(ctx.env.mpesa.environment, 'production');
     assert.equal(ctx.env.mpesa.developmentMode, false);
     assert.equal(ctx.env.mpesa.shortcode, '4243179');
+    assert.equal(ctx.env.mpesa.partyB, '3497247');
+    assert.equal(ctx.env.mpesa.transactionType, 'CustomerBuyGoodsOnline');
     assert.equal(ctx.darajaClient.endpoints.oauth, 'https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials');
     assert.equal(ctx.darajaClient.endpoints.stkPush, 'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest');
     assert.equal(ctx.darajaClient.endpoints.stkPushQuery, 'https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query');
@@ -313,16 +315,25 @@ test('Production endpoints, shortcode 4243179, password format, and STK push pay
     const stkPost = ctx.axiosCalls.posts[0];
     assert.equal(stkPost.url, 'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest');
     assert.equal(stkPost.payload.BusinessShortCode, '4243179');
-    assert.equal(stkPost.payload.PartyB, '4243179');
-    assert.equal(stkPost.payload.TransactionType, 'CustomerPayBillOnline');
+    assert.equal(stkPost.payload.PartyB, '3497247');
+    assert.equal(stkPost.payload.TransactionType, 'CustomerBuyGoodsOnline');
     assert.equal(stkPost.payload.Amount, 1);
     assert.equal(stkPost.payload.PartyA, '254712345678');
     assert.equal(stkPost.payload.PhoneNumber, '254712345678');
-    assert.equal(stkPost.payload.CallBackURL, 'https://sinzore-backend.onrender.com/api/mpesa/callback');
+    assert.equal(stkPost.payload.CallBackURL, 'https://sinzore-backend-v2.onrender.com/api/mpesa/callback');
     assert.match(stkPost.payload.Timestamp, /^\d{14}$/);
 
     const decodedPassword = Buffer.from(stkPost.payload.Password, 'base64').toString('utf8');
     assert.equal(decodedPassword, `4243179${TEST_ENV.MP_PASSKEY}${stkPost.payload.Timestamp}`);
+
+    // Verify STK query also uses BusinessShortCode 4243179 consistently
+    const queryPayload = await ctx.darajaClient.queryStkPushStatus({ checkoutRequestId: 'ws_CO_PROD_1001' });
+    assert.equal(queryPayload.ResultCode, '0');
+    const queryPost = ctx.axiosCalls.posts[1];
+    assert.equal(queryPost.url, 'https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query');
+    assert.equal(queryPost.payload.BusinessShortCode, '4243179');
+    const decodedQueryPass = Buffer.from(queryPost.payload.Password, 'base64').toString('utf8');
+    assert.equal(decodedQueryPass, `4243179${TEST_ENV.MP_PASSKEY}${queryPost.payload.Timestamp}`);
   } finally {
     ctx.restore();
   }

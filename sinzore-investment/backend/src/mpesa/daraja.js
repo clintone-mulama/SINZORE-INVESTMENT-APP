@@ -5,13 +5,13 @@ const logger = require('../utils/logger');
 class DarajaClient {
   constructor() {
     this.environment = env.mpesa.environment;
-    this.consumerKey = env.mpesa.consumerKey;
-    this.consumerSecret = env.mpesa.consumerSecret;
-    this.shortcode = env.mpesa.shortcode;
-    this.partyB = env.mpesa.partyB || env.mpesa.shortcode;
-    this.transactionType = env.mpesa.transactionType || 'CustomerPayBillOnline';
-    this.passkey = env.mpesa.passkey;
-    this.callbackUrl = env.mpesa.callbackUrl;
+    this.consumerKey = String(env.mpesa.consumerKey || '').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.consumerSecret = String(env.mpesa.consumerSecret || '').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.shortcode = String(env.mpesa.shortcode || '').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.partyB = String(env.mpesa.partyB || this.shortcode || '').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.transactionType = String(env.mpesa.transactionType || 'CustomerBuyGoodsOnline').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.passkey = String(env.mpesa.passkey || '').replace(/^(['"])(.*)\1$/, '$2').trim();
+    this.callbackUrl = String(env.mpesa.callbackUrl || '').replace(/^(['"])(.*)\1$/, '$2').trim();
 
     this.baseUrl = this.environment === 'production'
       ? 'https://api.safaricom.co.ke'
@@ -129,6 +129,16 @@ class DarajaClient {
       throw new Error('Daraja Callback URL (MP_CALLBACK_URL) is not configured');
     }
 
+    if (!this.shortcode) {
+      throw new Error('Daraja Business Short Code (MP_SHORTCODE) is not configured');
+    }
+
+    const resolvedPartyB = this.partyB || this.shortcode;
+    const resolvedTransactionType = this.transactionType;
+    if (!['CustomerBuyGoodsOnline', 'CustomerPayBillOnline'].includes(resolvedTransactionType)) {
+      throw new Error(`Invalid Daraja MP_TRANSACTION_TYPE configured: ${resolvedTransactionType}`);
+    }
+
     const executeRequest = async (forceTokenRefresh = false) => {
       const accessToken = await this.getAccessToken(correlationId, forceTokenRefresh);
       const timestamp = this.getDarajaTimestamp();
@@ -138,17 +148,19 @@ class DarajaClient {
         BusinessShortCode: this.shortcode,
         Password: password,
         Timestamp: timestamp,
-        TransactionType: this.transactionType || 'CustomerPayBillOnline',
+        TransactionType: resolvedTransactionType,
         Amount: roundedAmount,
         PartyA: formattedPhone,
-        PartyB: this.partyB || this.shortcode,
+        PartyB: resolvedPartyB,
         PhoneNumber: formattedPhone,
         CallBackURL: resolvedCallbackUrl,
         AccountReference: String(accountReference || 'SinzoreFund').slice(0, 12),
         TransactionDesc: String(transactionDesc || 'Contribution').slice(0, 13),
       };
 
-      logger.info(`${logPrefix}[DARAJA STK PUSH] Sending STK Push via ${this.endpoints.stkPush} for ${formattedPhone}, Amount: Ksh ${roundedAmount}`);
+      logger.info(
+        `${logPrefix}[DARAJA STK PUSH] Sending STK Push via ${this.endpoints.stkPush} for ${formattedPhone}, Amount: Ksh ${roundedAmount}, BusinessShortCode=${this.shortcode}, PartyB=${resolvedPartyB}, TransactionType=${resolvedTransactionType}, CallBackURL=${resolvedCallbackUrl}`
+      );
 
       return axios.post(
         this.endpoints.stkPush,
@@ -212,7 +224,7 @@ class DarajaClient {
         CheckoutRequestID: checkoutRequestId,
       };
 
-      logger.info(`${logPrefix}[DARAJA STK QUERY] Querying status at ${this.endpoints.stkPushQuery} for CheckoutRequestID: ${checkoutRequestId}`);
+      logger.info(`${logPrefix}[DARAJA STK QUERY] Querying status at ${this.endpoints.stkPushQuery} for CheckoutRequestID: ${checkoutRequestId}, BusinessShortCode=${this.shortcode}`);
 
       return axios.post(
         this.endpoints.stkPushQuery,
