@@ -340,7 +340,7 @@ fun NotificationItemCard(
     }
 
     GlassSlabCard(
-        containerColor = SurfaceContainerLow,
+        containerColor = SurfaceContainer,
         pressedContainerColor = SurfaceContainerHigh,
         borderColor = cardBorder,
         cornerRadius = 16.dp,

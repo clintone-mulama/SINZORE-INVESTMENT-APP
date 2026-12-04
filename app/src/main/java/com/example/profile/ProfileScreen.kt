@@ -748,7 +748,7 @@ fun ProfileStatCard(
     modifier: Modifier = Modifier
 ) {
     GlassSlabCard(
-        containerColor = SurfaceContainerLow,
+        containerColor = SurfaceContainer,
         borderColor = if (valueColor == WarmAmber) WarmAmber.copy(alpha = 0.45f) else AccentBlueBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,

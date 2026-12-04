@@ -41,7 +41,7 @@ import com.example.ui.theme.OnSoftCoralContainer
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
-import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.SurfaceContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,7 +128,7 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = GlassBorder,
                 cornerRadius = 20.dp,
                 elevation = 8.dp,

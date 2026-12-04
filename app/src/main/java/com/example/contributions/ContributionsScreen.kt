@@ -260,7 +260,7 @@ fun ContributionsLogList(
 
         // Main Scrollable Glass Slab Card
         GlassSlabCard(
-            containerColor = SurfaceContainerLow,
+            containerColor = SurfaceContainer,
             borderColor = GlassBorder,
             cornerRadius = 18.dp,
             elevation = 6.dp,

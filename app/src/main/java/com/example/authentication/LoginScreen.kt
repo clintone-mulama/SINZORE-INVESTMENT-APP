@@ -143,7 +143,7 @@ fun LoginScreen(
 
             // 2. Input Fields Glass Slab Panel
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = GlassBorder,
                 cornerRadius = 20.dp,
                 elevation = 8.dp,

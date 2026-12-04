@@ -522,7 +522,7 @@ fun DashboardSuccessState(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
@@ -559,7 +559,7 @@ fun DashboardSuccessState(
             }
 
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = if (config.activeLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
@@ -604,7 +604,7 @@ fun DashboardSuccessState(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
@@ -652,7 +652,7 @@ fun DashboardSuccessState(
             }
 
             GlassSlabCard(
-                containerColor = SurfaceContainerLow,
+                containerColor = SurfaceContainer,
                 borderColor = if (config.numPendingLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,

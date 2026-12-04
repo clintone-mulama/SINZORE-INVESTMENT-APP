@@ -243,7 +243,7 @@ fun Modifier.sculptedGlassSlab(
  */
 fun Modifier.sculptedHeroSlab(
     cornerRadius: Dp = 24.dp,
-    containerColor: Color = SurfaceContainer,
+    containerColor: Color = SurfaceContainerHigh,
     borderColor: Color = HeroBlueBorder,
     topHighlightColor: Color = FintechBlue.copy(alpha = 0.30f),
     bottomShadowColor: Color = GlassBottomShadow,
@@ -451,7 +451,7 @@ fun GlassModalCard(
             modifier = modifier.sculptedGlassSlab(
                 cornerRadius = 24.dp,
                 containerColor = SurfaceContainerHigh,
-                borderColor = GlassBorder,
+                borderColor = HeroBlueBorder,
                 topHighlightColor = FintechBlue.copy(alpha = 0.30f),
                 elevation = 14.dp
             ),
