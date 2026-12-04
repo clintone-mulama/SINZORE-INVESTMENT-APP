@@ -15,6 +15,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +63,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +94,99 @@ import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.SurfaceContainerLowest
 import com.example.ui.theme.WarmAmber
 import com.example.ui.theme.WarmAmberContainer
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Reusable immediate tactile touch/click pop animation using PointerEventPass.Initial
+ * so quick taps and press-and-hold visibly animate even inside LazyColumn/verticalScroll,
+ * without consuming scroll, click, or long-press pointer events.
+ */
+@Composable
+fun Modifier.tactilePopAnimation(
+    enabled: Boolean = true,
+    popScale: Float = 1.04f,
+    enableHaptic: Boolean = true,
+    onPressedChange: ((Boolean) -> Unit)? = null
+): Modifier {
+    if (!enabled) return this
+
+    val haptic = LocalHapticFeedback.current
+    val coroutineScope = rememberCoroutineScope()
+    var isTouched by remember { mutableStateOf(false) }
+    var isClickPulse by remember { mutableStateOf(false) }
+    var pulseJob by remember { mutableStateOf<Job?>(null) }
+
+    val activePop = isTouched || isClickPulse
+
+    LaunchedEffect(activePop) {
+        onPressedChange?.invoke(activePop)
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (activePop) popScale else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tactile_pop_scale"
+    )
+
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .pointerInput(enabled) {
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = PointerEventPass.Initial
+                )
+                val downPosition = down.position
+                val downTimestamp = System.currentTimeMillis()
+                pulseJob?.cancel()
+                isTouched = true
+                if (enableHaptic) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+
+                var isCancelledByScroll = false
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val primary = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                        if (primary == null || !primary.pressed) {
+                            break
+                        }
+                        val dx = primary.position.x - downPosition.x
+                        val dy = primary.position.y - downPosition.y
+                        if ((dx * dx + dy * dy) > touchSlop * touchSlop) {
+                            isCancelledByScroll = true
+                            break
+                        }
+                    }
+                } finally {
+                    isTouched = false
+                }
+
+                if (!isCancelledByScroll) {
+                    val heldMs = System.currentTimeMillis() - downTimestamp
+                    val remainingPulseMs = (115L - heldMs).coerceAtLeast(0L)
+                    if (remainingPulseMs > 0L) {
+                        isClickPulse = true
+                        pulseJob = coroutineScope.launch {
+                            delay(remainingPulseMs)
+                            isClickPulse = false
+                        }
+                    }
+                }
+            }
+        }
+}
 
 /**
  * Reusable spring press-scale + haptic feedback clickable modifier.
@@ -101,29 +199,12 @@ fun Modifier.bouncyGlassClickable(
     onClick: () -> Unit
 ): Modifier {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val isPressed by resolvedInteractionSource.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
-
-    LaunchedEffect(isPressed) {
-        if (isPressed && enabled) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) pressedScale else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "bouncy_glass_scale"
-    )
 
     return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .tactilePopAnimation(
+            enabled = enabled,
+            popScale = pressedScale
+        )
         .clickable(
             interactionSource = resolvedInteractionSource,
             indication = ripple(color = FintechBlue.copy(alpha = 0.22f)),
@@ -151,14 +232,14 @@ fun Modifier.sculptedGlassSlab(
     isPressed: Boolean = false
 ): Modifier {
     val shape: Shape = if (isCircle) CircleShape else RoundedCornerShape(cornerRadius)
-    val effectiveElevation = if (isPressed) (elevation * 0.45f) else elevation
+    val effectiveElevation = if (isPressed) elevation + 3.dp else elevation
 
     return this
         .shadow(
             elevation = effectiveElevation,
             shape = shape,
-            ambientColor = SurfaceContainerLowest,
-            spotColor = SurfaceContainerLowest
+            ambientColor = Color.Black,
+            spotColor = Color.Black
         )
         .clip(shape)
         .background(containerColor)
@@ -171,15 +252,15 @@ fun Modifier.sculptedGlassSlab(
                 cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
             }
             val outerStroke = 1.dp.toPx()
-            val topStroke = if (isPressed) 1.dp.toPx() else 1.5.dp.toPx()
-            val bottomStroke = if (isPressed) 1.5.dp.toPx() else 2.5.dp.toPx()
+            val topStroke = 1.5.dp.toPx()
+            val bottomStroke = 2.5.dp.toPx()
 
-            val topBand = (rawRadius * 1.15f).coerceIn(4.dp.toPx(), size.height * 0.44f)
-            val bottomBand = (rawRadius * 1.15f).coerceIn(6.dp.toPx(), size.height * 0.44f)
+            val topBand = (rawRadius * 1.15f).coerceIn(5.dp.toPx(), size.height * 0.44f)
+            val bottomBand = (rawRadius * 1.15f).coerceIn(7.dp.toPx(), size.height * 0.44f)
 
-            // 1. Top-edge inner specular highlight rim
+            // 1. Top-edge inner specular highlight rim (1.5.dp #D8E3FB @ ~24%)
             val resolvedTopHighlight = if (isPressed) {
-                topHighlightColor.copy(alpha = topHighlightColor.alpha * 0.65f)
+                topHighlightColor.copy(alpha = (topHighlightColor.alpha * 1.2f).coerceAtMost(0.45f))
             } else {
                 topHighlightColor
             }
@@ -197,12 +278,7 @@ fun Modifier.sculptedGlassSlab(
                 )
             }
 
-            // 2. Bottom-edge inner shadow bevel (3D sculpted thickness)
-            val resolvedBottomShadow = if (isPressed) {
-                bottomShadowColor.copy(alpha = bottomShadowColor.alpha * 0.5f)
-            } else {
-                bottomShadowColor
-            }
+            // 2. Bottom-edge inner shadow bevel (2.5.dp #000000 @ ~60%)
             clipRect(
                 left = 0f,
                 top = (size.height - bottomBand).coerceAtLeast(size.height * 0.52f),
@@ -214,7 +290,7 @@ fun Modifier.sculptedGlassSlab(
                 val h = (size.height - inset * 2f).coerceAtLeast(0f)
                 val r = (rawRadius - inset).coerceAtLeast(0f)
                 drawRoundRect(
-                    color = resolvedBottomShadow,
+                    color = bottomShadowColor,
                     topLeft = Offset(inset, inset),
                     size = Size(w, h),
                     cornerRadius = CornerRadius(r, r),
@@ -238,17 +314,18 @@ fun Modifier.sculptedGlassSlab(
 }
 
 /**
- * Opaque 3D Sculpted Hero Slab modifier (`#1F2A3C` solid fill, blue rim `#4DA3FF` @ 45%,
- * deeper drop shadow & specular top rim).
+ * Opaque 3D Sculpted Hero Slab modifier (`#161B24` solid fill, blue rim `#4DA3FF`,
+ * 10.dp drop shadow & specular top rim).
  */
 fun Modifier.sculptedHeroSlab(
     cornerRadius: Dp = 24.dp,
     containerColor: Color = SurfaceContainerHigh,
     borderColor: Color = HeroBlueBorder,
-    topHighlightColor: Color = FintechBlue.copy(alpha = 0.30f),
+    topHighlightColor: Color = Color(0x42D8E3FB),
     bottomShadowColor: Color = GlassBottomShadow,
-    elevation: Dp = 12.dp,
-    isCircle: Boolean = false
+    elevation: Dp = 10.dp,
+    isCircle: Boolean = false,
+    isPressed: Boolean = false
 ): Modifier = sculptedGlassSlab(
     cornerRadius = cornerRadius,
     containerColor = containerColor,
@@ -257,7 +334,7 @@ fun Modifier.sculptedHeroSlab(
     bottomShadowColor = bottomShadowColor,
     elevation = elevation,
     isCircle = isCircle,
-    isPressed = false
+    isPressed = isPressed
 )
 
 /**
@@ -319,31 +396,17 @@ fun GlassSlabCard(
     cornerRadius: Dp = 16.dp,
     elevation: Dp = 8.dp,
     enabled: Boolean = true,
+    enableTouchAnimation: Boolean = true,
     pressedScale: Float = 1.04f,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val isInteractive = enabled && (onClick != null || onLongClick != null)
+    val hasClickHandler = enabled && (onClick != null || onLongClick != null)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val activePress = isInteractive && isPressed
-    val haptic = LocalHapticFeedback.current
-
-    LaunchedEffect(activePress) {
-        if (activePress) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (activePress) pressedScale else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "glass_card_scale"
-    )
+    var isTouchActive by remember { mutableStateOf(false) }
+    val activePress = enabled && enableTouchAnimation && (isTouchActive || (hasClickHandler && isPressed))
 
     val animatedFill by animateColorAsState(
         targetValue = if (activePress) pressedContainerColor else containerColor,
@@ -358,21 +421,17 @@ fun GlassSlabCard(
     )
 
     val cardModifier = modifier
-        .let { base ->
-            if (isInteractive) {
-                base.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-            } else {
-                base
-            }
-        }
+        .tactilePopAnimation(
+            enabled = enabled && enableTouchAnimation,
+            popScale = pressedScale,
+            enableHaptic = true,
+            onPressedChange = { isTouchActive = it }
+        )
         .sculptedGlassSlab(
             cornerRadius = cornerRadius,
             containerColor = animatedFill,
             borderColor = animatedBorder,
-            elevation = if (activePress) elevation + 4.dp else elevation,
+            elevation = elevation,
             isPressed = activePress
         )
         .let { base ->
@@ -410,16 +469,34 @@ fun GlassSlabCard(
 }
 
 /**
- * Hero Treasury Card (24.dp rounded corners, solid #1F2A3C surface,
- * 1.dp blue rim border #4DA3FF at 45% alpha, 3D specular top rim & bottom undercut).
+ * Hero Treasury Card (24.dp rounded corners, solid #161B24 surface,
+ * 1.dp blue rim border #4DA3FF, 10.dp elevation, 3D specular top rim & bottom bevel).
  */
 @Composable
 fun HeroTreasuryCard(
     modifier: Modifier = Modifier,
+    enableTouchAnimation: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var isTouchActive by remember { mutableStateOf(false) }
+    val animatedBorder by animateColorAsState(
+        targetValue = if (isTouchActive) FintechBlue else HeroBlueBorder,
+        animationSpec = tween(durationMillis = 110),
+        label = "hero_card_border"
+    )
+
     Column(
-        modifier = modifier.sculptedHeroSlab(),
+        modifier = modifier
+            .tactilePopAnimation(
+                enabled = enableTouchAnimation,
+                popScale = 1.03f,
+                enableHaptic = true,
+                onPressedChange = { isTouchActive = it }
+            )
+            .sculptedHeroSlab(
+                borderColor = animatedBorder,
+                isPressed = isTouchActive
+            ),
         content = content
     )
 }
@@ -503,28 +580,14 @@ fun GlassPrimaryPillButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
+    var isTouchActive by remember { mutableStateOf(false) }
     val active = enabled && !isLoading
-
-    LaunchedEffect(isPressed) {
-        if (isPressed && active) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && active) 1.04f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "primary_pill_scale"
-    )
+    val effectivePressed = active && (isPressed || isTouchActive)
 
     val containerColor by animateColorAsState(
         targetValue = when {
             !enabled && !isLoading -> Color(0xFF1A3A63)
-            isPressed -> Color(0xFF6BB4FF)
+            effectivePressed -> Color(0xFF6BB4FF)
             else -> FintechBlue
         },
         animationSpec = tween(120),
@@ -546,17 +609,19 @@ fun GlassPrimaryPillButton(
         contentPadding = contentPadding,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .tactilePopAnimation(
+                enabled = active,
+                popScale = 1.045f,
+                enableHaptic = true,
+                onPressedChange = { isTouchActive = it }
+            )
             .sculptedPillSlab(
                 containerColor = containerColor,
                 borderColor = if (enabled || isLoading) Color(0xFF7CC0FF) else GlassBorder,
                 topHighlightColor = Color.White.copy(alpha = if (enabled || isLoading) 0.35f else 0.12f),
                 bottomShadowColor = SurfaceContainerLowest.copy(alpha = 0.45f),
                 elevation = if (enabled || isLoading) 8.dp else 2.dp,
-                isPressed = isPressed && active
+                isPressed = effectivePressed
             )
     ) {
         if (isLoading) {
@@ -585,7 +650,7 @@ fun GlassPrimaryPillButton(
 }
 
 /**
- * Secondary 3D Sculpted Liquid Pill Button (#152031 fill, #D8E3FB text, animated border #2E3D52 -> #4DA3FF).
+ * Secondary 3D Sculpted Liquid Pill Button (#12161D fill, #E2ECFF text, animated border #222832 -> #4DA3FF).
  */
 @Composable
 fun GlassSecondaryPillButton(
@@ -598,31 +663,17 @@ fun GlassSecondaryPillButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
-
-    LaunchedEffect(isPressed) {
-        if (isPressed && enabled) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.04f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "secondary_pill_scale"
-    )
+    var isTouchActive by remember { mutableStateOf(false) }
+    val effectivePressed = enabled && (isPressed || isTouchActive)
 
     val animatedBg by animateColorAsState(
-        targetValue = if (isPressed && enabled) SurfaceContainerHigh else SurfaceContainer,
+        targetValue = if (effectivePressed) SurfaceContainerHigh else SurfaceContainer,
         animationSpec = tween(120),
         label = "secondary_pill_bg"
     )
 
     val animatedBorder by animateColorAsState(
-        targetValue = if (isPressed && enabled) FintechBlue else GlassBorder,
+        targetValue = if (effectivePressed) FintechBlue else GlassBorder,
         animationSpec = tween(120),
         label = "secondary_pill_border"
     )
@@ -642,15 +693,17 @@ fun GlassSecondaryPillButton(
         contentPadding = contentPadding,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .tactilePopAnimation(
+                enabled = enabled,
+                popScale = 1.045f,
+                enableHaptic = true,
+                onPressedChange = { isTouchActive = it }
+            )
             .sculptedPillSlab(
                 containerColor = if (enabled) animatedBg else SurfaceContainerLow,
                 borderColor = if (enabled) animatedBorder else GlassBorder.copy(alpha = 0.5f),
                 elevation = if (enabled) 6.dp else 2.dp,
-                isPressed = isPressed && enabled
+                isPressed = effectivePressed
             )
     ) {
         Row(
@@ -671,7 +724,7 @@ fun GlassSecondaryPillButton(
 }
 
 /**
- * Danger / Deny 3D Sculpted Liquid Pill Button (#1F2A3C fill, #FFB4AB text, Soft Coral border).
+ * Danger / Deny 3D Sculpted Liquid Pill Button (#161B24 fill, #FFB4AB text, Soft Coral border).
  */
 @Composable
 fun GlassDangerPillButton(
@@ -685,26 +738,12 @@ fun GlassDangerPillButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val haptic = LocalHapticFeedback.current
+    var isTouchActive by remember { mutableStateOf(false) }
     val active = enabled && !isLoading
-
-    LaunchedEffect(isPressed) {
-        if (isPressed && active) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && active) 1.04f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "danger_pill_scale"
-    )
+    val effectivePressed = active && (isPressed || isTouchActive)
 
     val animatedBg by animateColorAsState(
-        targetValue = if (isPressed && active) Color(0xFF4F1419) else SurfaceContainerHigh,
+        targetValue = if (effectivePressed) Color(0xFF4F1419) else SurfaceContainerHigh,
         animationSpec = tween(120),
         label = "danger_pill_bg"
     )
@@ -724,16 +763,18 @@ fun GlassDangerPillButton(
         contentPadding = contentPadding,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .tactilePopAnimation(
+                enabled = active,
+                popScale = 1.045f,
+                enableHaptic = true,
+                onPressedChange = { isTouchActive = it }
+            )
             .sculptedPillSlab(
                 containerColor = if (enabled || isLoading) animatedBg else SurfaceContainer,
                 borderColor = SoftCoral.copy(alpha = if (enabled || isLoading) 0.55f else 0.25f),
                 topHighlightColor = SoftCoral.copy(alpha = 0.24f),
                 elevation = if (enabled || isLoading) 6.dp else 2.dp,
-                isPressed = isPressed && active
+                isPressed = effectivePressed
             )
     ) {
         if (isLoading) {

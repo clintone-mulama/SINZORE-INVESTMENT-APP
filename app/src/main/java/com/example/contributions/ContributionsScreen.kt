@@ -264,6 +264,7 @@ fun ContributionsLogList(
             borderColor = GlassBorder,
             cornerRadius = 18.dp,
             elevation = 6.dp,
+            enableTouchAnimation = false,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
