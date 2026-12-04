@@ -360,10 +360,12 @@ fun ReportsScreen(
                             }
                         )
 
+                        HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -416,7 +418,7 @@ fun ReportsScreen(
                                         printReportHtml(context, htmlContent, "Sinzore_Report_${selectedReport?.name ?: "General"}")
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 leadingIcon = {
                                     Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -429,36 +431,36 @@ fun ReportsScreen(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
-                            contentPadding = PaddingValues(bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (isGeneralReport) {
                                 item {
                                     SectionHeader("1. Financial Summary")
                                     FinancialSummaryView(config, filteredContributions, filteredLoans, filteredLedger)
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SectionHeader("2. Members")
                                 }
                                 items(filteredMembers) { MemberReportRow(it, filteredContributions, filteredLoans) }
                                 item {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SectionHeader("3. Contributions")
                                 }
                                 items(filteredContributions) { ContributionReportRow(it) }
                                 item {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SectionHeader("4. Loans")
                                 }
                                 items(filteredLoans) { LoanReportRow(it) }
                                 item {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SectionHeader("5. Repayments")
                                 }
                                 items(filteredLoans.flatMap { loan -> loan.repayments.map { loan to it } }) { (loan, repayment) ->
                                     RepaymentReportRow(loan, repayment)
                                 }
                                 item {
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SectionHeader("6. Ledger")
                                 }
                                 items(filteredLedger) { LedgerReportRow(it) }
@@ -486,9 +488,6 @@ fun ReportsScreen(
                                     }
                                     null -> {}
                                 }
-                            }
-                            item {
-                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
                     }
@@ -555,7 +554,7 @@ fun ReportsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceContainerLow)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -592,7 +591,7 @@ fun SectionHeader(title: String) {
         style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
         fontWeight = FontWeight.Bold,
         color = FintechBlue,
-        modifier = Modifier.padding(vertical = 8.dp)
+        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
     )
 }
 
@@ -613,7 +612,7 @@ fun QueryControls(
         modifier = Modifier
             .fillMaxWidth()
             .background(SurfaceContainerLow)
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         OutlinedTextField(
             value = searchQuery,
@@ -635,7 +634,7 @@ fun QueryControls(
             colors = glassOutlinedTextFieldColors()
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -741,16 +740,16 @@ fun FinancialSummaryView(
         elevation = 6.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "FINANCIAL SUMMARY",
                 style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.8.sp),
                 fontWeight = FontWeight.Bold,
                 color = PrimaryText
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = GlassBorder)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             StatRow("Available Treasury Cash", config.totalBalance, highlight = true)
             StatRow("Outstanding Loan Balance", config.activeLoans)
             StatRow("Total Assets", config.totalBalance + config.activeLoans, highlight = true)
