@@ -125,7 +125,7 @@ fun DevelopmentRoleSwitcherDialog(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "This tool directly updates your authorized role in the Firestore users collection. All database access rules and UI permissions will immediately adapt to the updated role.",
+                    text = "Select an active role for testing.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF1A1C1E).copy(alpha = 0.6f),
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -140,7 +140,7 @@ fun DevelopmentRoleSwitcherDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Current Firestore Role:",
+                        text = "Current Role:",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF1A1C1E).copy(alpha = 0.6f)
                     )

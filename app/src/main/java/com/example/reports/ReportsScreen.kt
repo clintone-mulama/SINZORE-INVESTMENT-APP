@@ -50,14 +50,13 @@ import java.util.Date
 import java.util.Locale
 
 enum class ReportType(val label: String, val icon: ImageVector, val description: String) {
-    FINANCIAL_SUMMARY("Financial Summary", Icons.Default.Assessment, "Live treasury cash, loans, and total assets."),
-    MEMBER("Member Directory", Icons.Default.Group, "Registered member list, roles, and status."),
-    CONTRIBUTIONS("Contributions Ledger", Icons.Default.Receipt, "Chronological record of verified member contributions."),
-    LOANS("Loans & Interest", Icons.Default.AccountBalance, "Disbursed principal amounts, interest, and status."),
-    REPAYMENTS("Repayment Statement", Icons.Default.MonetizationOn, "Summary of verified loan repayments."),
-    LEDGER("Financial Ledger", Icons.Default.ListAlt, "Official audit record of balance modifications."),
-    TREASURY("Treasury Cashflow", Icons.Default.History, "Liquidity flows, inflows, and outflows."),
-    AUDIT("System Audit Log", Icons.Default.Shield, "User activities and administrative audit logs.")
+    FINANCIAL_SUMMARY("Financial Summary", Icons.Default.Assessment, "Cash, loans, assets, and cashflow"),
+    MEMBER("Members", Icons.Default.Group, "Member roles, status, and totals"),
+    CONTRIBUTIONS("Contributions", Icons.Default.Receipt, "Verified member contributions"),
+    LOANS("Loans", Icons.Default.AccountBalance, "Loan amounts, interest, and status"),
+    REPAYMENTS("Repayments", Icons.Default.MonetizationOn, "Verified loan repayments"),
+    LEDGER("Ledger", Icons.Default.ListAlt, "Treasury balance entries"),
+    AUDIT("Activity Log", Icons.Default.Shield, "Member and treasury activity")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -142,7 +141,7 @@ fun ReportsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isGeneralReport) "General Report" else selectedReport?.label ?: "Financial Reports",
+                        text = if (isGeneralReport) "Full Report" else selectedReport?.label ?: "Reports",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                 },
@@ -182,41 +181,8 @@ fun ReportsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(24.dp)) {
-                                Text(
-                                    text = "SINZORE INVESTMENTS",
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 1.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "AUDIT PORTFOLIO & STATEMENTS",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.2.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "AVAILABLE STATEMENT TYPES",
+                            text = "REPORTS",
                             style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -300,7 +266,7 @@ fun ReportsScreen(
                             Icon(Icons.Default.Assignment, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "GENERATE GENERAL REPORT",
+                                text = "Full Report",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -315,15 +281,7 @@ fun ReportsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "Querying live database records...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 } else {
                     // Let's filter first
@@ -400,20 +358,17 @@ fun ReportsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Matching records: ${
-                                    if (isGeneralReport) "Full suite"
-                                    else when (selectedReport) {
-                                        ReportType.FINANCIAL_SUMMARY -> "1 Summary"
-                                        ReportType.MEMBER -> "${filteredMembers.size} members"
-                                        ReportType.CONTRIBUTIONS -> "${filteredContributions.size} entries"
-                                        ReportType.LOANS -> "${filteredLoans.size} applications"
-                                        ReportType.REPAYMENTS -> "${filteredLoans.sumOf { it.repayments.size }} entries"
-                                        ReportType.LEDGER -> "${filteredLedger.size} ledger rows"
-                                        ReportType.TREASURY -> "1 Statement"
-                                        ReportType.AUDIT -> "${filteredAudit.size} log lines"
-                                        null -> ""
-                                    }
-                                }",
+                                text = when {
+                                    isGeneralReport -> "All Sections"
+                                    selectedReport == ReportType.FINANCIAL_SUMMARY -> "Summary"
+                                    selectedReport == ReportType.MEMBER -> "${filteredMembers.size} members"
+                                    selectedReport == ReportType.CONTRIBUTIONS -> "${filteredContributions.size} contributions"
+                                    selectedReport == ReportType.LOANS -> "${filteredLoans.size} loans"
+                                    selectedReport == ReportType.REPAYMENTS -> "${filteredLoans.sumOf { it.repayments.size }} repayments"
+                                    selectedReport == ReportType.LEDGER -> "${filteredLedger.size} entries"
+                                    selectedReport == ReportType.AUDIT -> "${filteredAudit.size} activities"
+                                    else -> ""
+                                },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -423,7 +378,7 @@ fun ReportsScreen(
                                     scope.launch {
                                         val htmlContent = if (isGeneralReport) {
                                             generateHtmlWrapper(
-                                                title = "Combined General Report Statement",
+                                                title = "Full Report",
                                                 userName = currentUserName,
                                                 content = generateGeneralReportHtml(
                                                     config = config,
@@ -436,16 +391,15 @@ fun ReportsScreen(
                                             )
                                         } else {
                                             generateHtmlWrapper(
-                                                title = selectedReport?.label ?: "Financial Statement",
+                                                title = selectedReport?.label ?: "Report",
                                                 userName = currentUserName,
                                                 content = when (selectedReport) {
-                                                    ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(config, filteredLoans, filteredLedger)
+                                                    ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(config, filteredContributions, filteredLoans, filteredLedger)
                                                     ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans)
                                                     ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions)
                                                     ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
                                                     ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredLoans)
                                                     ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
-                                                    ReportType.TREASURY -> generateTreasuryReportHtml(config, filteredContributions, filteredLoans)
                                                     ReportType.AUDIT -> generateAuditReportHtml(filteredAudit)
                                                     null -> ""
                                                 }
@@ -477,45 +431,42 @@ fun ReportsScreen(
                             if (isGeneralReport) {
                                 item {
                                     SectionHeader("1. Financial Summary")
-                                    FinancialSummaryView(config, filteredLoans, filteredLedger)
+                                    FinancialSummaryView(config, filteredContributions, filteredLoans, filteredLedger)
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("2. Member Report")
+                                    SectionHeader("2. Members")
                                 }
                                 items(filteredMembers) { MemberReportRow(it, filteredContributions, filteredLoans) }
                                 item {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("3. Contributions Report")
+                                    SectionHeader("3. Contributions")
                                 }
                                 items(filteredContributions) { ContributionReportRow(it) }
                                 item {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("4. Loans Report")
+                                    SectionHeader("4. Loans")
                                 }
                                 items(filteredLoans) { LoanReportRow(it) }
                                 item {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("5. Repayments Report")
+                                    SectionHeader("5. Repayments")
                                 }
                                 items(filteredLoans.flatMap { loan -> loan.repayments.map { loan to it } }) { (loan, repayment) ->
                                     RepaymentReportRow(loan, repayment)
                                 }
                                 item {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("6. Financial Ledger")
+                                    SectionHeader("6. Ledger")
                                 }
                                 items(filteredLedger) { LedgerReportRow(it) }
                                 item {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("7. Treasury Report")
-                                    TreasuryReportView(config, filteredContributions, filteredLoans)
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("8. Audit Report")
+                                    SectionHeader("7. Activity Log")
                                 }
                                 items(filteredAudit) { AuditReportRow(it) }
                             } else {
                                 when (selectedReport) {
                                     ReportType.FINANCIAL_SUMMARY -> {
-                                        item { FinancialSummaryView(config, filteredLoans, filteredLedger) }
+                                        item { FinancialSummaryView(config, filteredContributions, filteredLoans, filteredLedger) }
                                     }
                                     ReportType.MEMBER -> {
                                         items(filteredMembers) { MemberReportRow(it, filteredContributions, filteredLoans) }
@@ -534,9 +485,6 @@ fun ReportsScreen(
                                     ReportType.LEDGER -> {
                                         items(filteredLedger) { LedgerReportRow(it) }
                                     }
-                                    ReportType.TREASURY -> {
-                                        item { TreasuryReportView(config, filteredContributions, filteredLoans) }
-                                    }
                                     ReportType.AUDIT -> {
                                         items(filteredAudit) { AuditReportRow(it) }
                                     }
@@ -544,8 +492,6 @@ fun ReportsScreen(
                                 }
                             }
                             item {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                CorporateReportFooter()
                                 Spacer(modifier = Modifier.height(24.dp))
                             }
                         }
@@ -593,7 +539,7 @@ fun QueryControls(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            placeholder = { Text("Search members, receipts, IDs, reference notes...") },
+            placeholder = { Text("Search...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -706,11 +652,18 @@ private fun showDoubleDatePicker(context: Context, onRangeSelected: (Long, Long)
 // ----------------------------------------------------
 
 @Composable
-fun FinancialSummaryView(config: GlobalConfig, loans: List<Loan>, ledger: List<LedgerEntry>) {
+fun FinancialSummaryView(
+    config: GlobalConfig,
+    contributions: List<Contribution>,
+    loans: List<Loan>,
+    ledger: List<LedgerEntry>
+) {
     val totalLoansDisbursed = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
     val totalLoanRepayments = loans.sumOf { it.totalPaid }
     val totalInterestEarned = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveTotalRepayment - it.effectiveAmount }
     val totalManualAdjustments = ledger.filter { it.transactionType == "Balance Adjustment" }.sumOf { it.amount }
+    val totalReceived = contributions.sumOf { it.amount } + totalLoanRepayments
+    val openingBalance = config.totalBalance - totalReceived + totalLoansDisbursed
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -719,45 +672,24 @@ fun FinancialSummaryView(config: GlobalConfig, loans: List<Loan>, ledger: List<L
         border = CardDefaults.outlinedCardBorder()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("FINANCIAL STATEMENT SUMMARY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("FINANCIAL SUMMARY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
-            StatRow("Available Treasury Cash", config.totalBalance)
+            StatRow("Available Treasury Cash", config.totalBalance, highlight = true)
             StatRow("Outstanding Loan Balance", config.activeLoans)
-            StatRow("Total Assets (Liquidity + Loans)", config.totalBalance + config.activeLoans, highlight = true)
+            StatRow("Total Assets", config.totalBalance + config.activeLoans, highlight = true)
+            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider()
+            Spacer(modifier = Modifier.height(4.dp))
+            StatRow("Opening Balance", openingBalance)
+            StatRow("Money Received", totalReceived)
+            StatRow("Money Paid Out", totalLoansDisbursed)
             StatRow("Total Contributions", config.totalContributions)
             StatRow("Total Loans Disbursed", totalLoansDisbursed)
             StatRow("Total Loan Repayments", totalLoanRepayments)
             StatRow("Total Interest Earned", totalInterestEarned)
             StatRow("Total Manual Adjustments", totalManualAdjustments)
-        }
-    }
-}
-
-@Composable
-fun TreasuryReportView(config: GlobalConfig, contributions: List<Contribution>, loans: List<Loan>) {
-    val totalReceived = contributions.sumOf { it.amount } + loans.sumOf { it.totalPaid }
-    val totalPaidOut = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
-    val openingBalance = config.totalBalance - totalReceived + totalPaidOut
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder()
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("TREASURY CASH FLOW STATEMENT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-            StatRow("Opening Balance", openingBalance)
-            StatRow("Money Received (Inflows)", totalReceived)
-            StatRow("Money Paid Out (Outflows)", totalPaidOut)
-            StatRow("Current Available Cash", config.totalBalance, highlight = true)
-            StatRow("Outstanding Loan Book", config.activeLoans)
-            StatRow("Total Consolidated Assets", config.totalBalance + config.activeLoans, highlight = true)
         }
     }
 }
@@ -793,8 +725,6 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
     val uLoans = loans.filter { it.effectiveApplicantId == user.uid && (it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED") }
     val totalLoans = uLoans.sumOf { it.effectiveAmount }
     val remaining = uLoans.sumOf { it.remainingBalance }
-    val repaid = uLoans.sumOf { it.totalPaid }
-    val regDate = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(user.createdAt))
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -804,12 +734,13 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
         Column(modifier = Modifier.padding(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(user.status, style = MaterialTheme.typography.labelMedium, color = if (user.status == "Active") MaterialTheme.colorScheme.primary else Color.Gray)
+                Text(
+                    text = "${user.role} • ${user.status}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (user.status == "Active") MaterialTheme.colorScheme.primary else Color.Gray
+                )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("National ID: ${user.idNumber} | Phone: ${user.phoneNumber}", style = MaterialTheme.typography.bodySmall)
-            Text("Registered: $regDate | Role: ${user.role}", style = MaterialTheme.typography.bodySmall)
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -822,7 +753,7 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
                     Text("Ksh ${String.format("%,.2f", remaining)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Total Loans Taken", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total Loans", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Ksh ${String.format("%,.2f", totalLoans)}", style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -852,8 +783,7 @@ fun ContributionReportRow(contr: Contribution) {
         ) {
             Column {
                 Text(contr.userName.ifBlank { contr.contributorFullName }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text("Receipt: ${contr.id}", style = MaterialTheme.typography.bodySmall)
-                Text("Channel: ${contr.paymentMethod} | Source: ${contr.source}", style = MaterialTheme.typography.bodySmall)
+                Text(contr.paymentMethod, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Ksh ${String.format("%,.2f", contr.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -884,7 +814,7 @@ fun LoanReportRow(loan: Loan) {
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text("Principal: Ksh ${String.format("%,.2f", loan.effectiveAmount)} | Interest: Ksh ${String.format("%,.2f", interest)}", style = MaterialTheme.typography.bodySmall)
-            Text("Approved By: ${loan.approvedBy.ifBlank { "N/A" }} | Date: ${loan.approvedExactDate.ifBlank { "N/A" }}", style = MaterialTheme.typography.bodySmall)
+            Text("Date: ${loan.approvedExactDate.ifBlank { "Pending" }}", style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(6.dp))
@@ -922,8 +852,7 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
         ) {
             Column {
                 Text(loan.effectiveApplicantName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text("Loan ID: ${repayment.loanId}", style = MaterialTheme.typography.bodySmall)
-                Text("Receipt: ${repayment.effectiveTransactionId} | Method: ${repayment.paymentMethod}", style = MaterialTheme.typography.bodySmall)
+                Text(repayment.paymentMethod, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Ksh ${String.format("%,.2f", repayment.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -946,12 +875,11 @@ fun LedgerReportRow(entry: LedgerEntry) {
                 Text("Ksh ${String.format("%,.2f", entry.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text("Member: ${entry.memberName.ifBlank { "N/A" }} | Recorded By: ${entry.performedBy}", style = MaterialTheme.typography.bodySmall)
-            Text("Receipt: ${entry.receiptNumber.ifBlank { "N/A" }} | Date: ${entry.exactDate} ${entry.exactTime}", style = MaterialTheme.typography.bodySmall)
+            Text("${entry.memberName.ifBlank { entry.performedBy }} • ${entry.exactDate} ${entry.exactTime}", style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Treasury Before: Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Treasury After: Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("Before: Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("After: Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -979,30 +907,10 @@ fun AuditReportRow(act: UserActivity) {
             Text(act.details, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("By: ${act.userName}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                Text(act.userName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 Text(dateStr, style = MaterialTheme.typography.bodySmall)
             }
         }
-    }
-}
-
-@Composable
-fun CorporateReportFooter() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        HorizontalDivider()
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "This report was generated electronically by the SINZORE'S SONS AND DAUGHTERS INVESTMENT Management System.",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
     }
 }
 
@@ -1113,12 +1021,6 @@ fun generateHtmlWrapper(title: String, userName: String, content: String): Strin
                 @page {
                     size: A4;
                     margin: 15mm;
-                    @bottom-center {
-                        content: "This report was generated electronically by the SINZORE'S SONS AND DAUGHTERS INVESTMENT Management System.";
-                        font-family: Arial, sans-serif;
-                        font-size: 8px;
-                        color: #777777;
-                    }
                 }
                 body {
                     font-family: Arial, sans-serif;
@@ -1219,46 +1121,41 @@ fun generateHtmlWrapper(title: String, userName: String, content: String): Strin
                     border-bottom: 1px solid #D1E4FF;
                     padding-bottom: 3px;
                 }
-                .footer {
-                    text-align: center;
-                    font-size: 8px;
-                    color: #777777;
-                    border-top: 1px solid #E1E2E5;
-                    padding-top: 6px;
-                    margin-top: 25px;
-                }
             </style>
         </head>
         <body>
             <div class="header">
-                <h1>SINZORE'S SONS AND DAUGHTERS INVESTMENT</h1>
+                <h1>SINZORE INVESTMENTS</h1>
                 <h2>$title</h2>
             </div>
             <table class="meta-table">
                 <tr>
-                    <td class="label">Generated Date:</td>
+                    <td class="label">Date:</td>
                     <td class="value">$dateStr</td>
-                    <td class="label">Generated By:</td>
+                    <td class="label">Prepared By:</td>
                     <td class="value">$userName</td>
                 </tr>
             </table>
             
             $content
-            
-            <div class="footer">
-                This report was generated electronically by the SINZORE'S SONS AND DAUGHTERS INVESTMENT Management System.
-            </div>
         </body>
         </html>
     """
 }
 
-fun generateFinancialSummaryHtml(config: GlobalConfig, loans: List<Loan>, ledger: List<LedgerEntry>): String {
+fun generateFinancialSummaryHtml(
+    config: GlobalConfig,
+    contributions: List<Contribution>,
+    loans: List<Loan>,
+    ledger: List<LedgerEntry>
+): String {
     val totalLoansDisbursed = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
     val totalLoanRepayments = loans.sumOf { it.totalPaid }
     val totalInterestEarned = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveTotalRepayment - it.effectiveAmount }
     val totalManualAdjustments = ledger.filter { it.transactionType == "Balance Adjustment" }.sumOf { it.amount }
-    
+    val totalReceived = contributions.sumOf { it.amount } + totalLoanRepayments
+    val openingBalance = config.totalBalance - totalReceived + totalLoansDisbursed
+
     return """
         <div class="stat-box">
             <div class="stat-grid">
@@ -1273,6 +1170,18 @@ fun generateFinancialSummaryHtml(config: GlobalConfig, loans: List<Loan>, ledger
                 <div class="stat-item">
                     <div class="stat-label">Total Assets</div>
                     <div class="stat-value">Ksh ${String.format("%,.2f", config.totalBalance + config.activeLoans)}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Opening Balance</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", openingBalance)}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Money Received</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", totalReceived)}</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-label">Money Paid Out</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", totalLoansDisbursed)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Contributions</div>
@@ -1306,12 +1215,11 @@ fun generateMemberReportHtml(members: List<User>, contributions: List<Contributi
             <thead>
                 <tr>
                     <th>Full Name</th>
-                    <th>National ID</th>
-                    <th>Phone Number</th>
+                    <th>Role</th>
                     <th>Status</th>
-                    <th>Total Contributions</th>
-                    <th>Total Loans Taken</th>
-                    <th>Outstanding Loan Balance</th>
+                    <th>Contributions</th>
+                    <th>Total Loans</th>
+                    <th>Outstanding Loan</th>
                     <th>Total Repaid</th>
                 </tr>
             </thead>
@@ -1327,8 +1235,7 @@ fun generateMemberReportHtml(members: List<User>, contributions: List<Contributi
         sb.append("""
             <tr>
                 <td>${m.fullName}</td>
-                <td>${m.idNumber}</td>
-                <td>${m.phoneNumber}</td>
+                <td>${m.role}</td>
                 <td>${m.status}</td>
                 <td>Ksh ${String.format("%,.2f", mContr)}</td>
                 <td>Ksh ${String.format("%,.2f", totalLoans)}</td>
@@ -1349,11 +1256,9 @@ fun generateContributionsReportHtml(contributions: List<Contribution>): String {
                 <tr>
                     <th>Member</th>
                     <th>Amount</th>
-                    <th>Payment Method</th>
-                    <th>Receipt Number</th>
-                    <th>Source</th>
+                    <th>Method</th>
                     <th>Date</th>
-                    <th>Verified Status</th>
+                    <th>Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -1366,8 +1271,6 @@ fun generateContributionsReportHtml(contributions: List<Contribution>): String {
                 <td>${c.userName.ifBlank { c.contributorFullName }}</td>
                 <td>Ksh ${String.format("%,.2f", c.amount)}</td>
                 <td>${c.paymentMethod}</td>
-                <td>${c.id}</td>
-                <td>${c.source}</td>
                 <td>$dateStr</td>
                 <td>Verified</td>
             </tr>
@@ -1383,15 +1286,14 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
         <table class="report-table">
             <thead>
                 <tr>
-                    <th>Applicant</th>
+                    <th>Member</th>
                     <th>Principal</th>
                     <th>Interest</th>
                     <th>Total Repayment</th>
                     <th>Paid</th>
                     <th>Remaining</th>
                     <th>Status</th>
-                    <th>Approval Date</th>
-                    <th>Treasurer</th>
+                    <th>Date</th>
                 </tr>
             </thead>
             <tbody>
@@ -1408,7 +1310,6 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
                 <td>Ksh ${String.format("%,.2f", l.remainingBalance)}</td>
                 <td>${l.effectiveStatus}</td>
                 <td>${l.approvedExactDate.ifBlank { "N/A" }}</td>
-                <td>${l.approvedBy.ifBlank { "N/A" }}</td>
             </tr>
         """)
     }
@@ -1423,9 +1324,7 @@ fun generateRepaymentsReportHtml(loans: List<Loan>): String {
             <thead>
                 <tr>
                     <th>Member</th>
-                    <th>Loan ID</th>
                     <th>Amount</th>
-                    <th>Receipt Number</th>
                     <th>Method</th>
                     <th>Date</th>
                     <th>Time</th>
@@ -1438,9 +1337,7 @@ fun generateRepaymentsReportHtml(loans: List<Loan>): String {
             sb.append("""
                 <tr>
                     <td>${l.effectiveApplicantName}</td>
-                    <td>${l.id}</td>
                     <td>Ksh ${String.format("%,.2f", r.amount)}</td>
-                    <td>${r.effectiveTransactionId}</td>
                     <td>${r.paymentMethod}</td>
                     <td>${r.exactDate}</td>
                     <td>${r.exactTime}</td>
@@ -1458,13 +1355,12 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
         <table class="report-table">
             <thead>
                 <tr>
-                    <th>Transaction Type</th>
+                    <th>Type</th>
                     <th>Member</th>
-                    <th>Performed By</th>
+                    <th>Recorded By</th>
                     <th>Amount</th>
-                    <th>Treasury Before</th>
-                    <th>Treasury After</th>
-                    <th>Receipt</th>
+                    <th>Before</th>
+                    <th>After</th>
                     <th>Date</th>
                     <th>Time</th>
                 </tr>
@@ -1480,7 +1376,6 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
                 <td>Ksh ${String.format("%,.2f", entry.amount)}</td>
                 <td>Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}</td>
                 <td>Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}</td>
-                <td>${entry.receiptNumber}</td>
                 <td>${entry.exactDate}</td>
                 <td>${entry.exactTime}</td>
             </tr>
@@ -1490,54 +1385,16 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
     return sb.toString()
 }
 
-fun generateTreasuryReportHtml(config: GlobalConfig, contributions: List<Contribution>, loans: List<Loan>): String {
-    val totalReceived = contributions.sumOf { it.amount } + loans.sumOf { it.totalPaid }
-    val totalPaidOut = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
-    val openingBalance = config.totalBalance - totalReceived + totalPaidOut
-    
-    return """
-        <div class="stat-box">
-            <div class="stat-grid">
-                <div class="stat-item">
-                    <div class="stat-label">Opening Balance</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", openingBalance)}</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-label">Money Received</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalReceived)}</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-label">Money Paid Out</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalPaidOut)}</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-label">Current Cash</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.totalBalance)}</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-label">Outstanding Loans</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.activeLoans)}</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-label">Total Assets</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.totalBalance + config.activeLoans)}</div>
-                </div>
-            </div>
-        </div>
-    """
-}
-
 fun generateAuditReportHtml(activities: List<UserActivity>): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
             <thead>
                 <tr>
-                    <th>Action</th>
-                    <th>Performed By</th>
-                    <th>Timestamp</th>
-                    <th>Source</th>
-                    <th>Device</th>
+                    <th>Activity</th>
+                    <th>Member</th>
+                    <th>Date</th>
+                    <th>Category</th>
                 </tr>
             </thead>
             <tbody>
@@ -1552,7 +1409,6 @@ fun generateAuditReportHtml(activities: List<UserActivity>): String {
                 <td>${act.userName}</td>
                 <td>$dateStr</td>
                 <td>$source</td>
-                <td>Android Mobile App</td>
             </tr>
         """)
     }
@@ -1570,28 +1426,25 @@ fun generateGeneralReportHtml(
 ): String {
     val sb = StringBuilder()
     
-    sb.append("<div class=\"section-title\">1. Financial Summary Report</div>")
-    sb.append(generateFinancialSummaryHtml(config, loans, ledger))
+    sb.append("<div class=\"section-title\">1. Financial Summary</div>")
+    sb.append(generateFinancialSummaryHtml(config, contributions, loans, ledger))
     
-    sb.append("<div class=\"section-title\">2. Member Report</div>")
+    sb.append("<div class=\"section-title\">2. Members</div>")
     sb.append(generateMemberReportHtml(members, contributions, loans))
     
-    sb.append("<div class=\"section-title\">3. Contributions Report</div>")
+    sb.append("<div class=\"section-title\">3. Contributions</div>")
     sb.append(generateContributionsReportHtml(contributions))
     
-    sb.append("<div class=\"section-title\">4. Loans Report</div>")
+    sb.append("<div class=\"section-title\">4. Loans</div>")
     sb.append(generateLoansReportHtml(loans))
     
-    sb.append("<div class=\"section-title\">5. Repayments Report</div>")
+    sb.append("<div class=\"section-title\">5. Repayments</div>")
     sb.append(generateRepaymentsReportHtml(loans))
     
-    sb.append("<div class=\"section-title\">6. Financial Ledger Report</div>")
+    sb.append("<div class=\"section-title\">6. Ledger</div>")
     sb.append(generateLedgerReportHtml(ledger))
     
-    sb.append("<div class=\"section-title\">7. Treasury Report</div>")
-    sb.append(generateTreasuryReportHtml(config, contributions, loans))
-    
-    sb.append("<div class=\"section-title\">8. Audit Report</div>")
+    sb.append("<div class=\"section-title\">7. Activity Log</div>")
     sb.append(generateAuditReportHtml(activities))
     
     return sb.toString()

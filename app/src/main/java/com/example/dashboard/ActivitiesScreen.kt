@@ -99,16 +99,9 @@ fun ActivitiesScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "No Activities Registered",
+                        text = "No Activities",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color(0xFF1A1C1E)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "When you apply for loans, pay contributions, or repay loans, your transactions will appear here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF1A1C1E).copy(alpha = 0.6f),
-                        textAlign = TextAlign.Center
                     )
                 }
             } else {

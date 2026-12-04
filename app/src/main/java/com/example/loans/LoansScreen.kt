@@ -372,16 +372,9 @@ fun LoansListContent(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "No Loan Records Found",
+                text = "No Loans Found",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = Color(0xFF1A1C1E)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Submitted family loan applications will appear in this feed in real-time.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF5E6064),
-                textAlign = TextAlign.Center
             )
         }
     } else {
@@ -497,31 +490,11 @@ fun LoanItemCard(
 
                 // Applicant Info
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF1A1C1E)
-                        )
-                        if (loan.effectiveSource == "treasurer") {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .background(Color(0xFF0061A4).copy(alpha = 0.1f), shape = RoundedCornerShape(4.dp))
-                                    .border(1.dp, Color(0xFF0061A4).copy(alpha = 0.3f), shape = RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = "Ledger",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color(0xFF0061A4)
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF1A1C1E)
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     // Capsule status pill
                     Box(
@@ -564,7 +537,7 @@ fun LoanItemCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "⏳ Awaiting review",
+                        text = "Pending review",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         color = Color(0xFFFF8F00)
                     )
@@ -577,7 +550,7 @@ fun LoanItemCard(
                 }
             } else if (isDenied) {
                 Text(
-                    text = "❌ Rejected - See reason",
+                    text = "Rejected",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = Color(0xFFB71C1C)
                 )
@@ -627,11 +600,8 @@ fun LoanItemCard(
                         .border(1.dp, Color(0xFFD1E4FF).copy(alpha = 0.3f), shape = RoundedCornerShape(8.dp))
                         .padding(12.dp)
                 ) {
-                    MetadataRow(label = "Loanee Full Name:", value = loan.effectiveApplicantName)
                     val formattedDate = formatLongDate(loan.createdAtLong)
-                    MetadataRow(label = "Application Date:", value = formattedDate)
-                    val displaySource = if (loan.effectiveSource == "treasurer") "Treasurer (Manual Ledger)" else "Member (Self)"
-                    MetadataRow(label = "Loan Source:", value = displaySource)
+                    MetadataRow(label = "Applied:", value = formattedDate)
                 }
 
                 // If Status is DENIED: Red Italic Callout
@@ -738,7 +708,7 @@ fun ApproveLoanConfirmDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Approve and disburse KES ${String.format("%,.2f", loan.effectiveAmount)} to ${loan.effectiveApplicantName}?\n\nApproving immediately deducts this amount from the treasury balance because funds are disbursed manually by the treasurer.",
+                    text = "Approve and disburse KES ${String.format("%,.2f", loan.effectiveAmount)} to ${loan.effectiveApplicantName}?",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth()
@@ -896,14 +866,14 @@ fun ApplyLoanDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Dynamic Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                             Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Calculated Repayment Total", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                            Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                             Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color(0xFF0061A4))
                         }
                     }
@@ -1091,14 +1061,14 @@ fun ManualLoanDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Dynamic Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                             Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Calculated Repayment Total", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                            Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                             Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color(0xFF0061A4))
                         }
                     }
@@ -1331,13 +1301,13 @@ fun RepaymentDialog(
                         CircularProgressIndicator(modifier = Modifier.size(48.dp), color = Color(0xFF0061A4))
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "STK PUSH TRIGGERED",
+                            text = "Confirming Payment",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color(0xFF0061A4)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Awaiting payment confirmation... Please check your device to enter M-Pesa PIN.",
+                            text = "Enter your M-Pesa PIN on your phone.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFF5E6064),
                             textAlign = TextAlign.Center
@@ -1412,7 +1382,7 @@ fun RepaymentDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Will be charged as KES ${String.format(Locale.US, "%,.0f", ceilRepayAmount)} (rounded up to nearest whole shilling for M-Pesa)",
+                                text = "Rounded to KES ${String.format(Locale.US, "%,.0f", ceilRepayAmount)}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color(0xFF0061A4),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1469,7 +1439,7 @@ fun RepaymentDialog(
                     OutlinedTextField(
                         value = receiptNumber,
                         onValueChange = { receiptNumber = it },
-                        label = { Text(if (paymentMethod == "M-PESA") "M-Pesa Receipt / Transaction ID" else "Reference / Receipt No.") },
+                        label = { Text(if (paymentMethod == "M-PESA") "M-Pesa Reference" else "Reference No.") },
                         placeholder = { Text("e.g. RK45XT981Z") },
                         singleLine = true,
                         modifier = Modifier

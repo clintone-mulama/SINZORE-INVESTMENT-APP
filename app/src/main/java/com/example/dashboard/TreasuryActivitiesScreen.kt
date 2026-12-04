@@ -108,13 +108,6 @@ fun TreasuryActivitiesScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color(0xFF1A1C1E)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "When you approve or deny loans, record manual contributions or loans, or update balances, logs will appear here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF1A1C1E).copy(alpha = 0.6f),
-                        textAlign = TextAlign.Center
-                    )
                 }
             } else {
                 LazyColumn(

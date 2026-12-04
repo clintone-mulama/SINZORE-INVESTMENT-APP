@@ -107,16 +107,9 @@ fun ApproveDenyLoansDialog(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "All loan requests reviewed!",
+                            text = "No Pending Requests",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "There are no pending loan applications to approve or deny at the moment.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(24.dp))
@@ -329,7 +322,7 @@ fun ApproveDenyLoansDialog(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?\n\nApproving immediately deducts this amount from the Available Treasury Cash because funds are disbursed manually by the treasurer, and records the disbursement in the Financial Ledger.",
+                            text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth()

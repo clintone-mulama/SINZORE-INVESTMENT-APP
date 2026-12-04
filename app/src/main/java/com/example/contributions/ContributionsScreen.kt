@@ -147,7 +147,7 @@ fun ContributionsScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Loading financial logs...",
+                            text = "Loading...",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color(0xFF1A1C1E).copy(alpha = 0.6f)
                         )
@@ -313,7 +313,7 @@ fun ContributionsLogList(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = "TOTAL CONTRIBUTION WEIGHTS",
+                    text = "TOTAL CONTRIBUTIONS",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp

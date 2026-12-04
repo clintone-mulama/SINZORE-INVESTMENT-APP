@@ -432,10 +432,9 @@ fun ProfileScreen(
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    // 1. RECTIFIED USER ID (Displaying the actual user's National ID!)
                                     ProfileInfoRow(
                                         icon = Icons.Outlined.Badge,
-                                        label = "User ID (National ID)",
+                                        label = "National ID",
                                         value = user.idNumber
                                     )
 
@@ -507,7 +506,7 @@ fun ProfileScreen(
                                             }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                text = "Lock Sinzore app with your device PIN, fingerprint, or biometric credentials.",
+                                                text = "Require device PIN or biometrics to unlock.",
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                                 )
@@ -602,7 +601,7 @@ fun ProfileScreen(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Wipe all development & test transactions, loans, contributions, and reset treasury balances back to clean 0.00 state.",
+                                    text = "Reset all transactions and balances to zero.",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                     )
@@ -669,13 +668,13 @@ fun ProfileScreen(
             },
             title = {
                 Text(
-                    text = "Confirm Data Wipe & System Reset",
+                    text = "Reset Data",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to delete ALL test data from the database? This will permanently wipe all contributions, loan records, ledger entries, activities, notifications, and reset Treasury & Active Loan balances to strictly 0.00."
+                    text = "Delete all records and reset balances to zero?"
                 )
             },
             confirmButton = {
@@ -728,13 +727,13 @@ fun ProfileScreen(
             onDismissRequest = { showLogoutDialog = false },
             title = {
                 Text(
-                    text = "Sign Out Confirmation",
+                    text = "Log Out",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = "Are you sure you want to log out of Sinzore Investments? Your active session will be terminated completely."
+                    text = "Log out of your account?"
                 )
             },
             confirmButton = {

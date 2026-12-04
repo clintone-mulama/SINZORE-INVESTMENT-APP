@@ -342,7 +342,6 @@ fun DashboardSuccessState(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Modern High-Contrast Role Badge
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -355,21 +354,6 @@ fun DashboardSuccessState(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
-
-                    // Format Last Login
-                    val lastLoginStr = remember(user.lastLogin) {
-                        try {
-                            val sdf = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
-                            sdf.format(Date(user.lastLogin))
-                        } catch (e: Exception) {
-                            "Just now"
-                        }
-                    }
-                    Text(
-                        text = "Last sync: $lastLoginStr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
                 }
             }
 
@@ -929,7 +913,7 @@ fun DashboardSuccessState(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Directly update your role in the Firestore database to test security rules.",
+                            text = "Switch active testing role",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF1A1C1E).copy(alpha = 0.6f)
                         )
@@ -1387,22 +1371,16 @@ fun ApplyLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest Charged (10%):", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                                Text("Interest (10%):", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                                 Text(CurrencyFormatter.formatToCurrency(amountVal * 0.1), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Total Repayable Balance:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                                Text("Total Repayable:", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                                 Text(CurrencyFormatter.formatToCurrency(amountVal * 1.1), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = Color(0xFF0061A4))
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "All loans attract a flat interest rate of 10% on the principal amount.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                            )
                         }
                     }
 
@@ -1640,7 +1618,7 @@ fun ManualAddContributionDialog(
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = "Are you sure you want to record a manual contribution of KES ${String.format("%,.2f", amount)} for ${member.fullName}?\n\nPlease double check that the member name and contribution amount are correct before proceeding.",
+                                text = "Record KES ${String.format("%,.2f", amount)} contribution for ${member.fullName}?",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
@@ -1907,7 +1885,7 @@ fun ManualAddLoanDialog(
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Text(
-                                text = "Are you sure you want to disburse a manual loan of KES ${String.format("%,.2f", amount)} (with 10% interest, total KES ${String.format("%,.2f", amount * 1.1)}) to ${member.fullName}?\n\nThis will immediately subtract KES ${String.format("%,.2f", amount)} from the available treasury cash and record an active loan.",
+                                text = "Disburse KES ${String.format("%,.2f", amount)} loan (total KES ${String.format("%,.2f", amount * 1.1)}) to ${member.fullName}?",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
@@ -2087,7 +2065,7 @@ fun ManualUpdateBalanceDialog(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Are you sure you want to manually update the treasury cash balance to KES ${String.format("%,.2f", amount)}?\n\nThis will record a manual adjustment in the financial ledger and update the available cash immediately.",
+                            text = "Update treasury cash balance to KES ${String.format("%,.2f", amount)}?",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
@@ -2250,7 +2228,7 @@ fun MakeContributionDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
-                                            text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", ceilContribution)} (rounded up to nearest whole shilling for M-Pesa)",
+                                            text = "Rounded to KES ${String.format(Locale.getDefault(), "%,.0f", ceilContribution)}",
                                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -2284,32 +2262,6 @@ fun MakeContributionDialog(
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Card(
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Info,
-                                            contentDescription = "Info",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this contribution securely.",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                                        )
-                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(24.dp))
@@ -2451,24 +2403,6 @@ fun MakeContributionDialog(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
-
-                                Spacer(modifier = Modifier.height(20.dp))
-
-                                Card(
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Please complete or cancel the M-Pesa PIN prompt on your phone. This screen will update automatically as soon as Safaricom responds.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                                    )
-                                }
                             }
                         }
 
@@ -2887,7 +2821,7 @@ fun RepayLoanDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (isMultiLoan) "Repay Outstanding Loans (${loans.size})" else "Repay Outstanding Loan",
+                                        text = if (isMultiLoan) "Repay Loans (${loans.size})" else "Repay Loan",
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f)
@@ -2917,19 +2851,12 @@ fun RepayLoanDialog(
                                     Column(
                                         modifier = Modifier.padding(16.dp)
                                     ) {
-                                        Text(
-                                            text = if (isMultiLoan) "POOLED LOAN REPAYMENT STATUS" else "LOAN REPAYMENT STATUS",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                                            color = Color(0xFF0061A4)
-                                        )
-                                        Spacer(modifier = Modifier.height(12.dp))
-
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = if (isMultiLoan) "Total Pooled Repayable:" else "Total Loan Repayable:",
+                                                text = "Total Repayable",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
@@ -2947,7 +2874,7 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Amount Paid So Far:",
+                                                text = "Paid",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
@@ -2965,7 +2892,7 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Remaining Principal:",
+                                                text = "Remaining Principal",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
@@ -2983,7 +2910,7 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Remaining Profit (10%):",
+                                                text = "Remaining Interest",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
@@ -3003,7 +2930,7 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Total Due (Principal + Profit):",
+                                                text = "Total Due",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
@@ -3018,19 +2945,13 @@ fun RepayLoanDialog(
                                             Spacer(modifier = Modifier.height(10.dp))
                                             HorizontalDivider(color = Color(0xFF0061A4).copy(alpha = 0.12f))
                                             Spacer(modifier = Modifier.height(8.dp))
-                                            Text(
-                                                text = "ACTIVE LOANS (SETTLED OLDEST FIRST - FIFO):",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = Color(0xFF0061A4)
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
                                             loans.forEachIndexed { idx, item ->
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
                                                     Text(
-                                                        text = if (idx == 0) "Loan #${idx + 1} (Oldest)" else "Loan #${idx + 1}",
+                                                        text = "Loan #${idx + 1}",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                                                     )
@@ -3069,7 +2990,7 @@ fun RepayLoanDialog(
                                 Spacer(modifier = Modifier.height(20.dp))
 
                                 Text(
-                                    text = "CHOOSE REPAYMENT METHOD",
+                                    text = "REPAYMENT OPTION",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                     modifier = Modifier.fillMaxWidth().align(Alignment.Start)
@@ -3155,30 +3076,16 @@ fun RepayLoanDialog(
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text(
-                                                text = if (isMultiLoan) "FULL POOLED SETTLEMENT BREAKDOWN" else "FULL LOAN SETTLEMENT BREAKDOWN",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
-                                                color = Color(0xFF0061A4)
-                                            )
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = "Principal (Ksh ${String.format("%,.2f", remainingPrincipal)}) + Profit (Ksh ${String.format("%,.2f", remainingProfit)}) = Ksh ${String.format("%,.2f", remaining)}",
+                                                text = "Principal (Ksh ${String.format("%,.2f", remainingPrincipal)}) + Interest (Ksh ${String.format("%,.2f", remainingProfit)}) = Ksh ${String.format("%,.2f", remaining)}",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             if (hasClearDecimals) {
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 Text(
-                                                    text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", clearFullPayable)} (rounded up to nearest whole shilling for M-Pesa)",
+                                                    text = "Rounded to KES ${String.format(Locale.getDefault(), "%,.0f", clearFullPayable)}",
                                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = Color(0xFF0061A4)
-                                                )
-                                            }
-                                            if (isMultiLoan) {
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = "Settled in FIFO order (oldest active loan first).",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                                 )
                                             }
                                         }
@@ -3221,7 +3128,7 @@ fun RepayLoanDialog(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(
-                                                text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", ceilCustom)} (rounded up to nearest whole shilling for M-Pesa)",
+                                                text = "Rounded to KES ${String.format(Locale.getDefault(), "%,.0f", ceilCustom)}",
                                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                                 color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -3256,31 +3163,6 @@ fun RepayLoanDialog(
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Card(
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0061A4).copy(alpha = 0.05f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(imageVector = Icons.Default.Info, contentDescription = "Info", tint = Color(0xFF0061A4), modifier = Modifier.size(16.dp))
-                                        Text(
-                                            text = if (isMultiLoan) {
-                                                "Submitting sends an M-Pesa STK Push prompt. Payment settles your oldest active loan first (FIFO) and carries overflow to the next loan."
-                                            } else {
-                                                "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this loan repayment securely."
-                                            },
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                        )
-                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(24.dp))
@@ -3430,24 +3312,6 @@ fun RepayLoanDialog(
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
-
-                                Spacer(modifier = Modifier.height(20.dp))
-
-                                Card(
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Please complete or cancel the M-Pesa PIN prompt on your phone. This screen will update automatically as soon as Safaricom responds.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                                    )
-                                }
                             }
                         }
 

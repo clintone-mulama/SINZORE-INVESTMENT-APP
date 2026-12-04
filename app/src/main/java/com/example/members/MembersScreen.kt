@@ -28,9 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.User
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,7 +130,7 @@ fun MembersScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "ALL REGISTERED USERS",
+                text = "MEMBERS",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary,
                 letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified
@@ -156,14 +153,6 @@ fun MembersScreen(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(members) { member ->
-                        val dateFormatted = remember(member.createdAt) {
-                            try {
-                                val sdf = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                                sdf.format(Date(member.createdAt))
-                            } catch (e: Exception) {
-                                "N/A"
-                            }
-                        }
 
                         Card(
                             shape = RoundedCornerShape(12.dp),
@@ -224,34 +213,9 @@ fun MembersScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "Registered on: $dateFormatted",
+                                            text = "${member.role} • ${member.status}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    // Display Role Tag
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(
-                                                when (member.role) {
-                                                    "Admin" -> MaterialTheme.colorScheme.errorContainer
-                                                    "Treasurer" -> MaterialTheme.colorScheme.primaryContainer
-                                                    else -> MaterialTheme.colorScheme.secondaryContainer
-                                                }
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = member.role.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = when (member.role) {
-                                                "Admin" -> MaterialTheme.colorScheme.onErrorContainer
-                                                "Treasurer" -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                else -> MaterialTheme.colorScheme.onSecondaryContainer
-                                            }
                                         )
                                     }
                                 }
@@ -329,11 +293,9 @@ fun MembersScreen(
         if (deleteStage == 1) {
             AlertDialog(
                 onDismissRequest = { memberToDelete = null },
-                title = { Text("Confirm User Removal") },
+                title = { Text("Remove Member") },
                 text = {
-                    Text(
-                        "Are you sure you want to remove ${member.fullName} from the group? This will delete all of their profile details and security records from the database."
-                    )
+                    Text("Remove ${member.fullName} from the group?")
                 },
                 confirmButton = {
                     TextButton(
@@ -352,11 +314,11 @@ fun MembersScreen(
         } else if (deleteStage == 2) {
             AlertDialog(
                 onDismissRequest = { memberToDelete = null },
-                title = { Text("Final Confirmation Required") },
+                title = { Text("Confirm Removal") },
                 text = {
                     Column {
                         Text(
-                            text = "This action is completely permanent and cannot be undone. Once deleted, the user's phone, ID number, and email credentials will be completely wiped from the users records so they can sign up again like a brand new user.\n\nPlease check the confirmation box below to perform the deletion.",
+                            text = "This permanently removes ${member.fullName}'s account and cannot be undone.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -371,7 +333,7 @@ fun MembersScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "I understand and wish to permanently wipe all database credentials for ${member.fullName}.",
+                                text = "I confirm permanent removal of ${member.fullName}.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -386,7 +348,7 @@ fun MembersScreen(
                             viewModel.removeMember(
                                 member = targetMember,
                                 onSuccess = {
-                                    Toast.makeText(context, "${targetMember.fullName} was wiped out completely from the database.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "${targetMember.fullName} removed.", Toast.LENGTH_LONG).show()
                                 },
                                 onFailure = { errorMsg ->
                                     Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
@@ -396,7 +358,7 @@ fun MembersScreen(
                         enabled = acceptTermsToDelete,
                         modifier = Modifier.testTag("btn_confirm_delete_stage2")
                     ) {
-                        Text("Confirm Permanent Deletion", color = MaterialTheme.colorScheme.error)
+                        Text("Confirm Removal", color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
@@ -412,11 +374,11 @@ fun MembersScreen(
     memberToEditRole?.let { member ->
         AlertDialog(
             onDismissRequest = { memberToEditRole = null },
-            title = { Text("Update Member Role") },
+            title = { Text("Update Role") },
             text = {
                 Column {
                     Text(
-                        text = "Modify role configuration for ${member.fullName}. Note that there can be at most one active Treasurer. To set this user as Treasurer, please ensure that the current Treasurer has been set to Member first.",
+                        text = "Select a role for ${member.fullName}.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(16.dp))
