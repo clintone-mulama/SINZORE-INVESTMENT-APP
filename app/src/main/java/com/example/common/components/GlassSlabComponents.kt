@@ -11,8 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +97,7 @@ import com.example.ui.theme.WarmAmberContainer
 fun Modifier.bouncyGlassClickable(
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
-    pressedScale: Float = 0.96f,
+    pressedScale: Float = 1.04f,
     onClick: () -> Unit
 ): Modifier {
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -112,7 +114,7 @@ fun Modifier.bouncyGlassClickable(
         targetValue = if (isPressed && enabled) pressedScale else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "bouncy_glass_scale"
     )
@@ -241,9 +243,9 @@ fun Modifier.sculptedGlassSlab(
  */
 fun Modifier.sculptedHeroSlab(
     cornerRadius: Dp = 24.dp,
-    containerColor: Color = SurfaceContainerHigh,
+    containerColor: Color = SurfaceContainer,
     borderColor: Color = HeroBlueBorder,
-    topHighlightColor: Color = FintechBlue.copy(alpha = 0.36f),
+    topHighlightColor: Color = FintechBlue.copy(alpha = 0.30f),
     bottomShadowColor: Color = GlassBottomShadow,
     elevation: Dp = 12.dp,
     isCircle: Boolean = false
@@ -307,6 +309,7 @@ fun Modifier.glassTopRimHighlight(
  * Standard Sculpted Glass-Slab Card (16.dp rounded corners, solid opaque surface,
  * 3D edge bevels + animated #4DA3FF rim highlight & spring press scale when clickable).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassSlabCard(
     modifier: Modifier = Modifier,
@@ -316,44 +319,87 @@ fun GlassSlabCard(
     cornerRadius: Dp = 16.dp,
     elevation: Dp = 8.dp,
     enabled: Boolean = true,
+    pressedScale: Float = 1.04f,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isInteractive = enabled && (onClick != null || onLongClick != null)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val activePress = onClick != null && isPressed && enabled
+    val activePress = isInteractive && isPressed
+    val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(activePress) {
+        if (activePress) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    val scale by animateFloatAsState(
+        targetValue = if (activePress) pressedScale else 1.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "glass_card_scale"
+    )
 
     val animatedFill by animateColorAsState(
         targetValue = if (activePress) pressedContainerColor else containerColor,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = 110),
         label = "glass_card_fill"
     )
 
     val animatedBorder by animateColorAsState(
         targetValue = if (activePress) FintechBlue else borderColor,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = 110),
         label = "glass_card_border"
     )
 
     val cardModifier = modifier
+        .let { base ->
+            if (isInteractive) {
+                base.graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+            } else {
+                base
+            }
+        }
         .sculptedGlassSlab(
             cornerRadius = cornerRadius,
             containerColor = animatedFill,
             borderColor = animatedBorder,
-            elevation = elevation,
+            elevation = if (activePress) elevation + 4.dp else elevation,
             isPressed = activePress
         )
         .let { base ->
-            if (onClick != null) {
-                base
-                    .minimumInteractiveComponentSize()
-                    .bouncyGlassClickable(
-                        enabled = enabled,
-                        interactionSource = interactionSource,
-                        onClick = onClick
-                    )
-            } else {
-                base
+            when {
+                onLongClick != null -> {
+                    base
+                        .minimumInteractiveComponentSize()
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(color = FintechBlue.copy(alpha = 0.22f)),
+                            enabled = enabled,
+                            onClick = { onClick?.invoke() },
+                            onLongClick = onLongClick
+                        )
+                }
+                onClick != null -> {
+                    base
+                        .minimumInteractiveComponentSize()
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = ripple(color = FintechBlue.copy(alpha = 0.22f)),
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = onClick
+                        )
+                }
+                else -> base
             }
         }
 
@@ -467,10 +513,10 @@ fun GlassPrimaryPillButton(
     }
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && active) 0.96f else 1.0f,
+        targetValue = if (isPressed && active) 1.04f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "primary_pill_scale"
     )
@@ -561,10 +607,10 @@ fun GlassSecondaryPillButton(
     }
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1.0f,
+        targetValue = if (isPressed && enabled) 1.04f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "secondary_pill_scale"
     )
@@ -649,10 +695,10 @@ fun GlassDangerPillButton(
     }
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && active) 0.96f else 1.0f,
+        targetValue = if (isPressed && active) 1.04f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "danger_pill_scale"
     )

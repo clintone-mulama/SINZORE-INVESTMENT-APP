@@ -52,6 +52,7 @@ import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.common.components.sculptedPillSlab
 import com.example.models.GlobalConfig
 import com.example.models.User
+import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
@@ -131,7 +132,7 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .sculptedPillSlab(
-                                        containerColor = FintechBlueContainer,
+                                        containerColor = SurfaceContainerHigh,
                                         borderColor = HeroBlueBorder,
                                         elevation = 5.dp
                                     )
@@ -396,7 +397,7 @@ fun DashboardSuccessState(
                     Box(
                         modifier = Modifier
                             .sculptedPillSlab(
-                                containerColor = FintechBlueContainer,
+                                containerColor = SurfaceContainerHigh,
                                 borderColor = HeroBlueBorder,
                                 elevation = 4.dp
                             )
@@ -485,7 +486,7 @@ fun DashboardSuccessState(
                         modifier = Modifier
                             .size(36.dp)
                             .sculptedPillSlab(
-                                containerColor = FintechBlueContainer,
+                                containerColor = SurfaceContainerHigh,
                                 borderColor = HeroBlueBorder,
                                 elevation = 4.dp
                             )
@@ -522,6 +523,7 @@ fun DashboardSuccessState(
         ) {
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
+                borderColor = AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
@@ -558,6 +560,7 @@ fun DashboardSuccessState(
 
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
+                borderColor = if (config.activeLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
@@ -602,6 +605,7 @@ fun DashboardSuccessState(
         ) {
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
+                borderColor = AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
@@ -649,6 +653,7 @@ fun DashboardSuccessState(
 
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
+                borderColor = if (config.numPendingLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
@@ -1017,6 +1022,7 @@ fun DashboardSuccessState(
         GlassSlabCard(
             onClick = { showRoleSwitcherDialog = true },
             containerColor = SurfaceContainer,
+            borderColor = AccentBlueBorder,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 40.dp)
@@ -1038,8 +1044,8 @@ fun DashboardSuccessState(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(FintechBlueContainer)
-                            .border(1.dp, HeroBlueBorder, RoundedCornerShape(12.dp))
+                            .background(SurfaceContainerHigh)
+                            .border(1.dp, AccentBlueBorder, RoundedCornerShape(12.dp))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
@@ -1169,21 +1175,18 @@ fun ActionTile(
     item: ActionItem,
     onClick: () -> Unit
 ) {
-    val (wellBg, wellBorder, wellTint) = when (item.destination) {
-        "make_contribution", "manual_add_contributions", "send_announcement" ->
-            Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
+    val (cardBorder, wellBorder, wellTint) = when (item.destination) {
         "apply_loan", "manual_add_loan", "activities", "treasury_activities" ->
-            Triple(WarmAmberContainer, WarmAmber.copy(alpha = 0.40f), WarmAmber)
-        "approve_deny_loan", "update_current_balance" ->
-            Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
+            Triple(WarmAmber.copy(alpha = 0.40f), WarmAmber.copy(alpha = 0.58f), WarmAmber)
         else ->
-            Triple(SurfaceContainerHighest, GlassBorder, FintechBlue)
+            Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.65f), FintechBlue)
     }
 
     GlassSlabCard(
         onClick = onClick,
         containerColor = SurfaceContainer,
         pressedContainerColor = SurfaceContainerHigh,
+        borderColor = cardBorder,
         cornerRadius = 16.dp,
         elevation = 8.dp,
         modifier = Modifier
@@ -1202,7 +1205,7 @@ fun ActionTile(
                 modifier = Modifier
                     .size(44.dp)
                     .sculptedPillSlab(
-                        containerColor = wellBg,
+                        containerColor = SurfaceContainerHigh,
                         borderColor = wellBorder,
                         elevation = 5.dp
                     )

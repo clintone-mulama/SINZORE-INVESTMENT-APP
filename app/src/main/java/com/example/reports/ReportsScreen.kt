@@ -38,15 +38,13 @@ import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
-import com.example.dashboard.rememberSanitizedDetails
 import com.example.models.Contribution
 import com.example.models.GlobalConfig
 import com.example.models.LedgerEntry
 import com.example.models.Loan
 import com.example.models.User
-import com.example.models.UserActivity
+import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
@@ -59,7 +57,6 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
-import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -75,8 +72,7 @@ enum class ReportType(val label: String, val icon: ImageVector, val description:
     CONTRIBUTIONS("Contributions", Icons.Default.Receipt, "Verified member contributions"),
     LOANS("Loans", Icons.Default.AccountBalance, "Loan amounts, interest, and status"),
     REPAYMENTS("Repayments", Icons.Default.MonetizationOn, "Verified loan repayments"),
-    LEDGER("Ledger", Icons.Default.ListAlt, "Treasury balance entries"),
-    AUDIT("Activity Log", Icons.Default.Shield, "Member and treasury activity")
+    LEDGER("Ledger", Icons.Default.ListAlt, "Treasury balance entries")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,7 +98,6 @@ fun ReportsScreen(
     var contributionsList by remember { mutableStateOf<List<Contribution>>(emptyList()) }
     var loansList by remember { mutableStateOf<List<Loan>>(emptyList()) }
     var ledgerList by remember { mutableStateOf<List<LedgerEntry>>(emptyList()) }
-    var auditList by remember { mutableStateOf<List<UserActivity>>(emptyList()) }
     var membersList by remember { mutableStateOf<List<User>>(emptyList()) }
 
     var searchQuery by remember { mutableStateOf("") }
@@ -122,19 +117,16 @@ fun ReportsScreen(
                 val contrTask = db.collection("contributions").get()
                 val loansTask = db.collection("loans").get()
                 val ledgerTask = db.collection("ledger").get()
-                val auditTask = db.collection("activities").get()
                 val usersTask = db.collection("users").get()
 
                 val contrSnapshot = contrTask.await()
                 val loansSnapshot = loansTask.await()
                 val ledgerSnapshot = ledgerTask.await()
-                val auditSnapshot = auditTask.await()
                 val usersSnapshot = usersTask.await()
 
                 contributionsList = contrSnapshot.toObjects(Contribution::class.java)
                 loansList = loansSnapshot.toObjects(Loan::class.java)
                 ledgerList = ledgerSnapshot.toObjects(LedgerEntry::class.java)
-                auditList = auditSnapshot.toObjects(UserActivity::class.java)
                 membersList = usersSnapshot.toObjects(User::class.java)
             } catch (e: Exception) {
                 Toast.makeText(context, "Error fetching report details: ${e.message}", Toast.LENGTH_LONG).show()
@@ -193,7 +185,7 @@ fun ReportsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "AUDIT PORTFOLIO & STATEMENTS",
+                                    text = "TREASURY PORTFOLIO & STATEMENTS",
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
@@ -216,18 +208,17 @@ fun ReportsScreen(
                     }
 
                     items(ReportType.values()) { type ->
-                        val (wellBg, wellBorder, wellTint) = when (type) {
-                            ReportType.FINANCIAL_SUMMARY -> Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
-                            ReportType.LOANS -> Triple(WarmAmberContainer, WarmAmber.copy(alpha = 0.40f), WarmAmber)
-                            ReportType.LEDGER, ReportType.AUDIT -> Triple(SurfaceContainerHighest, GlassBorder, SecondaryText)
-                            else -> Triple(SurfaceContainerHighest, GlassBorder, FintechBlue)
+                        val (cardBorder, wellBorder, wellTint) = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> Triple(HeroBlueBorder, FintechBlue.copy(alpha = 0.70f), FintechBlue)
+                            ReportType.LOANS -> Triple(WarmAmber.copy(alpha = 0.42f), WarmAmber.copy(alpha = 0.58f), WarmAmber)
+                            else -> Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.62f), FintechBlue)
                         }
 
                         GlassSlabCard(
                             onClick = { selectedReport = type },
                             containerColor = SurfaceContainer,
                             pressedContainerColor = SurfaceContainerHigh,
-                            borderColor = GlassBorder,
+                            borderColor = cardBorder,
                             cornerRadius = 16.dp,
                             elevation = 8.dp,
                             modifier = Modifier
@@ -244,7 +235,7 @@ fun ReportsScreen(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .sculptedPillSlab(
-                                            containerColor = wellBg,
+                                            containerColor = SurfaceContainerHigh,
                                             borderColor = wellBorder,
                                             cornerRadius = 12.dp,
                                             elevation = 5.dp
@@ -350,15 +341,6 @@ fun ReportsScreen(
                         it.relatedDocumentId.contains(searchQuery, ignoreCase = true)
                     }
 
-                    val filteredAudit = auditList.filter {
-                        it.timestamp in periods.first..periods.second
-                    }.filter {
-                        searchQuery.isEmpty() ||
-                        it.userName.contains(searchQuery, ignoreCase = true) ||
-                        it.activityType.contains(searchQuery, ignoreCase = true) ||
-                        it.details.contains(searchQuery, ignoreCase = true)
-                    }
-
                     val filteredMembers = membersList.filter {
                         searchQuery.isEmpty() ||
                         it.fullName.contains(searchQuery, ignoreCase = true) ||
@@ -394,7 +376,6 @@ fun ReportsScreen(
                                     selectedReport == ReportType.LOANS -> "${filteredLoans.size} loans"
                                     selectedReport == ReportType.REPAYMENTS -> "${filteredLoans.sumOf { it.repayments.size }} repayments"
                                     selectedReport == ReportType.LEDGER -> "${filteredLedger.size} entries"
-                                    selectedReport == ReportType.AUDIT -> "${filteredAudit.size} activities"
                                     else -> ""
                                 },
                                 style = MaterialTheme.typography.labelLarge.tabular(),
@@ -414,8 +395,7 @@ fun ReportsScreen(
                                                     members = filteredMembers,
                                                     contributions = filteredContributions,
                                                     loans = filteredLoans,
-                                                    ledger = filteredLedger,
-                                                    activities = filteredAudit
+                                                    ledger = filteredLedger
                                                 )
                                             )
                                         } else {
@@ -429,7 +409,6 @@ fun ReportsScreen(
                                                     ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
                                                     ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredLoans)
                                                     ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
-                                                    ReportType.AUDIT -> generateAuditReportHtml(filteredAudit)
                                                     null -> ""
                                                 }
                                             )
@@ -483,11 +462,6 @@ fun ReportsScreen(
                                     SectionHeader("6. Ledger")
                                 }
                                 items(filteredLedger) { LedgerReportRow(it) }
-                                item {
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    SectionHeader("7. Activity Log")
-                                }
-                                items(filteredAudit) { AuditReportRow(it) }
                             } else {
                                 when (selectedReport) {
                                     ReportType.FINANCIAL_SUMMARY -> {
@@ -509,9 +483,6 @@ fun ReportsScreen(
                                     }
                                     ReportType.LEDGER -> {
                                         items(filteredLedger) { LedgerReportRow(it) }
-                                    }
-                                    ReportType.AUDIT -> {
-                                        items(filteredAudit) { AuditReportRow(it) }
                                     }
                                     null -> {}
                                 }
@@ -1004,41 +975,6 @@ fun LedgerReportRow(entry: LedgerEntry) {
     }
 }
 
-@Composable
-fun AuditReportRow(act: UserActivity) {
-    val dateStr = if (act.serverTimestamp != null) {
-        SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(act.serverTimestamp)
-    } else {
-        SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date(act.timestamp))
-    }
-    val cleanDetails = rememberSanitizedDetails(act.details)
-
-    GlassSlabCard(
-        containerColor = SurfaceContainer,
-        borderColor = GlassBorder,
-        cornerRadius = 14.dp,
-        elevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(act.activityType, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
-                GlassStatusBadge(
-                    text = if (act.isTreasuryAction) "Treasury" else "Member",
-                    tone = if (act.isTreasuryAction) GlassBadgeTone.AMBER else GlassBadgeTone.BLUE
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(cleanDetails, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(act.userName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MutedText)
-                Text(dateStr, style = MaterialTheme.typography.bodySmall.tabular(), color = MutedText)
-            }
-        }
-    }
-}
-
 // ----------------------------------------------------
 // FILTER RANGE UTILITIES
 // ----------------------------------------------------
@@ -1510,44 +1446,12 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
     return sb.toString()
 }
 
-fun generateAuditReportHtml(activities: List<UserActivity>): String {
-    val sb = StringBuilder()
-    sb.append("""
-        <table class="report-table">
-            <thead>
-                <tr>
-                    <th>Activity</th>
-                    <th>Member</th>
-                    <th>Date</th>
-                    <th>Category</th>
-                </tr>
-            </thead>
-            <tbody>
-    """)
-    val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
-    for (act in activities) {
-        val dateStr = if (act.serverTimestamp != null) sdf.format(act.serverTimestamp) else sdf.format(Date(act.timestamp))
-        val source = if (act.isTreasuryAction) "Treasury" else "Member"
-        sb.append("""
-            <tr>
-                <td>${act.activityType} - ${act.details}</td>
-                <td>${act.userName}</td>
-                <td>$dateStr</td>
-                <td>$source</td>
-            </tr>
-        """)
-    }
-    sb.append("</tbody></table>")
-    return sb.toString()
-}
-
 fun generateGeneralReportHtml(
     config: GlobalConfig,
     members: List<User>,
     contributions: List<Contribution>,
     loans: List<Loan>,
-    ledger: List<LedgerEntry>,
-    activities: List<UserActivity>
+    ledger: List<LedgerEntry>
 ): String {
     val sb = StringBuilder()
     
@@ -1568,9 +1472,6 @@ fun generateGeneralReportHtml(
     
     sb.append("<div class=\"section-title\">6. Ledger</div>")
     sb.append(generateLedgerReportHtml(ledger))
-    
-    sb.append("<div class=\"section-title\">7. Activity Log</div>")
-    sb.append(generateAuditReportHtml(activities))
     
     return sb.toString()
 }

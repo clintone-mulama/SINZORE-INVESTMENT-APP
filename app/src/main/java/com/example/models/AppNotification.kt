@@ -14,6 +14,8 @@ data class AppNotification(
     val timestamp: Long = System.currentTimeMillis(),
     val senderName: String = "",
     val type: String = "announcement", // e.g., "announcement", "member_joined", "loan_decision", "manual_record", "member_removed", "loan_repayment", "balance_update"
+    val edited: Boolean = false,
+    val editedAt: Long? = null,
     @ServerTimestamp
     val serverTimestamp: Date? = null
 )

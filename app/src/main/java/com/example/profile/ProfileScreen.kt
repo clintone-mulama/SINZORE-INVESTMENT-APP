@@ -41,6 +41,7 @@ import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.settings.PreferencesManager
+import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
@@ -748,7 +749,7 @@ fun ProfileStatCard(
 ) {
     GlassSlabCard(
         containerColor = SurfaceContainerLow,
-        borderColor = GlassBorder,
+        borderColor = if (valueColor == WarmAmber) WarmAmber.copy(alpha = 0.45f) else AccentBlueBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,
         modifier = modifier
@@ -792,7 +793,7 @@ fun ProfileInfoCard(
 ) {
     GlassSlabCard(
         containerColor = SurfaceContainer,
-        borderColor = GlassBorder,
+        borderColor = AccentBlueBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,
         modifier = modifier.fillMaxWidth()
@@ -807,8 +808,8 @@ fun ProfileInfoCard(
                 modifier = Modifier
                     .size(40.dp)
                     .sculptedPillSlab(
-                        containerColor = SurfaceContainerHighest,
-                        borderColor = GlassBorder,
+                        containerColor = SurfaceContainerHigh,
+                        borderColor = AccentBlueBorder,
                         cornerRadius = 12.dp,
                         elevation = 5.dp
                     ),

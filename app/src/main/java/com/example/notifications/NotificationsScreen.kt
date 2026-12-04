@@ -1,5 +1,6 @@
 package com.example.notifications
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,22 +13,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.common.components.sculptedPillSlab
+import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.AppNotification
+import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -36,11 +43,10 @@ import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.SoftCoralContainer
-import com.example.ui.theme.SurfaceContainerHighest
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
-import com.example.ui.theme.WarmAmberContainer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,10 +58,24 @@ fun NotificationsScreen(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val notifications by viewModel.notifications.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+    val isAdmin = (uiState as? DashboardUiState.Success)?.user?.role?.equals("Admin", ignoreCase = true) == true
+
+    var actionTargetAnnouncement by remember { mutableStateOf<AppNotification?>(null) }
+    var editingAnnouncement by remember { mutableStateOf<AppNotification?>(null) }
+    var deletingAnnouncement by remember { mutableStateOf<AppNotification?>(null) }
+    var isProcessingAction by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.markAllNotificationsAsRead()
+    }
+
+    val handleLongPressAnnouncement: (AppNotification) -> Unit = { notif ->
+        if (isAdmin && notif.type.equals("announcement", ignoreCase = true) && notif.id.isNotBlank()) {
+            actionTargetAnnouncement = notif
+        }
     }
 
     if (onBack != null) {
@@ -94,6 +114,8 @@ fun NotificationsScreen(
             NotificationsFeedContent(
                 notifications = notifications,
                 showSectionTitle = false,
+                isAdmin = isAdmin,
+                onLongPressAnnouncement = handleLongPressAnnouncement,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MidnightBackground)
@@ -105,10 +127,83 @@ fun NotificationsScreen(
         NotificationsFeedContent(
             notifications = notifications,
             showSectionTitle = true,
+            isAdmin = isAdmin,
+            onLongPressAnnouncement = handleLongPressAnnouncement,
             modifier = modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .testTag("notifications_screen_root")
+        )
+    }
+
+    actionTargetAnnouncement?.let { target ->
+        AnnouncementActionDialog(
+            announcement = target,
+            onDismiss = { actionTargetAnnouncement = null },
+            onEdit = {
+                actionTargetAnnouncement = null
+                editingAnnouncement = target
+            },
+            onDelete = {
+                actionTargetAnnouncement = null
+                deletingAnnouncement = target
+            }
+        )
+    }
+
+    editingAnnouncement?.let { target ->
+        EditAnnouncementDialog(
+            announcement = target,
+            isSaving = isProcessingAction,
+            onDismiss = {
+                if (!isProcessingAction) {
+                    editingAnnouncement = null
+                }
+            },
+            onSave = { updatedTitle, updatedMessage ->
+                isProcessingAction = true
+                viewModel.updateAnnouncement(
+                    notificationId = target.id,
+                    newTitle = updatedTitle,
+                    newMessage = updatedMessage,
+                    onSuccess = {
+                        isProcessingAction = false
+                        editingAnnouncement = null
+                        Toast.makeText(context, "Announcement updated.", Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = { error ->
+                        isProcessingAction = false
+                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    }
+                )
+            }
+        )
+    }
+
+    deletingAnnouncement?.let { target ->
+        DeleteAnnouncementConfirmDialog(
+            announcement = target,
+            isDeleting = isProcessingAction,
+            onDismiss = {
+                if (!isProcessingAction) {
+                    deletingAnnouncement = null
+                }
+            },
+            onConfirmDelete = {
+                isProcessingAction = true
+                viewModel.deleteAnnouncement(
+                    notificationId = target.id,
+                    onSuccess = {
+                        isProcessingAction = false
+                        deletingAnnouncement = null
+                        Toast.makeText(context, "Announcement deleted.", Toast.LENGTH_SHORT).show()
+                    },
+                    onFailure = { error ->
+                        isProcessingAction = false
+                        Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    }
+                )
+            }
         )
     }
 }
@@ -117,6 +212,8 @@ fun NotificationsScreen(
 private fun NotificationsFeedContent(
     notifications: List<AppNotification>,
     showSectionTitle: Boolean,
+    isAdmin: Boolean,
+    onLongPressAnnouncement: (AppNotification) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (notifications.isEmpty()) {
@@ -150,7 +247,7 @@ private fun NotificationsFeedContent(
                         modifier = Modifier
                             .size(72.dp)
                             .sculptedPillSlab(
-                                containerColor = FintechBlueContainer,
+                                containerColor = SurfaceContainerHigh,
                                 borderColor = HeroBlueBorder,
                                 elevation = 8.dp
                             )
@@ -191,8 +288,22 @@ private fun NotificationsFeedContent(
                     )
                 }
             }
-            items(notifications) { notif ->
-                NotificationItemCard(notification = notif)
+            items(
+                items = notifications,
+                key = { notif -> notif.id.ifBlank { "${notif.timestamp}_${notif.title}" } }
+            ) { notif ->
+                val allowAdminAnnouncementActions = isAdmin &&
+                    notif.type.equals("announcement", ignoreCase = true) &&
+                    notif.id.isNotBlank()
+                NotificationItemCard(
+                    notification = notif,
+                    isLongClickable = allowAdminAnnouncementActions,
+                    onLongPress = if (allowAdminAnnouncementActions) {
+                        { onLongPressAnnouncement(notif) }
+                    } else {
+                        null
+                    }
+                )
             }
         }
     }
@@ -201,8 +312,11 @@ private fun NotificationsFeedContent(
 @Composable
 fun NotificationItemCard(
     notification: AppNotification,
+    isLongClickable: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     val dateStr = remember(notification.timestamp) {
         try {
             val sdf = SimpleDateFormat("MMM dd · hh:mm a", Locale.getDefault())
@@ -212,25 +326,39 @@ fun NotificationItemCard(
         }
     }
 
-    val badgeConfig = remember(notification.type) {
+    val (badgeIcon, badgeTint, cardBorder) = remember(notification.type) {
         when (notification.type) {
-            "announcement" -> Triple(Icons.Default.Campaign, FintechBlue, FintechBlueContainer)
-            "member_joined" -> Triple(Icons.Default.PersonAdd, FintechBlue, FintechBlueContainer)
-            "loan_decision" -> Triple(Icons.Default.Assignment, WarmAmber, WarmAmberContainer)
-            "manual_record" -> Triple(Icons.Default.BorderColor, WarmAmber, WarmAmberContainer)
-            "member_removed" -> Triple(Icons.Default.PersonRemove, SoftCoral, SoftCoralContainer)
-            "loan_repayment" -> Triple(Icons.Default.CheckCircle, FintechBlue, FintechBlueContainer)
-            "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, FintechBlue, FintechBlueContainer)
-            else -> Triple(Icons.Default.Notifications, SecondaryText, SurfaceContainerHighest)
+            "announcement" -> Triple(Icons.Default.Campaign, FintechBlue, HeroBlueBorder)
+            "member_joined" -> Triple(Icons.Default.PersonAdd, FintechBlue, AccentBlueBorder)
+            "loan_decision" -> Triple(Icons.Default.Assignment, WarmAmber, WarmAmber.copy(alpha = 0.42f))
+            "manual_record" -> Triple(Icons.Default.BorderColor, WarmAmber, WarmAmber.copy(alpha = 0.42f))
+            "member_removed" -> Triple(Icons.Default.PersonRemove, SoftCoral, SoftCoral.copy(alpha = 0.45f))
+            "loan_repayment" -> Triple(Icons.Default.CheckCircle, FintechBlue, AccentBlueBorder)
+            "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, FintechBlue, AccentBlueBorder)
+            else -> Triple(Icons.Default.Notifications, SecondaryText, GlassBorder)
         }
     }
 
     GlassSlabCard(
         containerColor = SurfaceContainerLow,
-        borderColor = GlassBorder,
+        pressedContainerColor = SurfaceContainerHigh,
+        borderColor = cardBorder,
         cornerRadius = 16.dp,
         elevation = 8.dp,
-        modifier = modifier.fillMaxWidth()
+        onLongClick = if (isLongClickable && onLongPress != null) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongPress()
+            }
+        } else {
+            null
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(
+                if (notification.id.isNotBlank()) "notification_card_${notification.id}"
+                else "notification_card"
+            )
     ) {
         Row(
             modifier = Modifier
@@ -238,21 +366,21 @@ fun NotificationItemCard(
                 .padding(16.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // 40.dp circular sculpted icon well
+            // 40.dp circular sculpted dark icon well with crisp accent rim
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .sculptedPillSlab(
-                        containerColor = badgeConfig.third,
-                        borderColor = badgeConfig.second.copy(alpha = 0.40f),
+                        containerColor = SurfaceContainerHigh,
+                        borderColor = badgeTint.copy(alpha = 0.60f),
                         elevation = 5.dp
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = badgeConfig.first,
+                    imageVector = badgeIcon,
                     contentDescription = null,
-                    tint = badgeConfig.second,
+                    tint = badgeTint,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -262,7 +390,7 @@ fun NotificationItemCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // 1. Topic / Title: 16.sp SemiBold crisp #D8E3FB
+                // 1. Topic / Title: 16.sp SemiBold crisp PrimaryText
                 Text(
                     text = notification.title,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -290,7 +418,7 @@ fun NotificationItemCard(
 
                 Spacer(modifier = Modifier.height(7.dp))
 
-                // 3. Footer Metadata Row: sender on left, monospace timestamp on right
+                // 3. Footer Metadata Row: sender on left, optional edited tag + monospace timestamp on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -310,7 +438,7 @@ fun NotificationItemCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = dateStr,
+                        text = if (notification.edited) "edited · $dateStr" else dateStr,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 12.sp,
@@ -320,6 +448,279 @@ fun NotificationItemCard(
                         color = MutedText
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementActionDialog(
+    announcement: AppNotification,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    AnimatedGlassDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("announcement_action_dialog")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(22.dp)
+        ) {
+            Text(
+                text = "Announcement Options",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = PrimaryText
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = announcement.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            GlassSlabCard(
+                onClick = onEdit,
+                containerColor = SurfaceContainer,
+                pressedContainerColor = SurfaceContainerHigh,
+                borderColor = AccentBlueBorder,
+                cornerRadius = 14.dp,
+                elevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("announcement_edit_action_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit announcement",
+                        tint = FintechBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Edit Announcement",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            GlassSlabCard(
+                onClick = onDelete,
+                containerColor = SurfaceContainer,
+                pressedContainerColor = SurfaceContainerHigh,
+                borderColor = SoftCoral.copy(alpha = 0.50f),
+                cornerRadius = 14.dp,
+                elevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("announcement_delete_action_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete announcement",
+                        tint = SoftCoral,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Delete Announcement",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = SoftCoral
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            GlassSecondaryPillButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("announcement_action_cancel_button")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditAnnouncementDialog(
+    announcement: AppNotification,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var title by remember(announcement.id) { mutableStateOf(announcement.title) }
+    var message by remember(announcement.id) { mutableStateOf(announcement.message) }
+
+    AnimatedGlassDialog(
+        onDismissRequest = onDismiss,
+        dismissOnBackPress = !isSaving,
+        dismissOnClickOutside = !isSaving,
+        modifier = Modifier.testTag("edit_announcement_dialog_root")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = FintechBlue,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Edit Announcement",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = PrimaryText
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Announcement Title") },
+                colors = glassOutlinedTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("edit_announcement_title_input"),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                enabled = !isSaving
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = message,
+                onValueChange = { message = it },
+                label = { Text("Announcement Message") },
+                colors = glassOutlinedTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .testTag("edit_announcement_message_input"),
+                shape = RoundedCornerShape(12.dp),
+                maxLines = 5,
+                enabled = !isSaving
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlassSecondaryPillButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    enabled = !isSaving,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("edit_announcement_cancel_button")
+                )
+
+                GlassPrimaryPillButton(
+                    text = "Save",
+                    onClick = {
+                        if (title.trim().isNotEmpty() && message.trim().isNotEmpty()) {
+                            onSave(title, message)
+                        }
+                    },
+                    enabled = !isSaving && title.trim().isNotEmpty() && message.trim().isNotEmpty(),
+                    isLoading = isSaving,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("edit_announcement_save_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAnnouncementConfirmDialog(
+    announcement: AppNotification,
+    isDeleting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmDelete: () -> Unit
+) {
+    AnimatedGlassDialog(
+        onDismissRequest = onDismiss,
+        dismissOnBackPress = !isDeleting,
+        dismissOnClickOutside = !isDeleting,
+        modifier = Modifier.testTag("delete_announcement_confirm_dialog")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+        ) {
+            Text(
+                text = "Delete Announcement?",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = PrimaryText
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "This will permanently remove \"${announcement.title}\" for all members.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText
+            )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlassSecondaryPillButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    enabled = !isDeleting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("delete_announcement_cancel_button")
+                )
+
+                GlassDangerPillButton(
+                    text = "Delete",
+                    onClick = onConfirmDelete,
+                    enabled = !isDeleting,
+                    isLoading = isDeleting,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("confirm_delete_announcement_button")
+                )
             }
         }
     }

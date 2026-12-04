@@ -1914,7 +1914,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Admin") {
+        if (!user.role.equals("Admin", ignoreCase = true)) {
             onFailure("Permission denied. Only Admins can make group announcements.")
             return
         }
@@ -1939,6 +1939,105 @@ class DashboardViewModel(
             }
             .addOnFailureListener { e ->
                 onFailure(e.localizedMessage ?: "Failed to post announcement.")
+            }
+    }
+
+    fun updateAnnouncement(
+        notificationId: String,
+        newTitle: String,
+        newMessage: String,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        val user = currentUser ?: run {
+            onFailure("User profile is not loaded.")
+            return
+        }
+        if (!user.role.equals("Admin", ignoreCase = true)) {
+            onFailure("Permission denied. Only Admins can edit group announcements.")
+            return
+        }
+        if (notificationId.isBlank()) {
+            onFailure("Invalid announcement identifier.")
+            return
+        }
+        val trimmedTitle = newTitle.trim()
+        val trimmedMessage = newMessage.trim()
+        if (trimmedTitle.isEmpty() || trimmedMessage.isEmpty()) {
+            onFailure("Title and message cannot be empty.")
+            return
+        }
+
+        val docRef = firestore.collection("notifications").document(notificationId)
+        docRef.get()
+            .addOnSuccessListener { snapshot ->
+                if (!snapshot.exists()) {
+                    onFailure("Announcement no longer exists.")
+                    return@addOnSuccessListener
+                }
+                val docType = snapshot.getString("type") ?: ""
+                if (!docType.equals("announcement", ignoreCase = true)) {
+                    onFailure("System notifications cannot be edited.")
+                    return@addOnSuccessListener
+                }
+                docRef.update(
+                    mapOf(
+                        "title" to trimmedTitle,
+                        "message" to trimmedMessage,
+                        "edited" to true,
+                        "editedAt" to System.currentTimeMillis()
+                    )
+                ).addOnSuccessListener {
+                    onSuccess()
+                }.addOnFailureListener { e ->
+                    onFailure(e.localizedMessage ?: "Failed to update announcement.")
+                }
+            }
+            .addOnFailureListener { e ->
+                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
+            }
+    }
+
+    fun deleteAnnouncement(
+        notificationId: String,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        val user = currentUser ?: run {
+            onFailure("User profile is not loaded.")
+            return
+        }
+        if (!user.role.equals("Admin", ignoreCase = true)) {
+            onFailure("Permission denied. Only Admins can delete group announcements.")
+            return
+        }
+        if (notificationId.isBlank()) {
+            onFailure("Invalid announcement identifier.")
+            return
+        }
+
+        val docRef = firestore.collection("notifications").document(notificationId)
+        docRef.get()
+            .addOnSuccessListener { snapshot ->
+                if (!snapshot.exists()) {
+                    onFailure("Announcement no longer exists.")
+                    return@addOnSuccessListener
+                }
+                val docType = snapshot.getString("type") ?: ""
+                if (!docType.equals("announcement", ignoreCase = true)) {
+                    onFailure("System notifications cannot be deleted.")
+                    return@addOnSuccessListener
+                }
+                docRef.delete()
+                    .addOnSuccessListener {
+                        onSuccess()
+                    }
+                    .addOnFailureListener { e ->
+                        onFailure(e.localizedMessage ?: "Failed to delete announcement.")
+                    }
+            }
+            .addOnFailureListener { e ->
+                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
             }
     }
 
