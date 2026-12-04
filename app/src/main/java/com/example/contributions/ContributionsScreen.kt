@@ -28,12 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,18 +48,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.HeroTreasuryCard
 import com.example.models.Contribution
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OnFintechBlueContainer
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -101,29 +115,40 @@ fun ContributionsScreen(
     }
 
     Scaffold(
+        containerColor = MidnightBackground,
         topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        text = "Savings & Capital",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Savings & Capital",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            ),
+                            color = PrimaryText
                         )
-                    ) 
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack, 
-                        modifier = Modifier.testTag("contributions_back_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFFFDFBFF) // Crisp White background for Clean Minimalism
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("contributions_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
                 )
-            )
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.testTag("contributions_screen_root")
@@ -131,7 +156,7 @@ fun ContributionsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFFDFBFF)) // Crisp White background for Clean Minimalism
+                .background(MidnightBackground)
                 .padding(innerPadding)
         ) {
             when (val state = uiState) {
@@ -142,14 +167,14 @@ fun ContributionsScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         CircularProgressIndicator(
-                            color = Color(0xFF0061A4),
+                            color = FintechBlue,
                             modifier = Modifier.testTag("loading_indicator")
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Loading...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF1A1C1E).copy(alpha = 0.6f)
+                            color = SecondaryText
                         )
                     }
                 }
@@ -161,26 +186,36 @@ fun ContributionsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "Error",
-                            tint = Color.Red,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = state.message,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Color(0xFF1A1C1E),
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = { viewModel.retry() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4)),
-                            modifier = Modifier.testTag("retry_button")
+                        GlassSlabCard(
+                            containerColor = SurfaceContainer,
+                            borderColor = SoftCoral.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Retry Connection")
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Error",
+                                    tint = SoftCoral,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = state.message,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = PrimaryText,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                GlassPrimaryPillButton(
+                                    text = "Retry Connection",
+                                    onClick = { viewModel.retry() },
+                                    modifier = Modifier.testTag("retry_button")
+                                )
+                            }
                         }
                     }
                 }
@@ -208,38 +243,31 @@ fun ContributionsLogList(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1117))
-            .padding(24.dp),
+            .background(MidnightBackground)
+            .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Component A: Header
-        Column {
-            Text(
-                text = "FAMILY CONTRIBUTIONS",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = Color(0xFF80DEEA) // Light Cyan/Teal
-            )
-        }
+        // Section Header
+        Text(
+            text = "FAMILY CONTRIBUTIONS",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            ),
+            color = FintechBlue
+        )
 
-        // Component B: Main Scrollable List Card
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF1E2633) // Deep slate/dark gray rounded card
-            ),
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = Color(0xFF80DEEA).copy(alpha = 0.3f) // Subtle cyan/teal border outline with transparency
-            ),
+        // Main Scrollable Glass Slab Card
+        GlassSlabCard(
+            containerColor = SurfaceContainerLow,
+            borderColor = GlassBorder,
+            cornerRadius = 18.dp,
+            elevation = 6.dp,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
             if (contributions.isEmpty()) {
-                // EMPTY STATE LOGIC
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -257,11 +285,11 @@ fun ContributionsLogList(
                         ),
                         label = "scale"
                     )
-                    
+
                     Icon(
-                        imageVector = Icons.Default.Favorite, // Heart icon
+                        imageVector = Icons.Default.Favorite,
                         contentDescription = null,
-                        tint = Color(0xFF80DEEA).copy(alpha = 0.6f),
+                        tint = FintechBlue.copy(alpha = 0.65f),
                         modifier = Modifier
                             .size(48.dp)
                             .graphicsLayer(scaleX = scale, scaleY = scale)
@@ -273,11 +301,10 @@ fun ContributionsLogList(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = Color(0xFF90A4AE) // muted gray text
+                        color = MutedText
                     )
                 }
             } else {
-                // POPULATED STATE LIST ITEMS
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -292,17 +319,9 @@ fun ContributionsLogList(
             }
         }
 
-        // Component C: Aggregate Total Footer Card
+        // Aggregate Total Footer Hero Slab
         val totalAmount = contributions.sumOf { it.amount }
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF161B22) // Darker solid background
-            ),
-            border = androidx.compose.foundation.BorderStroke(
-                width = 1.dp,
-                color = Color(0xFF80DEEA).copy(alpha = 0.2f) // clean border matching list container
-            ),
+        HeroTreasuryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("aggregate_total_footer")
@@ -310,7 +329,7 @@ fun ContributionsLogList(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(18.dp)
             ) {
                 Text(
                     text = "TOTAL CONTRIBUTIONS",
@@ -318,33 +337,34 @@ fun ContributionsLogList(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp
                     ),
-                    color = Color(0xFFB0BEC5) // muted light gray
+                    color = SecondaryText
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Ksh ${String.format("%,.0f", totalAmount)}",
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = Color(0xFF10B981) // emerald green
+                    ).tabular(),
+                    color = FintechBlue
                 )
             }
         }
 
-        // Component D: Muted Inspirational Banner Card
+        // Muted Inspirational Banner Card
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .background(Color(0xFF161B22), shape = RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceContainerLow)
                 .drawBehind {
                     val strokeWidth = 1.dp.toPx()
                     val dashPathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
                     drawRoundRect(
-                        color = Color(0xFF80DEEA).copy(alpha = 0.3f), // Light Cyan/Teal border with transparency
+                        color = HeroBlueBorder,
                         style = Stroke(width = strokeWidth, pathEffect = dashPathEffect),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
                     )
                 }
                 .padding(horizontal = 16.dp)
@@ -357,7 +377,7 @@ fun ContributionsLogList(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 18.sp
                 ),
-                color = Color(0xFF80DEEA) // Light Cyan/Teal
+                color = OnFintechBlueContainer
             )
         }
     }
@@ -367,7 +387,7 @@ fun ContributionsLogList(
 fun ContributionRowItem(item: Contribution) {
     val displayName = if (item.userName.isNotBlank()) item.userName else item.contributorFullName
     val initial = if (displayName.isNotBlank()) displayName.first().uppercase() else "S"
-    
+
     val timeMs = if (item.date > 0) item.date else (item.dateContributed?.time ?: 0L)
     val formattedDate = if (timeMs > 0) {
         SimpleDateFormat("MM/dd/yyyy", Locale.getDefault()).format(Date(timeMs))
@@ -378,64 +398,73 @@ fun ContributionRowItem(item: Contribution) {
     val isTreasurerSource = item.source.equals("treasurer", ignoreCase = true) || item.isManual
     val statusText = if (isTreasurerSource) "Contribution Verified" else "Contribution"
 
-    Row(
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("contribution_item_${item.id}"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .testTag("contribution_item_${item.id}")
     ) {
-        // Left side: Member Avatar & Name
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Avatar
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color(0xFF10B981).copy(alpha = 0.2f), shape = CircleShape)
-                    .border(1.dp, Color(0xFF10B981), shape = CircleShape)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(FintechBlueContainer)
+                        .border(1.dp, HeroBlueBorder, CircleShape)
+                ) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                        color = FintechBlue
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = displayName.uppercase(),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = formattedDate,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = SecondaryText
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End
             ) {
                 Text(
-                    text = initial,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF10B981)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            // Content
-            Column {
-                Text(
-                    text = displayName.uppercase(),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFFF5F5F5) // off-white
+                    text = "+Ksh ${String.format("%,.0f", item.amount)}",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                    color = FintechBlue
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formattedDate,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFB0BEC5) // muted light gray
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = SecondaryText
                 )
             }
-        }
-
-        // Right side: Amount & Status Badge
-        Column(
-            horizontalAlignment = Alignment.End
-        ) {
-            Text(
-                text = "+Ksh ${String.format("%,.0f", item.amount)}",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color(0xFF10B981) // bright emerald green
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = Color(0xFFB0BEC5) // muted label
-            )
         }
     }
 }

@@ -19,10 +19,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 
-/**
- * A beautiful full-screen loading/splash interface with branding typography and pulsing animation.
- */
 @Composable
 fun LoadingScreen(
     message: String = "Securing connection...",
@@ -32,7 +34,7 @@ fun LoadingScreen(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(MidnightBackground)
             .testTag("loading_screen_root")
     ) {
         Column(
@@ -41,40 +43,42 @@ fun LoadingScreen(
             modifier = Modifier.padding(24.dp)
         ) {
             PulseLoadingIndicator(
-                color = MaterialTheme.colorScheme.primary,
+                color = FintechBlue,
                 modifier = Modifier.testTag("loading_screen_pulse")
             )
             Spacer(modifier = Modifier.height(32.dp))
-            
+
             Text(
                 text = "SINZORE'S",
                 style = MaterialTheme.typography.labelLarge.copy(
                     letterSpacing = 4.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = SecondaryText
                 ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("loading_screen_brand_prefix")
             )
-            
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             Text(
                 text = "SONS AND DAUGHTERS INVESTMENT",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = PrimaryText
                 ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .widthIn(max = 280.dp)
                     .testTag("loading_screen_brand_title")
             )
-            
+
             Spacer(modifier = Modifier.height(16.dp))
-            
+
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = MutedText,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("loading_screen_message")
             )

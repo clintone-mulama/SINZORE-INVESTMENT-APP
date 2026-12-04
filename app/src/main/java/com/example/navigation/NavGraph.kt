@@ -161,7 +161,7 @@ fun AppNavGraph(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 letterSpacing = 3.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
                             textAlign = TextAlign.Center
                         )
@@ -171,7 +171,7 @@ fun AppNavGraph(
                             text = "App is Locked",
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onBackground
                             ),
                             textAlign = TextAlign.Center
                         )
@@ -180,27 +180,25 @@ fun AppNavGraph(
                         Text(
                             text = authErrorMessage ?: "Please authenticate using your PIN, pattern, or biometrics to access your account.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.tertiary,
+                            color = MaterialTheme.colorScheme.outline,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         
                         Spacer(modifier = Modifier.height(40.dp))
                         
-                        Button(
+                        com.example.common.components.GlassPrimaryPillButton(
+                            text = "Unlock App",
                             onClick = { performUnlock() },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fingerprint,
-                                contentDescription = "Unlock"
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Unlock App", fontWeight = FontWeight.Bold)
-                        }
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Fingerprint,
+                                    contentDescription = "Unlock"
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             } else {

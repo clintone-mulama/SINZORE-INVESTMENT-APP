@@ -2,14 +2,13 @@ package com.example.members
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -25,9 +24,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.HeroTreasuryCard
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.User
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
+import com.example.ui.theme.tabular
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,51 +61,59 @@ fun MembersScreen(
     val members by viewModel.members.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
 
-    // Determine current user and Admin status
     val currentUser = (uiState as? DashboardUiState.Success)?.user
     val isAdmin = currentUser?.role == "Admin"
 
-    // Dialog state
     var memberToDelete by remember { mutableStateOf<User?>(null) }
-    var deleteStage by remember { mutableIntStateOf(1) } // 1 for first prompt, 2 for checkbox double-confirmation
+    var deleteStage by remember { mutableIntStateOf(1) }
     var acceptTermsToDelete by remember { mutableStateOf(false) }
 
     var memberToEditRole by remember { mutableStateOf<User?>(null) }
     var selectedRoleToAssign by remember { mutableStateOf("Member") }
 
     Scaffold(
+        containerColor = MidnightBackground,
         topBar = {
-            TopAppBar(
-                title = { Text("Members Directory", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("members_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Members Directory",
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("members_back_button")) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
                 )
-            )
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
         },
         modifier = modifier.testTag("members_screen_root")
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 20.dp)
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Real-time Active Members Banner (Clean Minimalism Theme)
             val activeCount = members.size
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
+            HeroTreasuryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("members_count_banner")
@@ -92,20 +121,21 @@ fun MembersScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                            .background(FintechBlueContainer)
+                            .border(1.dp, HeroBlueBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Group,
                             contentDescription = "Group size",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = FintechBlue,
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -115,25 +145,27 @@ fun MembersScreen(
                             text = "Active Group Members",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                            color = SecondaryText
                         )
                         Text(
                             text = "$activeCount Registered",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineMedium.tabular(),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = PrimaryText
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Text(
                 text = "MEMBERS",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -144,7 +176,7 @@ fun MembersScreen(
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = FintechBlue)
                 }
             } else {
                 LazyColumn(
@@ -153,13 +185,11 @@ fun MembersScreen(
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(members) { member ->
-
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        GlassSlabCard(
+                            containerColor = SurfaceContainer,
+                            borderColor = GlassBorder,
+                            cornerRadius = 16.dp,
+                            elevation = 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("member_card_${member.uid}")
@@ -173,18 +203,28 @@ fun MembersScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // User Avatar Indicator based on Role
+                                    val badgeBg = when (member.role) {
+                                        "Admin" -> SoftCoralContainer.copy(alpha = 0.45f)
+                                        "Treasurer" -> WarmAmberContainer
+                                        else -> FintechBlueContainer
+                                    }
+                                    val badgeBorder = when (member.role) {
+                                        "Admin" -> SoftCoral.copy(alpha = 0.5f)
+                                        "Treasurer" -> WarmAmber.copy(alpha = 0.5f)
+                                        else -> HeroBlueBorder
+                                    }
+                                    val badgeTint = when (member.role) {
+                                        "Admin" -> SoftCoral
+                                        "Treasurer" -> WarmAmber
+                                        else -> FintechBlue
+                                    }
+
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
+                                            .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(
-                                                when (member.role) {
-                                                    "Admin" -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
-                                                    "Treasurer" -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)
-                                                    else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f)
-                                                }
-                                            ),
+                                            .background(badgeBg)
+                                            .border(1.dp, badgeBorder, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -194,11 +234,7 @@ fun MembersScreen(
                                                 else -> Icons.Default.Person
                                             },
                                             contentDescription = member.role,
-                                            tint = when (member.role) {
-                                                "Admin" -> MaterialTheme.colorScheme.error
-                                                "Treasurer" -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.secondary
-                                            },
+                                            tint = badgeTint,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -210,74 +246,66 @@ fun MembersScreen(
                                             text = member.fullName,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = PrimaryText
                                         )
                                         Text(
                                             text = "${member.role} • ${member.status}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = SecondaryText
                                         )
                                     }
                                 }
 
                                 if (isAdmin && member.uid != currentUser?.uid) {
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Divider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    HorizontalDivider(color = GlassBorder)
+                                    Spacer(modifier = Modifier.height(12.dp))
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Change Role Button
-                                        OutlinedButton(
+                                        GlassSecondaryPillButton(
+                                            text = "Change Role",
                                             onClick = {
                                                 memberToEditRole = member
                                                 selectedRoleToAssign = member.role
                                             },
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.Edit,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            },
                                             modifier = Modifier
-                                                .height(36.dp)
+                                                .weight(1f)
                                                 .testTag("btn_change_role_${member.uid}")
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Edit,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Change Role", style = MaterialTheme.typography.labelMedium)
-                                        }
+                                        )
 
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        // Remove Member Button
-                                        Button(
+                                        GlassDangerPillButton(
+                                            text = "Remove",
                                             onClick = {
                                                 memberToDelete = member
                                                 deleteStage = 1
                                                 acceptTermsToDelete = false
                                             },
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.PersonRemove,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            },
                                             modifier = Modifier
-                                                .height(36.dp)
+                                                .weight(1f)
                                                 .testTag("btn_remove_member_${member.uid}")
-                                        ) {
-                                            Icon(
-                                                Icons.Default.PersonRemove,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Remove", style = MaterialTheme.typography.labelMedium)
-                                        }
+                                        )
                                     }
                                 }
                             }
@@ -291,142 +319,179 @@ fun MembersScreen(
     // --- DIALOGS FOR TWO-STEP DELETE CONFIRMATION ---
     memberToDelete?.let { member ->
         if (deleteStage == 1) {
-            AlertDialog(
-                onDismissRequest = { memberToDelete = null },
-                title = { Text("Remove Member") },
-                text = {
-                    Text("Remove ${member.fullName} from the group?")
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = { deleteStage = 2 },
-                        modifier = Modifier.testTag("btn_confirm_delete_stage1")
+            AnimatedGlassDialog(onDismissRequest = { memberToDelete = null }) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = "Remove Member",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Remove ${member.fullName} from the group?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Proceed", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { memberToDelete = null }) {
-                        Text("Cancel")
+                        GlassSecondaryPillButton(
+                            text = "Cancel",
+                            onClick = { memberToDelete = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassDangerPillButton(
+                            text = "Proceed",
+                            onClick = { deleteStage = 2 },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_confirm_delete_stage1")
+                        )
                     }
                 }
-            )
+            }
         } else if (deleteStage == 2) {
-            AlertDialog(
-                onDismissRequest = { memberToDelete = null },
-                title = { Text("Confirm Removal") },
-                text = {
-                    Column {
-                        Text(
-                            text = "This permanently removes ${member.fullName}'s account and cannot be undone.",
-                            style = MaterialTheme.typography.bodyMedium
+            AnimatedGlassDialog(onDismissRequest = { memberToDelete = null }) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = "Confirm Removal",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = SoftCoral
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "This permanently removes ${member.fullName}'s account and cannot be undone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SecondaryText
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Checkbox(
+                            checked = acceptTermsToDelete,
+                            onCheckedChange = { acceptTermsToDelete = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = SoftCoral,
+                                uncheckedColor = GlassBorder
+                            ),
+                            modifier = Modifier.testTag("chk_delete_terms")
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Checkbox(
-                                checked = acceptTermsToDelete,
-                                onCheckedChange = { acceptTermsToDelete = it },
-                                modifier = Modifier.testTag("chk_delete_terms")
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "I confirm permanent removal of ${member.fullName}.",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "I confirm permanent removal of ${member.fullName}.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SecondaryText
+                        )
                     }
-                },
-                confirmButton = {
-                    TextButton(
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassSecondaryPillButton(
+                            text = "Cancel",
+                            onClick = { memberToDelete = null },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassDangerPillButton(
+                            text = "Confirm",
+                            onClick = {
+                                val targetMember = member
+                                memberToDelete = null
+                                viewModel.removeMember(
+                                    member = targetMember,
+                                    onSuccess = {
+                                        Toast.makeText(context, "${targetMember.fullName} removed.", Toast.LENGTH_LONG).show()
+                                    },
+                                    onFailure = { errorMsg ->
+                                        Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
+                                    }
+                                )
+                            },
+                            enabled = acceptTermsToDelete,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_confirm_delete_stage2")
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // --- DIALOG FOR CHANGING ROLE ---
+    memberToEditRole?.let { member ->
+        AnimatedGlassDialog(onDismissRequest = { memberToEditRole = null }) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                Text(
+                    text = "Update Role",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = PrimaryText
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Select a role for ${member.fullName}.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SecondaryText
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(
+                        selected = selectedRoleToAssign == "Member",
+                        onClick = { selectedRoleToAssign = "Member" },
+                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
+                        modifier = Modifier.testTag("rb_role_member")
+                    )
+                    Text("Member", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    RadioButton(
+                        selected = selectedRoleToAssign == "Treasurer",
+                        onClick = { selectedRoleToAssign = "Treasurer" },
+                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
+                        modifier = Modifier.testTag("rb_role_treasurer")
+                    )
+                    Text("Treasurer", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GlassSecondaryPillButton(
+                        text = "Cancel",
+                        onClick = { memberToEditRole = null },
+                        modifier = Modifier.weight(1f)
+                    )
+                    GlassPrimaryPillButton(
+                        text = "Apply",
                         onClick = {
                             val targetMember = member
-                            memberToDelete = null
-                            viewModel.removeMember(
+                            val targetRole = selectedRoleToAssign
+                            memberToEditRole = null
+                            viewModel.changeMemberRole(
                                 member = targetMember,
+                                newRole = targetRole,
                                 onSuccess = {
-                                    Toast.makeText(context, "${targetMember.fullName} removed.", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "${targetMember.fullName}'s role has been successfully changed to $targetRole.", Toast.LENGTH_LONG).show()
                                 },
                                 onFailure = { errorMsg ->
                                     Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
                                 }
                             )
                         },
-                        enabled = acceptTermsToDelete,
-                        modifier = Modifier.testTag("btn_confirm_delete_stage2")
-                    ) {
-                        Text("Confirm Removal", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { memberToDelete = null }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
-    }
-
-    // --- DIALOG FOR CHANGING ROLE ---
-    memberToEditRole?.let { member ->
-        AlertDialog(
-            onDismissRequest = { memberToEditRole = null },
-            title = { Text("Update Role") },
-            text = {
-                Column {
-                    Text(
-                        text = "Select a role for ${member.fullName}.",
-                        style = MaterialTheme.typography.bodyMedium
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("btn_save_role")
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = selectedRoleToAssign == "Member",
-                            onClick = { selectedRoleToAssign = "Member" },
-                            modifier = Modifier.testTag("rb_role_member")
-                        )
-                        Text("Member", style = MaterialTheme.typography.bodyLarge)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        RadioButton(
-                            selected = selectedRoleToAssign == "Treasurer",
-                            onClick = { selectedRoleToAssign = "Treasurer" },
-                            modifier = Modifier.testTag("rb_role_treasurer")
-                        )
-                        Text("Treasurer", style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val targetMember = member
-                        val targetRole = selectedRoleToAssign
-                        memberToEditRole = null
-                        viewModel.changeMemberRole(
-                            member = targetMember,
-                            newRole = targetRole,
-                            onSuccess = {
-                                Toast.makeText(context, "${targetMember.fullName}'s role has been successfully changed to $targetRole.", Toast.LENGTH_LONG).show()
-                            },
-                            onFailure = { errorMsg ->
-                                Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
-                            }
-                        )
-                    },
-                    modifier = Modifier.testTag("btn_save_role")
-                ) {
-                    Text("Apply Role Change")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { memberToEditRole = null }) {
-                    Text("Cancel")
                 }
             }
-        )
+        }
     }
 }

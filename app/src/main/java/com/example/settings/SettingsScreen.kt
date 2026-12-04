@@ -2,6 +2,7 @@ package com.example.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,16 +12,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,14 +39,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.OnFintechBlue
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHighest
+import com.example.ui.theme.SurfaceContainerLow
 import kotlinx.coroutines.launch
-
-import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,40 +67,65 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
-    
+
     // Read reactive flows from DataStore manager
     val isDarkMode by preferencesManager.darkModeFlow.collectAsState(initial = false)
     val isBiometricsEnabled by preferencesManager.biometricsEnabledFlow.collectAsState(initial = false)
     val isNotificationsEnabled by preferencesManager.notificationsEnabledFlow.collectAsState(initial = true)
     val preferredCurrency by preferencesManager.preferredCurrencyFlow.collectAsState(initial = "KES")
 
+    val glassSwitchColors = SwitchDefaults.colors(
+        checkedThumbColor = OnFintechBlue,
+        checkedTrackColor = FintechBlue,
+        uncheckedThumbColor = SecondaryText,
+        uncheckedTrackColor = SurfaceContainerHighest,
+        uncheckedBorderColor = GlassBorder
+    )
+
     Scaffold(
+        containerColor = MidnightBackground,
         topBar = {
-            TopAppBar(
-                title = { Text("Preferences") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            Column(modifier = Modifier.background(SurfaceContainerLow)) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Preferences",
+                            color = PrimaryText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
                 )
-            )
+                HorizontalDivider(color = GlassBorder)
+            }
         },
         modifier = modifier.testTag("settings_screen_root")
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MidnightBackground)
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
             Text(
                 text = "APP CONFIGURATION",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -105,10 +143,7 @@ fun SettingsScreen(
                                 preferencesManager.setDarkMode(checked)
                             }
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        colors = glassSwitchColors
                     )
                 }
             )
@@ -129,10 +164,7 @@ fun SettingsScreen(
                                 preferencesManager.setBiometricsEnabled(checked)
                             }
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        colors = glassSwitchColors
                     )
                 }
             )
@@ -153,10 +185,7 @@ fun SettingsScreen(
                                 preferencesManager.setNotificationsEnabled(checked)
                             }
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+                        colors = glassSwitchColors
                     )
                 }
             )
@@ -174,15 +203,16 @@ fun SettingsScreen(
                         text = preferredCurrency,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = FintechBlue
                     )
                 }
             )
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             // --- Log Out Button ---
-            Button(
+            GlassDangerPillButton(
+                text = "Log Out",
                 onClick = {
                     coroutineScope.launch {
                         preferencesManager.clearSession()
@@ -190,26 +220,19 @@ fun SettingsScreen(
                         onLogoutSuccess()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                ),
-                shape = RoundedCornerShape(12.dp),
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = "Log Out Icon",
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(18.dp)
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
                     .testTag("settings_logout_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ExitToApp,
-                    contentDescription = "Log Out Icon"
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Log Out",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            }
+            )
         }
     }
 }
@@ -218,13 +241,12 @@ fun SettingsScreen(
 fun SettingItemRow(
     title: String,
     subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     testTag: String,
     actionElement: @Composable () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -238,26 +260,36 @@ fun SettingItemRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(16.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(FintechBlueContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = FintechBlue,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
                 Column {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = PrimaryText
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = SecondaryText
                     )
                 }
             }

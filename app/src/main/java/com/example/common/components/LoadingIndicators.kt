@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,26 +25,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHighest
 
-/**
- * A beautiful pulse loading indicator representing organic financial security.
- */
 @Composable
 fun PulseLoadingIndicator(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = FintechBlue,
     testTag: String = "pulse_loading_indicator"
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_loading")
     val scale by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1.3f,
+        initialValue = 0.65f,
+        targetValue = 1.25f,
         animationSpec = infiniteRepeatable(
             animation = tween(1200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -52,7 +54,7 @@ fun PulseLoadingIndicator(
     )
     val alpha by infiniteTransition.animateFloat(
         initialValue = 1.0f,
-        targetValue = 0.2f,
+        targetValue = 0.25f,
         animationSpec = infiniteRepeatable(
             animation = tween(1200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -66,15 +68,13 @@ fun PulseLoadingIndicator(
             .size(80.dp)
             .testTag(testTag)
     ) {
-        // Glowing aura
         Box(
             modifier = Modifier
                 .size(60.dp)
                 .scale(scale)
                 .clip(CircleShape)
-                .background(color.copy(alpha = alpha * 0.4f))
+                .background(color.copy(alpha = alpha * 0.35f))
         )
-        // Core dot
         Box(
             modifier = Modifier
                 .size(24.dp)
@@ -84,17 +84,14 @@ fun PulseLoadingIndicator(
     }
 }
 
-/**
- * Modern Linear Progress Loading Bar matching the golden secondary color scheme.
- */
 @Composable
 fun LinearLoadingBar(
     modifier: Modifier = Modifier,
     testTag: String = "linear_loading_bar"
 ) {
     LinearProgressIndicator(
-        color = MaterialTheme.colorScheme.secondary,
-        trackColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
+        color = FintechBlue,
+        trackColor = SurfaceContainerHighest,
         modifier = modifier
             .fillMaxWidth()
             .height(4.dp)
@@ -103,7 +100,7 @@ fun LinearLoadingBar(
 }
 
 /**
- * A highly configurable Shimmer Loading Component to represent content card skeletons.
+ * Solid dark glass skeleton shimmer without gradients.
  */
 @Composable
 fun ShimmerCardItem(
@@ -111,43 +108,34 @@ fun ShimmerCardItem(
     testTag: String = "shimmer_card"
 ) {
     val transition = rememberInfiniteTransition(label = "shimmer_transition")
-    val translateAnim by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
         ),
-        label = "shimmer_translate"
+        label = "shimmer_alpha"
     )
 
-    val shimmerColors = listOf(
-        Color.LightGray.copy(alpha = 0.6f),
-        Color.LightGray.copy(alpha = 0.2f),
-        Color.LightGray.copy(alpha = 0.6f)
-    )
-
-    val brush = Brush.linearGradient(
-        colors = shimmerColors,
-        start = androidx.compose.ui.geometry.Offset.Zero,
-        end = androidx.compose.ui.geometry.Offset(x = translateAnim, y = translateAnim)
-    )
+    val skeletonColor = SurfaceContainerHighest
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceContainer)
+            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
             .padding(16.dp)
             .testTag(testTag)
     ) {
-        // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(brush)
+                    .alpha(pulseAlpha)
+                    .background(skeletonColor)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
@@ -155,25 +143,27 @@ fun ShimmerCardItem(
                     modifier = Modifier
                         .size(width = 120.dp, height = 16.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(brush)
+                        .alpha(pulseAlpha)
+                        .background(skeletonColor)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
                         .size(width = 80.dp, height = 12.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(brush)
+                        .alpha(pulseAlpha)
+                        .background(skeletonColor)
                 )
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        // Content body lines
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(14.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .alpha(pulseAlpha)
+                .background(skeletonColor)
         )
         Spacer(modifier = Modifier.height(8.dp))
         Box(
@@ -181,7 +171,8 @@ fun ShimmerCardItem(
                 .fillMaxWidth(0.7f)
                 .height(14.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .alpha(pulseAlpha)
+                .background(skeletonColor)
         )
     }
 }

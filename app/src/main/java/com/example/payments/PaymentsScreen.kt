@@ -10,19 +10,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import com.example.common.components.CustomPrimaryButton
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerLow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,47 +40,71 @@ fun PaymentsScreen(
     modifier: Modifier = Modifier
 ) {
     Scaffold(
+        containerColor = MidnightBackground,
         topBar = {
-            TopAppBar(
-                title = { Text("Repayments") },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag("payments_back_button")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            Column(modifier = Modifier.background(SurfaceContainerLow)) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Repayments",
+                            color = PrimaryText,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("payments_back_button")) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
                 )
-            )
+                HorizontalDivider(color = GlassBorder)
+            }
         },
         modifier = modifier.testTag("payments_screen_root")
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MidnightBackground)
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
-            Text(
-                text = "REPAYMENT SUBMISSIONS",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Track active amortization sheets and match local transactions securely.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            GlassSlabCard(
+                containerColor = SurfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "REPAYMENT SUBMISSIONS",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = FintechBlue
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Track active amortization sheets and match local transactions securely.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = SecondaryText
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            CustomPrimaryButton(
+            GlassPrimaryPillButton(
                 text = "Record Payment Receipt",
                 onClick = {},
-                modifier = Modifier.fillMaxWidth().testTag("record_payment_button")
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("record_payment_button")
             )
         }
     }

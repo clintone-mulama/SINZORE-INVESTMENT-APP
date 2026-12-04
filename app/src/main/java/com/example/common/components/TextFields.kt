@@ -17,11 +17,9 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -35,13 +33,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SurfaceContainerHigh
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * A highly reusable Material 3 Custom Outlined Text Field with filled container feel.
- */
 @Composable
 fun CustomTextField(
     value: String,
@@ -68,16 +68,8 @@ fun CustomTextField(
             isError = isError,
             enabled = enabled,
             singleLine = singleLine,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-                errorBorderColor = MaterialTheme.colorScheme.error,
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.05f)
-            ),
+            shape = RoundedCornerShape(14.dp),
+            colors = glassOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
@@ -86,7 +78,7 @@ fun CustomTextField(
         if (isError && errorMessage != null) {
             Text(
                 text = errorMessage,
-                color = MaterialTheme.colorScheme.error,
+                color = SoftCoral,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier
                     .padding(start = 8.dp, top = 4.dp)
@@ -96,9 +88,6 @@ fun CustomTextField(
     }
 }
 
-/**
- * A searchable dropdown selection component useful for selecting members, loan products, etc.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchableDropdownComponent(
@@ -147,16 +136,17 @@ fun SearchableDropdownComponent(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.surface)
-                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceContainerHigh)
+                .clip(RoundedCornerShape(14.dp))
         ) {
-            // Search field within dropdown menu
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text("Search...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search icon") },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = glassOutlinedTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -165,7 +155,7 @@ fun SearchableDropdownComponent(
 
             if (filteredOptions.isEmpty()) {
                 DropdownMenuItem(
-                    text = { Text("No matches found", style = MaterialTheme.typography.bodyMedium) },
+                    text = { Text("No matches found", style = MaterialTheme.typography.bodyMedium, color = MutedText) },
                     onClick = {},
                     enabled = false
                 )
@@ -176,11 +166,7 @@ fun SearchableDropdownComponent(
                             Text(
                                 text = selectionOption,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (selectionOption == selectedOption) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
+                                color = if (selectionOption == selectedOption) FintechBlue else PrimaryText
                             )
                         },
                         onClick = {
@@ -196,7 +182,6 @@ fun SearchableDropdownComponent(
     }
 }
 
-// Helper OutlinedTextField implementation overload inside internal scope to avoid recursion issues
 @Composable
 private fun CustomTextField(
     value: String,
@@ -213,22 +198,14 @@ private fun CustomTextField(
         label = { Text(text = label) },
         readOnly = readOnly,
         trailingIcon = trailingIcon,
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface
-        ),
+        shape = RoundedCornerShape(14.dp),
+        colors = glassOutlinedTextFieldColors(),
         modifier = modifier
             .fillMaxWidth()
             .testTag(testTag)
     )
 }
 
-/**
- * A beautiful modern Date Picker Component that shows an elegant modal picker on selection click.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerComponent(
@@ -257,7 +234,7 @@ fun DatePickerComponent(
                     },
                     modifier = Modifier.testTag("${testTag}_confirm")
                 ) {
-                    Text("OK", color = MaterialTheme.colorScheme.primary)
+                    Text("OK", color = FintechBlue)
                 }
             },
             dismissButton = {
@@ -265,7 +242,7 @@ fun DatePickerComponent(
                     onClick = { showDialog = false },
                     modifier = Modifier.testTag("${testTag}_dismiss")
                 ) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.outline)
+                    Text("Cancel", color = MutedText)
                 }
             }
         ) {

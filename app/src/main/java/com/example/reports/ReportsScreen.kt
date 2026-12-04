@@ -8,14 +8,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,22 +22,41 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.common.components.GlassBadgeTone
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.GlassStatusBadge
+import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
+import com.example.dashboard.rememberSanitizedDetails
 import com.example.models.Contribution
 import com.example.models.GlobalConfig
 import com.example.models.LedgerEntry
 import com.example.models.Loan
 import com.example.models.User
 import com.example.models.UserActivity
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.tabular
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -69,53 +85,48 @@ fun ReportsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
-    
-    // UI states
+
     var selectedReport by remember { mutableStateOf<ReportType?>(null) }
     var isGeneralReport by remember { mutableStateOf(false) }
-    
+
     BackHandler(enabled = selectedReport != null || isGeneralReport) {
         selectedReport = null
         isGeneralReport = false
     }
-    
-    // On-demand fetched detailed data
+
     var isLoadingDetails by remember { mutableStateOf(false) }
     var contributionsList by remember { mutableStateOf<List<Contribution>>(emptyList()) }
     var loansList by remember { mutableStateOf<List<Loan>>(emptyList()) }
     var ledgerList by remember { mutableStateOf<List<LedgerEntry>>(emptyList()) }
     var auditList by remember { mutableStateOf<List<UserActivity>>(emptyList()) }
     var membersList by remember { mutableStateOf<List<User>>(emptyList()) }
-    
-    // Filters and search
+
     var searchQuery by remember { mutableStateOf("") }
     var filterRange by remember { mutableStateOf("This Month") }
     var customStartDate by remember { mutableStateOf<Long?>(null) }
     var customEndDate by remember { mutableStateOf<Long?>(null) }
-    
+
     val currentUserName = (uiState as? DashboardUiState.Success)?.user?.fullName ?: "Administrator"
     val config = (uiState as? DashboardUiState.Success)?.config ?: GlobalConfig()
 
-    // Load data on demand
     fun loadDetailedData() {
         scope.launch {
             try {
                 isLoadingDetails = true
                 val db = FirebaseFirestore.getInstance()
-                
-                // Fetch in parallel using coroutines
+
                 val contrTask = db.collection("contributions").get()
                 val loansTask = db.collection("loans").get()
                 val ledgerTask = db.collection("ledger").get()
                 val auditTask = db.collection("activities").get()
                 val usersTask = db.collection("users").get()
-                
+
                 val contrSnapshot = contrTask.await()
                 val loansSnapshot = loansTask.await()
                 val ledgerSnapshot = ledgerTask.await()
                 val auditSnapshot = auditTask.await()
                 val usersSnapshot = usersTask.await()
-                
+
                 contributionsList = contrSnapshot.toObjects(Contribution::class.java)
                 loansList = loansSnapshot.toObjects(Loan::class.java)
                 ledgerList = ledgerSnapshot.toObjects(LedgerEntry::class.java)
@@ -129,7 +140,6 @@ fun ReportsScreen(
         }
     }
 
-    // Load on selection
     LaunchedEffect(selectedReport, isGeneralReport) {
         if (selectedReport != null || isGeneralReport) {
             loadDetailedData()
@@ -137,39 +147,54 @@ fun ReportsScreen(
     }
 
     Scaffold(
+        containerColor = MidnightBackground,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (isGeneralReport) "Full Report" else selectedReport?.label ?: "Reports",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = if (isGeneralReport) "Full Report" else selectedReport?.label ?: "Reports",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = PrimaryText
+                        )
+                    },
+                    navigationIcon = {
+                        if (selectedReport != null || isGeneralReport) {
+                            IconButton(onClick = {
+                                selectedReport = null
+                                isGeneralReport = false
+                            }, modifier = Modifier.testTag("reports_back_button")) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back to Menu",
+                                    tint = PrimaryText
+                                )
+                            }
+                        } else if (onBack != null) {
+                            IconButton(onClick = onBack, modifier = Modifier.testTag("reports_back_button")) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Go Back",
+                                    tint = PrimaryText
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
                     )
-                },
-                navigationIcon = {
-                    if (selectedReport != null || isGeneralReport) {
-                        IconButton(onClick = {
-                            selectedReport = null
-                            isGeneralReport = false
-                        }, modifier = Modifier.testTag("reports_back_button")) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Menu")
-                        }
-                    } else if (onBack != null) {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("reports_back_button")) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back")
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
                 )
-            )
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
         },
         modifier = modifier.testTag("reports_screen_root")
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(MidnightBackground)
                 .padding(innerPadding)
         ) {
             if (selectedReport == null && !isGeneralReport) {
@@ -177,30 +202,31 @@ fun ReportsScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(16.dp),
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
                         Text(
                             text = "REPORTS",
-                            style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 1.sp),
+                            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = FintechBlue,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                         )
                     }
 
                     items(ReportType.values()) { type ->
-                        Card(
+                        GlassSlabCard(
+                            onClick = { selectedReport = type },
+                            containerColor = SurfaceContainer,
+                            pressedContainerColor = SurfaceContainerHigh,
+                            borderColor = GlassBorder,
+                            cornerRadius = 16.dp,
+                            elevation = 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { selectedReport = type }
-                                .testTag("report_button_${type.name.lowercase()}"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            border = CardDefaults.outlinedCardBorder()
+                                .testTag("report_button_${type.name.lowercase()}")
                         ) {
                             Row(
                                 modifier = Modifier
@@ -210,17 +236,17 @@ fun ReportsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                                            RoundedCornerShape(8.dp)
-                                        ),
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(FintechBlueContainer)
+                                        .border(1.dp, HeroBlueBorder, RoundedCornerShape(12.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = type.icon,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = FintechBlue,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(16.dp))
@@ -229,49 +255,40 @@ fun ReportsScreen(
                                         text = type.label,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = PrimaryText
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = type.description,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = SecondaryText
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
                                     contentDescription = "Open Report",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MutedText
                                 )
                             }
                         }
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        
-                        Button(
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = GlassBorder)
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        GlassPrimaryPillButton(
+                            text = "Full Report",
                             onClick = { isGeneralReport = true },
+                            leadingIcon = {
+                                Icon(Icons.Default.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("general_report_button"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(Icons.Default.Assignment, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Full Report",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(24.dp))
+                                .testTag("general_report_button")
+                        )
                     }
                 }
             } else {
@@ -281,19 +298,17 @@ fun ReportsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        CircularProgressIndicator(color = FintechBlue)
                     }
                 } else {
-                    // Let's filter first
                     val periods = getPeriodTimestamps(filterRange, customStartDate, customEndDate)
-                    
-                    // Filter datasets based on selection and range
+
                     val filteredContributions = contributionsList.filter {
                         val ts = if (it.dateContributed != null) it.dateContributed.time else it.date
                         ts in periods.first..periods.second
                     }.filter {
-                        searchQuery.isEmpty() || 
-                        it.userName.contains(searchQuery, ignoreCase = true) || 
+                        searchQuery.isEmpty() ||
+                        it.userName.contains(searchQuery, ignoreCase = true) ||
                         it.contributorFullName.contains(searchQuery, ignoreCase = true) ||
                         it.id.contains(searchQuery, ignoreCase = true)
                     }
@@ -337,7 +352,6 @@ fun ReportsScreen(
                     }
 
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Query Controls Section
                         QueryControls(
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it },
@@ -349,11 +363,10 @@ fun ReportsScreen(
                             }
                         )
 
-                        // Print Action Header
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -369,11 +382,12 @@ fun ReportsScreen(
                                     selectedReport == ReportType.AUDIT -> "${filteredAudit.size} activities"
                                     else -> ""
                                 },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = SecondaryText
                             )
 
-                            Button(
+                            GlassSecondaryPillButton(
+                                text = "Print / PDF",
                                 onClick = {
                                     scope.launch {
                                         val htmlContent = if (isGeneralReport) {
@@ -408,25 +422,21 @@ fun ReportsScreen(
                                         printReportHtml(context, htmlContent, "Sinzore_Report_${selectedReport?.name ?: "General"}")
                                     }
                                 },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            ) {
-                                Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Print / PDF", style = MaterialTheme.typography.labelLarge)
-                            }
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                leadingIcon = {
+                                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                }
+                            )
                         }
 
-                        // Lazy Loaded Rows representing the detailed ledger
                         LazyColumn(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            contentPadding = PaddingValues(bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             if (isGeneralReport) {
                                 item {
@@ -492,7 +502,7 @@ fun ReportsScreen(
                                 }
                             }
                             item {
-                                Spacer(modifier = Modifier.height(24.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
                     }
@@ -506,16 +516,13 @@ fun ReportsScreen(
 fun SectionHeader(title: String) {
     Text(
         text = title.uppercase(),
-        style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 1.sp),
+        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        color = FintechBlue,
         modifier = Modifier.padding(vertical = 8.dp)
     )
 }
 
-// ----------------------------------------------------
-// FILTER & SEARCH PANEL (QUERY CONTROLS)
-// ----------------------------------------------------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueryControls(
@@ -532,10 +539,9 @@ fun QueryControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f))
+            .background(SurfaceContainerLow)
             .padding(16.dp)
     ) {
-        // Search Input
         OutlinedTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
@@ -552,16 +558,12 @@ fun QueryControls(
                 .fillMaxWidth()
                 .testTag("report_search_input"),
             singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface
-            )
+            shape = RoundedCornerShape(12.dp),
+            colors = glassOutlinedTextFieldColors()
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Range Selector Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -569,35 +571,33 @@ fun QueryControls(
         ) {
             Text(
                 text = "Period: $filterRange",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PrimaryText
             )
 
             Box {
-                Button(
+                GlassSecondaryPillButton(
+                    text = "Select Period",
                     onClick = { showFilterMenu = true },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                ) {
-                    Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Select Period")
-                }
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    leadingIcon = {
+                        Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                )
 
                 DropdownMenu(
                     expanded = showFilterMenu,
-                    onDismissRequest = { showFilterMenu = false }
+                    onDismissRequest = { showFilterMenu = false },
+                    containerColor = SurfaceContainerHigh
                 ) {
                     filterOptions.forEach { option ->
                         DropdownMenuItem(
-                            text = { Text(option) },
+                            text = { Text(option, color = PrimaryText) },
                             onClick = {
                                 showFilterMenu = false
                                 if (option == "Custom Date Range") {
-                                    // Trigger consecutive date pickers
                                     showDoubleDatePicker(context) { start, end ->
                                         onFilterRangeChange(option)
                                         onSelectCustomRange(start, end)
@@ -647,10 +647,6 @@ private fun showDoubleDatePicker(context: Context, onRangeSelected: (Long, Long)
     }
 }
 
-// ----------------------------------------------------
-// CORPORATE STATEMENTS COMPOSE RENDERING
-// ----------------------------------------------------
-
 @Composable
 fun FinancialSummaryView(
     config: GlobalConfig,
@@ -665,23 +661,29 @@ fun FinancialSummaryView(
     val totalReceived = contributions.sumOf { it.amount } + totalLoanRepayments
     val openingBalance = config.totalBalance - totalReceived + totalLoansDisbursed
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder()
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = HeroBlueBorder,
+        cornerRadius = 16.dp,
+        elevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("FINANCIAL SUMMARY", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = "FINANCIAL SUMMARY",
+                style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.8.sp),
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider()
+            HorizontalDivider(color = GlassBorder)
             Spacer(modifier = Modifier.height(12.dp))
             StatRow("Available Treasury Cash", config.totalBalance, highlight = true)
             StatRow("Outstanding Loan Balance", config.activeLoans)
             StatRow("Total Assets", config.totalBalance + config.activeLoans, highlight = true)
-            Spacer(modifier = Modifier.height(4.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = GlassBorder)
+            Spacer(modifier = Modifier.height(8.dp))
             StatRow("Opening Balance", openingBalance)
             StatRow("Money Received", totalReceived)
             StatRow("Money Paid Out", totalLoansDisbursed)
@@ -699,25 +701,21 @@ fun StatRow(label: String, value: Double, highlight: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = label,
             style = if (highlight) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyMedium,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (highlight) PrimaryText else SecondaryText
         )
         Text(
             text = "Ksh ${String.format("%,.2f", value)}",
-            style = if (highlight) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyMedium,
-            color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            style = (if (highlight) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyMedium).tabular(),
+            color = if (highlight) FintechBlue else PrimaryText
         )
     }
 }
-
-// ----------------------------------------------------
-// RECORD ROWS FOR LISTS
-// ----------------------------------------------------
 
 @Composable
 fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<Loan>) {
@@ -726,35 +724,36 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
     val totalLoans = uLoans.sumOf { it.effectiveAmount }
     val remaining = uLoans.sumOf { it.remainingBalance }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(user.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
+                GlassStatusBadge(
                     text = "${user.role} • ${user.status}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (user.status == "Active") MaterialTheme.colorScheme.primary else Color.Gray
+                    tone = if (user.status == "Active") GlassBadgeTone.BLUE else GlassBadgeTone.NEUTRAL
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = GlassBorder)
             Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Contributions", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", contrSum)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Text("Contributions", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", contrSum)}", style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Bold, color = FintechBlue)
                 }
                 Column {
-                    Text("Outstanding Loan", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", remaining)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Text("Outstanding Loan", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", remaining)}", style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Bold, color = if (remaining > 0) WarmAmber else PrimaryText)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Total Loans", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", totalLoans)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Total Loans", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", totalLoans)}", style = MaterialTheme.typography.bodyMedium.tabular(), color = PrimaryText)
                 }
             }
         }
@@ -769,26 +768,28 @@ fun ContributionReportRow(contr: Contribution) {
         SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(contr.date))
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(contr.userName.ifBlank { contr.contributorFullName }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(contr.paymentMethod, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(contr.userName.ifBlank { contr.contributorFullName }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
+                Text(contr.paymentMethod, style = MaterialTheme.typography.bodySmall, color = SecondaryText)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("Ksh ${String.format("%,.2f", contr.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(dateStr, style = MaterialTheme.typography.bodySmall)
-                Text("Verified", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text("Ksh ${String.format("%,.2f", contr.amount)}", style = MaterialTheme.typography.bodyLarge.tabular(), fontWeight = FontWeight.Bold, color = FintechBlue)
+                Text(dateStr, style = MaterialTheme.typography.bodySmall.tabular(), color = SecondaryText)
+                Text("Verified", style = MaterialTheme.typography.labelSmall, color = FintechBlue, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -797,39 +798,51 @@ fun ContributionReportRow(contr: Contribution) {
 @Composable
 fun LoanReportRow(loan: Loan) {
     val interest = loan.effectiveTotalRepayment - loan.effectiveAmount
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    val badgeTone = when (loan.effectiveStatus) {
+        "CLEARED" -> GlassBadgeTone.BLUE
+        "APPROVED" -> GlassBadgeTone.AMBER
+        "DENIED" -> GlassBadgeTone.CORAL
+        else -> GlassBadgeTone.AMBER
+    }
+
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(loan.effectiveApplicantName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(loan.effectiveStatus, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = when(loan.effectiveStatus) {
-                    "APPROVED" -> MaterialTheme.colorScheme.primary
-                    "CLEARED" -> Color.Green
-                    "DENIED" -> Color.Red
-                    else -> Color.Gray
-                })
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(loan.effectiveApplicantName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
+                GlassStatusBadge(text = loan.effectiveStatus, tone = badgeTone)
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("Principal: Ksh ${String.format("%,.2f", loan.effectiveAmount)} | Interest: Ksh ${String.format("%,.2f", interest)}", style = MaterialTheme.typography.bodySmall)
-            Text("Date: ${loan.approvedExactDate.ifBlank { "Pending" }}", style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(6.dp))
-            HorizontalDivider()
-            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Principal: Ksh ${String.format("%,.2f", loan.effectiveAmount)} | Interest: Ksh ${String.format("%,.2f", interest)}",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = SecondaryText
+            )
+            Text(
+                text = "Date: ${loan.approvedExactDate.ifBlank { "Pending" }}",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = SecondaryText
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = GlassBorder)
+            Spacer(modifier = Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Total Repayable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", loan.effectiveTotalRepayment)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Text("Total Repayable", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", loan.effectiveTotalRepayment)}", style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Bold, color = PrimaryText)
                 }
                 Column {
-                    Text("Repaid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", loan.totalPaid)}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Repaid", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", loan.totalPaid)}", style = MaterialTheme.typography.bodyMedium.tabular(), color = SecondaryText)
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Remaining Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ksh ${String.format("%,.2f", loan.remainingBalance)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text("Remaining Balance", style = MaterialTheme.typography.labelSmall, color = MutedText)
+                    Text("Ksh ${String.format("%,.2f", loan.remainingBalance)}", style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Bold, color = FintechBlue)
                 }
             }
         }
@@ -838,25 +851,27 @@ fun LoanReportRow(loan: Loan) {
 
 @Composable
 fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(loan.effectiveApplicantName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(repayment.paymentMethod, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(loan.effectiveApplicantName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
+                Text(repayment.paymentMethod, style = MaterialTheme.typography.bodySmall, color = SecondaryText)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("Ksh ${String.format("%,.2f", repayment.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text("${repayment.exactDate} ${repayment.exactTime}", style = MaterialTheme.typography.bodySmall)
+                Text("Ksh ${String.format("%,.2f", repayment.amount)}", style = MaterialTheme.typography.bodyLarge.tabular(), fontWeight = FontWeight.Bold, color = FintechBlue)
+                Text("${repayment.exactDate} ${repayment.exactTime}", style = MaterialTheme.typography.bodySmall.tabular(), color = SecondaryText)
             }
         }
     }
@@ -864,22 +879,24 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
 
 @Composable
 fun LedgerReportRow(entry: LedgerEntry) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(entry.transactionType, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text("Ksh ${String.format("%,.2f", entry.amount)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                Text(entry.transactionType, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = FintechBlue)
+                Text("Ksh ${String.format("%,.2f", entry.amount)}", style = MaterialTheme.typography.bodyLarge.tabular(), fontWeight = FontWeight.Bold, color = PrimaryText)
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text("${entry.memberName.ifBlank { entry.performedBy }} • ${entry.exactDate} ${entry.exactTime}", style = MaterialTheme.typography.bodySmall)
-            Spacer(modifier = Modifier.height(4.dp))
+            Text("${entry.memberName.ifBlank { entry.performedBy }} • ${entry.exactDate} ${entry.exactTime}", style = MaterialTheme.typography.bodySmall.tabular(), color = SecondaryText)
+            Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Before: Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("After: Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("Before: Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}", style = MaterialTheme.typography.bodySmall.tabular(), color = MutedText)
+                Text("After: Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}", style = MaterialTheme.typography.bodySmall.tabular(), fontWeight = FontWeight.Bold, color = FintechBlue)
             }
         }
     }
@@ -892,23 +909,29 @@ fun AuditReportRow(act: UserActivity) {
     } else {
         SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date(act.timestamp))
     }
+    val cleanDetails = rememberSanitizedDetails(act.details)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 14.dp,
+        elevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(act.activityType, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
-                Text(if (act.isTreasuryAction) "Treasury" else "Member", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(act.activityType, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = PrimaryText)
+                GlassStatusBadge(
+                    text = if (act.isTreasuryAction) "Treasury" else "Member",
+                    tone = if (act.isTreasuryAction) GlassBadgeTone.AMBER else GlassBadgeTone.BLUE
+                )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(act.details, style = MaterialTheme.typography.bodyMedium)
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(cleanDetails, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+            Spacer(modifier = Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(act.userName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                Text(dateStr, style = MaterialTheme.typography.bodySmall)
+                Text(act.userName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = MutedText)
+                Text(dateStr, style = MaterialTheme.typography.bodySmall.tabular(), color = MutedText)
             }
         }
     }

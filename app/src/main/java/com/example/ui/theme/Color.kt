@@ -2,43 +2,36 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Clean Minimalism Light Palette (Clean Slate, Soft Blues, Minimal Charcoal)
-val MinimalPrimary = Color(0xFF0061A4)
-val MinimalPrimaryContainer = Color(0xFFD1E4FF)
-val MinimalOnPrimary = Color(0xFFFFFFFF)
-val MinimalOnPrimaryContainer = Color(0xFF001D36)
+// Unified Dark Midnight-Navy & Blue Color System ("Sculpted Glass-Slab")
+val MidnightBackground = Color(0xFF081425)
+val SurfaceContainerLowest = Color(0xFF040E1F)
+val SurfaceContainerLow = Color(0xFF111C2D)
+val SurfaceContainer = Color(0xFF152031)
+val SurfaceContainerHigh = Color(0xFF1F2A3C)
+val SurfaceContainerHighest = Color(0xFF2A3548)
 
-val MinimalSecondary = Color(0xFF004977)
-val MinimalSecondaryContainer = Color(0xFFE1E2EC)
-val MinimalOnSecondary = Color(0xFFFFFFFF)
-val MinimalOnSecondaryContainer = Color(0xFF1A1C1E)
+// Primary Accent (Crisp Fintech Blue)
+val FintechBlue = Color(0xFF4DA3FF)
+val OnFintechBlue = Color(0xFF002247)
+val FintechBlueContainer = Color(0xFF0F2D52)
+val OnFintechBlueContainer = Color(0xFFD6E8FF)
 
-val MinimalTertiary = Color(0xFF44474E)
-val MinimalBackground = Color(0xFFFDFBFF)
-val MinimalSurface = Color(0xFFFFFFFF)
-val MinimalOnBackground = Color(0xFF1A1C1E)
-val MinimalOnSurface = Color(0xFF1A1C1E)
+// Secondary Accent (Warm Amber — active loans, pending status badges)
+val WarmAmber = Color(0xFFFFB77D)
+val OnWarmAmber = Color(0xFF4D2600)
+val WarmAmberContainer = Color(0xFF332110)
+val OnWarmAmberContainer = Color(0xFFFFDCC2)
 
-// Clean Minimalism Dark Palette (Midnight Slate, Electric Accent)
-val MinimalPrimaryDark = Color(0xFFA2C9FF)
-val MinimalPrimaryContainerDark = Color(0xFF004977)
-val MinimalOnPrimaryDark = Color(0xFF003258)
-val MinimalOnPrimaryContainerDark = Color(0xFFD1E4FF)
+// Error Accent (Soft Coral — denied/failed states)
+val SoftCoral = Color(0xFFFFB4AB)
+val OnSoftCoral = Color(0xFF690005)
+val SoftCoralContainer = Color(0xFF93000A)
+val OnSoftCoralContainer = Color(0xFFFFDAD6)
 
-val MinimalSecondaryDark = Color(0xFFC2E7FF)
-val MinimalSecondaryContainerDark = Color(0xFF2E485F)
-val MinimalOnSecondaryDark = Color(0xFF003354)
-val MinimalOnSecondaryContainerDark = Color(0xFFE1E2EC)
-
-val MinimalTertiaryDark = Color(0xFFC4C6D0)
-val MinimalBackgroundDark = Color(0xFF1A1C1E)
-val MinimalSurfaceDark = Color(0xFF202429)
-val MinimalOnBackgroundDark = Color(0xFFE1E2EC)
-val MinimalOnSurfaceDark = Color(0xFFE1E2EC)
-
-// Helper Status Colors
-val SuccessGreen = Color(0xFF00875A)
-val ErrorRed = Color(0xFFBA1A1A)
-val WarningAmber = Color(0xFFE5A93C)
-val InfoBlue = Color(0xFF0061A4)
-
+// Text & Borders
+val PrimaryText = Color(0xFFD8E3FB)
+val SecondaryText = Color(0xFFBCC9C6)
+val MutedText = Color(0xFF879391)
+val GlassBorder = Color(0xFF2E3D52)
+val GlassTopHighlight = Color(0x2ED8E3FB) // #D8E3FB at ~18% alpha
+val HeroBlueBorder = Color(0x804DA3FF) // #4DA3FF at 50% alpha

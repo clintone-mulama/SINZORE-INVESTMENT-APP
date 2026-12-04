@@ -55,11 +55,7 @@ class MainActivity : FragmentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            // Read preferred theme state dynamically
-            val userDarkModePref by preferencesManager.darkModeFlow.collectAsState(initial = null)
-            val useDarkTheme = userDarkModePref ?: isSystemInDarkTheme()
-
-            SinzoreInvestmentTheme(darkTheme = useDarkTheme) {
+            SinzoreInvestmentTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

@@ -1,15 +1,12 @@
 package com.example.dashboard
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material3.*
@@ -17,25 +14,36 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.GlassModalCard
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.models.Loan
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.tabular
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ApproveDenyLoansDialog(
     viewModel: DashboardViewModel,
     onDismiss: () -> Unit
 ) {
     val pendingLoans by viewModel.pendingLoans.collectAsState()
-    
-    // Sub-dialogs state
+
     var loanToDeny by remember { mutableStateOf<Loan?>(null) }
     var denialReason by remember { mutableStateOf("") }
     var denialError by remember { mutableStateOf<String?>(null) }
@@ -45,349 +53,323 @@ fun ApproveDenyLoansDialog(
     var isApprovingSubmitting by remember { mutableStateOf(false) }
     var approveError by remember { mutableStateOf<String?>(null) }
 
-    Dialog(
+    AnimatedGlassDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        modifier = Modifier.testTag("approve_deny_loans_dialog_container")
     ) {
-        Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(24.dp)
-                .testTag("approve_deny_loans_dialog_container")
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF0061A4).copy(alpha = 0.08f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.FactCheck,
-                                contentDescription = null,
-                                tint = Color(0xFF0061A4),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Pending Loan Approvals",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(FintechBlueContainer)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FactCheck,
+                            contentDescription = null,
+                            tint = FintechBlue,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurface)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Pending Loan Approvals",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText
+                    )
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = SecondaryText)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (pendingLoans.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 36.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "No Pending Requests",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    GlassPrimaryPillButton(
+                        text = "Done",
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(0.6f)
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(pendingLoans) { loan ->
+                        PendingLoanItemRow(
+                            loan = loan,
+                            onApprove = {
+                                loanToApprove = loan
+                                approveError = null
+                            },
+                            onDeny = {
+                                loanToDeny = loan
+                                denialReason = ""
+                                denialError = null
+                            }
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                if (pendingLoans.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                GlassSecondaryPillButton(
+                    text = "Close",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    if (loanToDeny != null) {
+        val currentLoanToDeny = loanToDeny!!
+        Dialog(
+            onDismissRequest = { if (!isDenyingSubmitting) loanToDeny = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            GlassModalCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .testTag("deny_reason_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "No Pending Requests",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                            textAlign = TextAlign.Center
+                            text = "Reject Loan Request",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = PrimaryText
                         )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Button(
-                            onClick = onDismiss,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4)),
-                            shape = RoundedCornerShape(10.dp)
+                        IconButton(
+                            onClick = { loanToDeny = null },
+                            enabled = !isDenyingSubmitting,
+                            modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Text("Done")
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                         }
                     }
-                } else {
-                    LazyColumn(
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Reject KES ${String.format("%,.2f", currentLoanToDeny.effectiveAmount)} request for ${currentLoanToDeny.effectiveApplicantName}?",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = SecondaryText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    OutlinedTextField(
+                        value = denialReason,
+                        onValueChange = {
+                            denialReason = it
+                            denialError = null
+                        },
+                        label = { Text("Reason for Rejection") },
+                        placeholder = { Text("Provide a clear reason...") },
+                        singleLine = false,
+                        minLines = 2,
+                        isError = denialError != null,
+                        colors = glassOutlinedTextFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(pendingLoans) { loan ->
-                            PendingLoanItemRow(
-                                loan = loan,
-                                onApprove = { 
-                                    loanToApprove = loan 
-                                    approveError = null
-                                },
-                                onDeny = { 
-                                    loanToDeny = loan
-                                    denialReason = ""
-                                    denialError = null
-                                }
-                            )
-                        }
+                            .testTag("denial_reason_input"),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+
+                    if (denialError != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = denialError ?: "",
+                            color = SoftCoral,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("Close", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        GlassSecondaryPillButton(
+                            text = "Cancel",
+                            onClick = { loanToDeny = null },
+                            enabled = !isDenyingSubmitting,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        GlassDangerPillButton(
+                            text = "Confirm Reject",
+                            onClick = {
+                                if (denialReason.trim().isEmpty()) {
+                                    denialError = "Please enter a reason for rejecting this loan."
+                                } else {
+                                    isDenyingSubmitting = true
+                                    viewModel.denyPendingLoan(
+                                        loanId = currentLoanToDeny.id,
+                                        reason = denialReason,
+                                        onSuccess = {
+                                            isDenyingSubmitting = false
+                                            loanToDeny = null
+                                        },
+                                        onFailure = { error ->
+                                            isDenyingSubmitting = false
+                                            denialError = error
+                                        }
+                                    )
+                                }
+                            },
+                            enabled = !isDenyingSubmitting,
+                            isLoading = isDenyingSubmitting,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dialog_submit_deny_button")
+                        )
                     }
                 }
             }
         }
     }
 
-    // Denial Reason Dialog
-    if (loanToDeny != null) {
-        val currentLoanToDeny = loanToDeny!!
-        AlertDialog(
-            onDismissRequest = { if (!isDenyingSubmitting) loanToDeny = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            modifier = Modifier.padding(24.dp).testTag("deny_reason_dialog"),
-            content = {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFDFBFF)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1A1C1E).copy(alpha = 0.12f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Reject Loan Request",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            IconButton(onClick = { loanToDeny = null }, enabled = !isDenyingSubmitting, modifier = Modifier.size(24.dp)) {
-                                Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = "Are you sure you want to deny the loan request of KES ${String.format("%,.2f", currentLoanToDeny.effectiveAmount)} for ${currentLoanToDeny.effectiveApplicantName}?",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        OutlinedTextField(
-                            value = denialReason,
-                            onValueChange = {
-                                denialReason = it
-                                denialError = null
-                            },
-                            label = { Text("Reason for Rejection") },
-                            placeholder = { Text("Provide a clear reason...") },
-                            singleLine = false,
-                            minLines = 2,
-                            isError = denialError != null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("denial_reason_input"),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-
-                        if (denialError != null) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = denialError ?: "",
-                                color = Color(0xFFB71C1C),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { loanToDeny = null },
-                                enabled = !isDenyingSubmitting,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                            ) {
-                                Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (denialReason.trim().isEmpty()) {
-                                        denialError = "Please enter a reason for rejecting this loan."
-                                    } else {
-                                        isDenyingSubmitting = true
-                                        viewModel.denyPendingLoan(
-                                            loanId = currentLoanToDeny.id,
-                                            reason = denialReason,
-                                            onSuccess = {
-                                                isDenyingSubmitting = false
-                                                loanToDeny = null
-                                            },
-                                            onFailure = { error ->
-                                                isDenyingSubmitting = false
-                                                denialError = error
-                                            }
-                                        )
-                                    }
-                                },
-                                enabled = !isDenyingSubmitting,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_submit_deny_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB71C1C))
-                            ) {
-                                if (isDenyingSubmitting) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                                } else {
-                                    Text("Confirm Reject", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        )
-    }
-
-    // Approve Confirmation Dialog
     if (loanToApprove != null) {
         val currentLoanToApprove = loanToApprove!!
-        AlertDialog(
+        Dialog(
             onDismissRequest = { if (!isApprovingSubmitting) loanToApprove = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            modifier = Modifier.padding(24.dp).testTag("approve_confirmation_dialog"),
-            content = {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                    modifier = Modifier.fillMaxWidth()
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            GlassModalCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .testTag("approve_confirmation_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Confirm Loan Approval & Disbursement",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            IconButton(onClick = { loanToApprove = null }, enabled = !isApprovingSubmitting, modifier = Modifier.size(24.dp)) {
-                                Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
                         Text(
-                            text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            text = "Confirm Approval & Disbursement",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = PrimaryText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { loanToApprove = null },
+                            enabled = !isApprovingSubmitting,
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = SecondaryText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (approveError != null) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = approveError ?: "",
+                            color = SoftCoral,
+                            style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
 
-                        if (approveError != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = approveError ?: "",
-                                color = Color(0xFFB71C1C),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassSecondaryPillButton(
+                            text = "Cancel",
+                            onClick = { loanToApprove = null },
+                            enabled = !isApprovingSubmitting,
+                            modifier = Modifier.weight(1f)
+                        )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { loanToApprove = null },
-                                enabled = !isApprovingSubmitting,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                            ) {
-                                Text("Cancel", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                            }
-
-                            Button(
-                                onClick = {
-                                    if (isApprovingSubmitting) return@Button
-                                    isApprovingSubmitting = true
-                                    approveError = null
-                                    viewModel.approvePendingLoan(
-                                        loanId = currentLoanToApprove.id,
-                                        onSuccess = {
-                                            isApprovingSubmitting = false
-                                            loanToApprove = null
-                                        },
-                                        onFailure = { error ->
-                                            isApprovingSubmitting = false
-                                            approveError = error
-                                        }
-                                    )
-                                },
-                                enabled = !isApprovingSubmitting,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("dialog_submit_approve_button"),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
-                            ) {
-                                if (isApprovingSubmitting) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                                } else {
-                                    Text("Confirm", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                                }
-                            }
-                        }
+                        GlassPrimaryPillButton(
+                            text = "Confirm",
+                            onClick = {
+                                if (isApprovingSubmitting) return@GlassPrimaryPillButton
+                                isApprovingSubmitting = true
+                                approveError = null
+                                viewModel.approvePendingLoan(
+                                    loanId = currentLoanToApprove.id,
+                                    onSuccess = {
+                                        isApprovingSubmitting = false
+                                        loanToApprove = null
+                                    },
+                                    onFailure = { error ->
+                                        isApprovingSubmitting = false
+                                        approveError = error
+                                    }
+                                )
+                            },
+                            enabled = !isApprovingSubmitting,
+                            isLoading = isApprovingSubmitting,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dialog_submit_approve_button")
+                        )
                     }
                 }
             }
-        )
+        }
     }
 }
 
@@ -397,12 +379,10 @@ fun PendingLoanItemRow(
     onApprove: () -> Unit,
     onDeny: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFDFBFF)),
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, Color(0xFFD1E4FF).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
             .testTag("pending_loan_item_${loan.id}")
     ) {
         Column(
@@ -413,51 +393,48 @@ fun PendingLoanItemRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = loan.effectiveApplicantName,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF1A1C1E)
+                        color = PrimaryText
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "Requested Amount",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF1A1C1E).copy(alpha = 0.5f)
+                        color = MutedText
                     )
                 }
-                
+
                 Text(
                     text = "KES ${String.format("%,.2f", loan.effectiveAmount)}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF0061A4)
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                    color = FintechBlue
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(
+                GlassDangerPillButton(
+                    text = "Deny",
                     onClick = onDeny,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1f).height(38.dp).testTag("deny_loan_action_${loan.id}"),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB71C1C).copy(alpha = 0.4f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB71C1C))
-                ) {
-                    Text("Deny", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                }
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("deny_loan_action_${loan.id}")
+                )
 
-                Button(
+                GlassPrimaryPillButton(
+                    text = "Approve",
                     onClick = onApprove,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1f).height(38.dp).testTag("approve_loan_action_${loan.id}"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0061A4))
-                ) {
-                    Text("Approve", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                }
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("approve_loan_action_${loan.id}")
+                )
             }
         }
     }
