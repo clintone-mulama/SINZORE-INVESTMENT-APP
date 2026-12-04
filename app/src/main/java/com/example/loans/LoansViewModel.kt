@@ -313,6 +313,9 @@ class LoansViewModel(
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
         val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
+        var finalApplicantName = "Member"
+        var finalPrincipal = 0.0
+
         firestore.runTransaction { transaction ->
             val configSnapshot = transaction.get(configRef)
             val loanSnapshot = transaction.get(loanRef)
@@ -339,6 +342,9 @@ class LoansViewModel(
                 ?: (principal + profitAmount)
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
+
+            finalApplicantName = applicantName
+            finalPrincipal = principal
 
             if (principal > totalBalance) {
                 throw Exception("Insufficient Available Treasury Cash to approve this loan (Requires KES ${String.format("%,.2f", principal)}, Available KES ${String.format("%,.2f", totalBalance)}).")
@@ -419,6 +425,12 @@ class LoansViewModel(
         }.addOnSuccessListener {
             _isSubmitting.value = false
             _successMessage.value = "Loan request approved and disbursed!"
+            addNotification(
+                title = "Loan Approved & Disbursed",
+                message = "Treasurer ${user.fullName} approved a loan of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName.",
+                type = "loan_decision",
+                senderName = user.fullName
+            )
             onSuccess?.invoke()
         }
             .addOnFailureListener { e ->
@@ -453,11 +465,17 @@ class LoansViewModel(
 
         val loanRef = firestore.collection("loans").document(loanId)
 
+        var finalApplicantName = "Member"
+        var finalPrincipal = 0.0
+
         firestore.runTransaction { transaction ->
             val loanSnapshot = transaction.get(loanRef)
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
+
+            finalApplicantName = applicantName
+            finalPrincipal = principal
 
             transaction.update(loanRef, mapOf(
                 "status" to "DENIED",
@@ -478,7 +496,7 @@ class LoansViewModel(
                 userName = user.fullName,
                 activityType = "Loan Denial",
                 amount = principal,
-                details = "Treasurer ${user.fullName} denied loan of KES ${String.format("%,.2f", principal)} for $applicantName. Reason: ${reason.trim()}",
+                details = "Treasurer ${user.fullName} rejected loan request of KES ${String.format("%,.2f", principal)} for $applicantName. Reason: ${reason.trim()}",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,
@@ -486,6 +504,12 @@ class LoansViewModel(
             )
             transaction.set(activityDocRef2, userActivity2)
         }.addOnSuccessListener {
+            addNotification(
+                title = "Loan Request Rejected",
+                message = "Treasurer ${user.fullName} rejected the loan request of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName. Reason: ${reason.trim()}",
+                type = "loan_decision",
+                senderName = user.fullName
+            )
             _isSubmitting.value = false
             _successMessage.value = "Loan request denied."
         }.addOnFailureListener { e ->
@@ -499,7 +523,8 @@ class LoansViewModel(
      */
     fun submitRepayment(loanId: String, amount: Double, paymentMethod: String, receiptNumber: String) {
         val user = currentUser ?: return
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
+        val roundedAmount = kotlin.math.ceil(amount)
+        if (roundedAmount <= 0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
             _errorMessage.value = "Repayment amount must be greater than zero."
             return
         }
@@ -527,11 +552,12 @@ class LoansViewModel(
 
             val loan = loanSnapshot.toObject(Loan::class.java)?.copy(id = loanId) ?: throw Exception("Loan not found.")
             val remaining = loan.remainingBalance
+            val maxPayable = kotlin.math.ceil(remaining)
             val currentRemProfit = loan.effectiveRemainingProfit
             val currentRemPrincipal = loan.effectiveRemainingPrincipal
 
-            if (amount > remaining + 0.01) {
-                throw Exception("Repayment amount KES ${String.format("%,.2f", amount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}.")
+            if (roundedAmount > maxPayable) {
+                throw Exception("Repayment amount KES ${String.format("%,.0f", roundedAmount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}.")
             }
 
             // Generate Repayment entry
@@ -539,7 +565,7 @@ class LoansViewModel(
             val repayment = Repayment(
                 repaymentId = repaymentId,
                 loanId = loanId,
-                amount = amount,
+                amount = roundedAmount,
                 paymentMethod = paymentMethod,
                 receiptNumber = receiptNumber,
                 transactionId = receiptNumber, // Matches transactionId spec
@@ -551,7 +577,7 @@ class LoansViewModel(
             )
 
             val updatedRepayments = loan.repayments + repayment
-            val appliedToLoan = kotlin.math.min(remaining, amount)
+            val appliedToLoan = kotlin.math.min(remaining, roundedAmount)
             val profitPaid = kotlin.math.min(currentRemProfit, appliedToLoan)
             val principalPaid = kotlin.math.min(currentRemPrincipal, (appliedToLoan - profitPaid).coerceAtLeast(0.0))
 
@@ -586,7 +612,7 @@ class LoansViewModel(
             transaction.update(loanRef, loanUpdates)
 
             // 2. Update config values atomically
-            val nextBalance = totalBalance + amount
+            val nextBalance = totalBalance + roundedAmount
             val nextActiveLoans = (activeLoansVal - appliedToLoan).coerceAtLeast(0.0)
             val nextNumActive = if (isCleared) (numActiveLoansVal - 1).coerceAtLeast(0) else numActiveLoansVal
             transaction.update(configRef, mapOf(
@@ -822,6 +848,19 @@ class LoansViewModel(
                 _isSubmitting.value = false
                 _errorMessage.value = "Manual loan recording failed: ${e.localizedMessage}"
             }
+    }
+
+    fun addNotification(title: String, message: String, type: String, senderName: String = "System") {
+        val docRef = firestore.collection("notifications").document()
+        val notif = com.example.models.AppNotification(
+            id = docRef.id,
+            title = title,
+            message = message,
+            timestamp = System.currentTimeMillis(),
+            senderName = senderName,
+            type = type
+        )
+        docRef.set(notif)
     }
 
     private fun cleanupListeners() {

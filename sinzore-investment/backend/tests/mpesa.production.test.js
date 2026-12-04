@@ -923,3 +923,356 @@ test('Partial repayment and Clear Full Loan settle remainingPrincipal, remaining
     ctx.restore();
   }
 });
+
+test('Decimal STK Push amounts are rounded UP (Math.ceil) to nearest whole shilling and non-positive rejected', async () => {
+  const ctx = setupTestContext();
+  try {
+    // 1. Decimal contribution 100.25 -> 101
+    const res1 = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 100.25,
+      userId: 'user_ceil_1',
+      memberName: 'Ceil Tester',
+      type: 'CONTRIBUTION',
+    });
+    assert.equal(res1.success, true);
+    const post1 = ctx.axiosCalls.posts.find((p) => p.url.includes('/mpesa/stkpush/v1/processrequest'));
+    assert.equal(post1.payload.Amount, 101);
+
+    // 2. Decimal repayment 500.01 -> 501
+    ctx.axiosCalls.posts.length = 0;
+    const res2 = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 500.01,
+      userId: 'user_ceil_1',
+      memberName: 'Ceil Tester',
+      type: 'REPAYMENT',
+      loanId: 'LOAN_TEST_CEIL',
+    });
+    assert.equal(res2.success, true);
+    const post2 = ctx.axiosCalls.posts.find((p) => p.url.includes('/mpesa/stkpush/v1/processrequest'));
+    assert.equal(post2.payload.Amount, 501);
+
+    // 3. Small decimal 1.1 -> 2
+    ctx.axiosCalls.posts.length = 0;
+    const res3 = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 1.1,
+      userId: 'user_ceil_1',
+      memberName: 'Ceil Tester',
+      type: 'CONTRIBUTION',
+    });
+    assert.equal(res3.success, true);
+    const post3 = ctx.axiosCalls.posts.find((p) => p.url.includes('/mpesa/stkpush/v1/processrequest'));
+    assert.equal(post3.payload.Amount, 2);
+
+    // 4. Non-positive amount rejected
+    await assert.rejects(async () => {
+      await ctx.mpesaService.processStkPush({
+        phoneNumber: '0712345678',
+        amount: 0,
+        userId: 'user_ceil_1',
+      });
+    }, /amount of at least KES 1/);
+
+    await assert.rejects(async () => {
+      await ctx.mpesaService.processStkPush({
+        phoneNumber: '0712345678',
+        amount: -50,
+        userId: 'user_ceil_1',
+      });
+    }, /amount of at least KES 1/);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Loan denial creates activity log, notifications record with reason and amount, and leaves totalBalance untouched', async () => {
+  const ctx = setupTestContext();
+  try {
+    await ctx.financialService.initializeTreasuryBalance({ amount: 15000, performedBy: 'Admin' });
+
+    const loanRef = ctx.mockDb.collection('loans').doc('LOAN_DENY_TEST');
+    await loanRef.set({
+      loanId: 'LOAN_DENY_TEST',
+      applicantId: 'applicant_deny_01',
+      applicantName: 'David Omondi',
+      amount: 4500,
+      principalAmount: 4500,
+      interestRate: 0.1,
+      interestAmount: 450,
+      totalRepayment: 4950,
+      status: 'PENDING',
+    });
+
+    const initCfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(initCfg.totalBalance, 15000);
+
+    const denyRes = await ctx.financialService.denyLoan({
+      loanId: 'LOAN_DENY_TEST',
+      reason: 'Low savings balance relative to requested amount',
+      performedBy: 'Treasurer Mary',
+    });
+    assert.equal(denyRes.success, true);
+    assert.equal(denyRes.status, 'DENIED');
+
+    const updatedLoan = (await loanRef.get()).data();
+    assert.equal(updatedLoan.status, 'DENIED');
+    assert.equal(updatedLoan.denialReason, 'Low savings balance relative to requested amount');
+    assert.equal(updatedLoan.deniedReason, 'Low savings balance relative to requested amount');
+    assert.equal(updatedLoan.deniedBy, 'Treasurer Mary');
+
+    // Verify treasury balance was NOT modified
+    const cfgAfter = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(cfgAfter.totalBalance, 15000);
+
+    // Verify notifications collection
+    const notifs = [];
+    const notifDocs = await ctx.mockDb.collection('notifications').get();
+    for (const d of notifDocs.docs) {
+      notifs.push(d.data());
+    }
+    assert.equal(notifs.length, 1);
+    assert.equal(notifs[0].title, 'Loan Request Rejected');
+    assert.match(notifs[0].message, /Treasurer Mary rejected the loan request of KES 4,500\.00 for David Omondi/);
+    assert.match(notifs[0].message, /Low savings balance relative to requested amount/);
+    assert.equal(notifs[0].type, 'loan_decision');
+    assert.equal(notifs[0].senderName, 'Treasurer Mary');
+
+    // Verify activities collection
+    const activities = [];
+    const actDocs = await ctx.mockDb.collection('activities').get();
+    for (const d of actDocs.docs) {
+      activities.push(d.data());
+    }
+    assert.equal(activities.length, 1);
+    assert.equal(activities[0].activityType, 'Loan Denial');
+    assert.equal(activities[0].amount, 4500);
+    assert.match(activities[0].details, /Low savings balance relative to requested amount/);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Pooled multi-loan repayment settles oldest active loan first (FIFO) and carries overflow to next loan', async () => {
+  const ctx = setupTestContext();
+  try {
+    await ctx.mockDb.collection('config').doc('global').set({
+      totalBalance: 8500,
+      activeLoans: 1650,
+      numActiveLoans: 2,
+      numPendingLoans: 0,
+      totalExpectedBalance: 10150,
+    });
+    await ctx.mockDb.collection('summary').doc('statistics').set({
+      availableTreasuryCash: 8500,
+      outstandingLoans: 1650,
+      pendingLoans: 0,
+      approvedLoans: 2,
+      clearedLoans: 0,
+    });
+
+    // Loan 1 (oldest): 500 principal -> 550 total repayable (50 profit + 500 principal)
+    await ctx.mockDb.collection('loans').doc('LOAN_FIFO_1').set({
+      loanId: 'LOAN_FIFO_1',
+      applicantId: 'm_fifo',
+      applicantName: 'Faith Wanjiku',
+      amount: 500,
+      principalAmount: 500,
+      interestRate: 0.1,
+      profitAmount: 50,
+      interestAmount: 50,
+      totalRepayment: 550,
+      remainingPrincipal: 500,
+      remainingProfit: 50,
+      remainingInterest: 50,
+      balanceRemaining: 550,
+      status: 'APPROVED',
+      createdAt: 1000,
+    });
+
+    // Loan 2 (newer): 1000 principal -> 1100 total repayable (100 profit + 1000 principal)
+    await ctx.mockDb.collection('loans').doc('LOAN_FIFO_2').set({
+      loanId: 'LOAN_FIFO_2',
+      memberId: 'm_fifo',
+      applicantName: 'Faith Wanjiku',
+      amount: 1000,
+      principalAmount: 1000,
+      interestRate: 0.1,
+      profitAmount: 100,
+      interestAmount: 100,
+      totalRepayment: 1100,
+      remainingPrincipal: 1000,
+      remainingProfit: 100,
+      remainingInterest: 100,
+      balanceRemaining: 1100,
+      status: 'APPROVED',
+      createdAt: 2000,
+    });
+
+    // Treasury after disbursing 500 + 1000 = 8500; activeLoans = 550 + 1100 = 1650
+    let cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(cfg.totalBalance, 8500);
+    assert.equal(cfg.activeLoans, 1650);
+    assert.equal(cfg.numActiveLoans, 2);
+
+    // Member pays 700 via pooled STK Push
+    const stkRes = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 700,
+      userId: 'm_fifo',
+      memberName: 'Faith Wanjiku',
+      type: 'REPAYMENT',
+      loanId: 'POOLED',
+    });
+
+    const cb = await ctx.mpesaService.processStkCallback({
+      Body: {
+        stkCallback: {
+          MerchantRequestID: stkRes.merchantRequestId,
+          CheckoutRequestID: stkRes.checkoutRequestId,
+          ResultCode: 0,
+          ResultDesc: 'The service request is processed successfully.',
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 700 },
+              { Name: 'MpesaReceiptNumber', Value: 'FIFO_OVF_001' },
+            ],
+          },
+        },
+      },
+    });
+    assert.equal(cb.success, true);
+
+    // Loan 1 (550 due) must be CLEARED; overflow 150 must reduce Loan 2 (100 profit + 50 principal -> 950 due)
+    const loan1After = (await ctx.mockDb.collection('loans').doc('LOAN_FIFO_1').get()).data();
+    const loan2After = (await ctx.mockDb.collection('loans').doc('LOAN_FIFO_2').get()).data();
+
+    assert.equal(loan1After.status, 'CLEARED');
+    assert.equal(loan1After.remainingPrincipal, 0);
+    assert.equal(loan1After.remainingProfit, 0);
+    assert.equal(loan1After.balanceRemaining, 0);
+
+    assert.equal(loan2After.status, 'APPROVED');
+    assert.equal(loan2After.remainingProfit, 0);
+    assert.equal(loan2After.remainingPrincipal, 950);
+    assert.equal(loan2After.balanceRemaining, 950);
+
+    cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    const sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
+    assert.equal(cfg.totalBalance, 9200);
+    assert.equal(sum.availableTreasuryCash, 9200);
+    assert.equal(cfg.activeLoans, 950);
+    assert.equal(sum.outstandingLoans, 950);
+    assert.equal(cfg.numActiveLoans, 1);
+
+    const profile = (await ctx.mockDb.collection('member_profiles').doc('m_fifo').get()).data();
+    assert.equal(profile.activeLoanId, 'LOAN_FIFO_2');
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Pooled Clear All Loans with fractional cents rounds UP via Math.ceil and clears all active loans cleanly', async () => {
+  const ctx = setupTestContext();
+  try {
+    await ctx.mockDb.collection('config').doc('global').set({
+      totalBalance: 5000,
+      activeLoans: 300.50,
+      numActiveLoans: 2,
+      numPendingLoans: 0,
+      totalExpectedBalance: 5300.50,
+    });
+    await ctx.mockDb.collection('summary').doc('statistics').set({
+      availableTreasuryCash: 5000,
+      outstandingLoans: 300.50,
+      pendingLoans: 0,
+      approvedLoans: 2,
+      clearedLoans: 0,
+    });
+
+    await ctx.mockDb.collection('loans').doc('LOAN_CENT_1').set({
+      loanId: 'LOAN_CENT_1',
+      applicantId: 'm_cents',
+      applicantName: 'Peter Kamau',
+      amount: 200,
+      principalAmount: 200,
+      profitAmount: 20,
+      totalRepayment: 220,
+      remainingPrincipal: 90.25,
+      remainingProfit: 10.0,
+      remainingInterest: 10.0,
+      balanceRemaining: 100.25,
+      status: 'APPROVED',
+      createdAt: 1000,
+    });
+
+    await ctx.mockDb.collection('loans').doc('LOAN_CENT_2').set({
+      loanId: 'LOAN_CENT_2',
+      memberId: 'm_cents',
+      applicantName: 'Peter Kamau',
+      amount: 300,
+      principalAmount: 300,
+      profitAmount: 30,
+      totalRepayment: 330,
+      remainingPrincipal: 180.25,
+      remainingProfit: 20.0,
+      remainingInterest: 20.0,
+      balanceRemaining: 200.25,
+      status: 'APPROVED',
+      createdAt: 2000,
+    });
+
+    // Pooled balance = 100.25 + 200.25 = 300.50 -> Math.ceil = 301
+    const stkRes = await ctx.mpesaService.processStkPush({
+      phoneNumber: '0712345678',
+      amount: 300.50,
+      userId: 'm_cents',
+      memberName: 'Peter Kamau',
+      type: 'REPAYMENT',
+      loanId: 'POOLED',
+    });
+    const post = ctx.axiosCalls.posts.find((p) => p.url.includes('/mpesa/stkpush/v1/processrequest'));
+    assert.equal(post.payload.Amount, 301);
+
+    const cb = await ctx.mpesaService.processStkCallback({
+      Body: {
+        stkCallback: {
+          MerchantRequestID: stkRes.merchantRequestId,
+          CheckoutRequestID: stkRes.checkoutRequestId,
+          ResultCode: 0,
+          ResultDesc: 'The service request is processed successfully.',
+          CallbackMetadata: {
+            Item: [
+              { Name: 'Amount', Value: 301 },
+              { Name: 'MpesaReceiptNumber', Value: 'FIFO_CEIL_002' },
+            ],
+          },
+        },
+      },
+    });
+    assert.equal(cb.success, true);
+
+    const l1 = (await ctx.mockDb.collection('loans').doc('LOAN_CENT_1').get()).data();
+    const l2 = (await ctx.mockDb.collection('loans').doc('LOAN_CENT_2').get()).data();
+    assert.equal(l1.status, 'CLEARED');
+    assert.equal(l1.balanceRemaining, 0);
+    assert.equal(l2.status, 'CLEARED');
+    assert.equal(l2.balanceRemaining, 0);
+
+    const cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    const sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
+    assert.equal(cfg.totalBalance, 5301);
+    assert.equal(sum.availableTreasuryCash, 5301);
+    assert.equal(cfg.activeLoans, 0);
+    assert.equal(sum.outstandingLoans, 0);
+    assert.equal(cfg.numActiveLoans, 0);
+
+    const profile = (await ctx.mockDb.collection('member_profiles').doc('m_cents').get()).data();
+    assert.equal(profile.activeLoanId, null);
+  } finally {
+    ctx.restore();
+  }
+});
+
+

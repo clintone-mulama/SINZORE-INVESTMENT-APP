@@ -157,6 +157,32 @@ class FinancialService {
   }
 
   /**
+   * Resolves a loan's creation/approval timestamp in milliseconds for FIFO ordering (oldest first).
+   */
+  getLoanTimestampMs(loan) {
+    const candidates = [
+      loan?.createdAt,
+      loan?.appliedAt,
+      loan?.dateSubmitted,
+      loan?.approvedAt,
+      loan?.disbursedAt,
+    ];
+    for (const val of candidates) {
+      if (val === undefined || val === null) continue;
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+      if (val instanceof Date && !Number.isNaN(val.getTime())) return val.getTime();
+      if (typeof val.toMillis === 'function') return val.toMillis();
+      if (typeof val.seconds === 'number') return val.seconds * 1000;
+      if (typeof val._seconds === 'number') return val._seconds * 1000;
+      if (typeof val === 'string') {
+        const parsed = Date.parse(val);
+        if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+      }
+    }
+    return Number.MAX_SAFE_INTEGER;
+  }
+
+  /**
    * 1. Initialize Treasury Balance
    */
   async initializeTreasuryBalance({ amount, performedBy = 'ADMIN' }) {
@@ -820,9 +846,41 @@ class FinancialService {
         transaction.update(loanRef, {
           status: 'DENIED',
           denialReason: reason,
+          deniedReason: reason,
           deniedAt: Timestamp.now(),
           deniedBy: performedBy,
           updatedAt: Timestamp.now(),
+        });
+
+        const principal = Number(loan.amount || loan.principalAmount || loan.loanAmount || 0);
+        const targetMemberName = loan.applicantName || loan.applicantFullName || loan.memberName || 'Member';
+        const targetMemberId = loan.applicantId || loan.userId || loan.memberId || '';
+        const exactDate = new Date().toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' });
+        const nowMs = Date.now();
+
+        // Activity Log
+        const activityRef = db.collection('activities').doc();
+        transaction.set(activityRef, {
+          id: activityRef.id,
+          userId: targetMemberId || performedBy,
+          userName: performedBy,
+          activityType: 'Loan Denial',
+          amount: principal,
+          details: `Treasurer ${performedBy} rejected loan request of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}. Reason: ${reason}`,
+          timestamp: nowMs,
+          dateStr: exactDate,
+          isTreasuryAction: true,
+        });
+
+        // User Notification for Loan Applicant
+        const notifRef = db.collection('notifications').doc();
+        transaction.set(notifRef, {
+          id: notifRef.id,
+          title: 'Loan Request Rejected',
+          message: `Treasurer ${performedBy} rejected the loan request of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}. Reason: ${reason}`,
+          timestamp: nowMs,
+          senderName: performedBy,
+          type: 'loan_decision',
         });
 
         // Audit Log
@@ -830,11 +888,11 @@ class FinancialService {
         transaction.set(auditRef, {
           action: 'LOAN_DENIED',
           performedBy,
-          targetMember: loan.memberId,
+          targetMember: targetMemberId || loan.memberId,
           targetDocument: `loans/${loanId}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId, reason },
+          details: { loanId, reason, principalAmount: principal },
         });
 
         return { success: true, loanId, status: 'DENIED', reason };
@@ -1046,6 +1104,20 @@ class FinancialService {
 
     if (!loanId) {
       throw new Error('Target Loan ID is required for recording repayment');
+    }
+
+    if (loanId === 'POOLED') {
+      return this.recordPooledLoanRepayment({
+        primaryLoanId: null,
+        memberId,
+        memberName,
+        amount: repaymentAmount,
+        paymentMethod,
+        receiptNumber,
+        referenceId,
+        notes,
+        performedBy,
+      });
     }
 
     const cleanReceipt = (receiptNumber || referenceId || '').trim();
@@ -1352,6 +1424,507 @@ class FinancialService {
       });
     } catch (error) {
       logger.error(`[FINANCIAL CORE ERROR] recordLoanRepayment failed: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * 7b. Record Pooled Loan Repayment with FIFO Waterfall Settlement Across Active Loans
+   * - Sorts all active unpaid loans for the member in ascending FIFO order (oldest first).
+   * - Settles oldest loan first (reducing profit then principal, marking CLEARED if settled),
+   *   and automatically carries any overflow into subsequent active loans sequentially.
+   * - Updates all affected loans, repayments, ledger, summary/statistics, config/global.totalBalance,
+   *   member_profiles, activities, notifications, and audit_logs atomically.
+   */
+  async recordPooledLoanRepayment({
+    primaryLoanId = null,
+    memberId,
+    memberName,
+    amount,
+    paymentMethod = 'MPESA',
+    receiptNumber = '',
+    referenceId = '',
+    notes = 'Loan Repayment',
+    performedBy = 'MEMBER',
+  }) {
+    const repaymentAmount = Number(amount);
+    if (!Number.isFinite(repaymentAmount) || repaymentAmount <= 0) {
+      throw new Error('Repayment amount must be a positive number');
+    }
+
+    const cleanPrimaryLoanId = primaryLoanId && primaryLoanId !== 'POOLED' ? String(primaryLoanId).trim() : null;
+    const cleanReceipt = (receiptNumber || referenceId || '').trim();
+    const cleanRefId = (referenceId || '').trim();
+
+    logger.info(
+      `[FINANCIAL CORE] Recording Pooled FIFO Loan Repayment (Member: ${memberId || 'UNKNOWN'}, PrimaryLoan: ${cleanPrimaryLoanId || 'NONE'}), Amount: Ksh ${repaymentAmount}`
+    );
+
+    if (!initialized || !db) {
+      return {
+        success: true,
+        repaymentId: `RP_${Date.now()}`,
+        amount: repaymentAmount,
+        allocations: [],
+      };
+    }
+
+    try {
+      // Pre-query candidate loan references outside transaction (Firestore tx requires all reads by Ref before writes)
+      let effectiveMemberId = (memberId && memberId !== 'UNKNOWN_MEMBER' && memberId !== 'ANONYMOUS')
+        ? String(memberId).trim()
+        : '';
+
+      if (!effectiveMemberId && cleanPrimaryLoanId) {
+        const primarySnap = await db.collection('loans').doc(cleanPrimaryLoanId).get();
+        if (primarySnap.exists) {
+          const pData = primarySnap.data();
+          effectiveMemberId = pData.memberId || pData.userId || pData.applicantId || pData.applicantUid || '';
+        }
+      }
+
+      const candidateLoanIdSet = new Set();
+      if (cleanPrimaryLoanId) {
+        candidateLoanIdSet.add(cleanPrimaryLoanId);
+      }
+
+      if (effectiveMemberId) {
+        const [byMemberId, byUserId, byApplicantId, byApplicantUid] = await Promise.all([
+          db.collection('loans').where('memberId', '==', effectiveMemberId).get(),
+          db.collection('loans').where('userId', '==', effectiveMemberId).get(),
+          db.collection('loans').where('applicantId', '==', effectiveMemberId).get(),
+          db.collection('loans').where('applicantUid', '==', effectiveMemberId).get(),
+        ]);
+        for (const snap of [byMemberId, byUserId, byApplicantId, byApplicantUid]) {
+          for (const doc of snap.docs) {
+            candidateLoanIdSet.add(doc.id);
+          }
+        }
+      }
+
+      const candidateLoanIds = Array.from(candidateLoanIdSet);
+      if (candidateLoanIds.length === 0) {
+        throw new Error('No active unpaid loans found for repayment');
+      }
+
+      return await db.runTransaction(async (transaction) => {
+        // --- ALL READS FIRST ---
+        const receiptLockRef = cleanReceipt ? db.collection('processed_receipts').doc(cleanReceipt) : null;
+        const refLockRef = (cleanRefId && cleanRefId !== cleanReceipt)
+          ? db.collection('processed_receipts').doc(`REF_${cleanRefId}`)
+          : null;
+        const summaryRef = db.collection('summary').doc('statistics');
+        const configRef = db.collection('config').doc('global');
+        const memberProfileRef = effectiveMemberId ? db.collection('member_profiles').doc(effectiveMemberId) : null;
+
+        const [
+          receiptLockDoc,
+          refLockDoc,
+          summaryDoc,
+          configDoc,
+          memberProfileDoc,
+          ...loanDocs
+        ] = await Promise.all([
+          receiptLockRef ? transaction.get(receiptLockRef) : Promise.resolve(null),
+          refLockRef ? transaction.get(refLockRef) : Promise.resolve(null),
+          transaction.get(summaryRef),
+          transaction.get(configRef),
+          memberProfileRef ? transaction.get(memberProfileRef) : Promise.resolve(null),
+          ...candidateLoanIds.map((id) => transaction.get(db.collection('loans').doc(id))),
+        ]);
+
+        if (receiptLockDoc && receiptLockDoc.exists) {
+          throw new Error(`Duplicate repayment transaction or receipt number detected: ${cleanReceipt}`);
+        }
+        if (refLockDoc && refLockDoc.exists) {
+          throw new Error(`Duplicate repayment reference detected: ${cleanRefId}`);
+        }
+
+        const activeLoans = [];
+        for (const loanDoc of loanDocs) {
+          if (!loanDoc.exists) continue;
+          const loan = loanDoc.data();
+          const statusUpper = (loan.status || '').toUpperCase();
+          if (statusUpper !== 'APPROVED' && statusUpper !== 'DISBURSED') continue;
+          const breakdown = this.resolveLoanBreakdown(loan);
+          if (breakdown.currentBalance <= 0.01) continue;
+          activeLoans.push({
+            id: loanDoc.id,
+            ref: db.collection('loans').doc(loanDoc.id),
+            loan,
+            breakdown,
+            timestampMs: this.getLoanTimestampMs(loan),
+          });
+        }
+
+        if (activeLoans.length === 0) {
+          throw new Error('No active unpaid loans found for repayment');
+        }
+
+        // Sort strictly FIFO: oldest loan first, tie-break deterministically
+        activeLoans.sort((a, b) => {
+          if (a.timestampMs !== b.timestampMs) return a.timestampMs - b.timestampMs;
+          if (cleanPrimaryLoanId) {
+            if (a.id === cleanPrimaryLoanId) return -1;
+            if (b.id === cleanPrimaryLoanId) return 1;
+          }
+          return a.id.localeCompare(b.id);
+        });
+
+        const totalPooledBalance = this.roundCurrency(
+          activeLoans.reduce((sum, item) => sum + item.breakdown.currentBalance, 0)
+        );
+
+        // Allow up to 1.00 KES tolerance for M-Pesa integer STK rounding on fractional full clearance
+        if (repaymentAmount > totalPooledBalance + 1.0) {
+          throw new Error(
+            `Repayment amount (Ksh ${repaymentAmount}) exceeds total outstanding loan balance of Ksh ${totalPooledBalance}`
+          );
+        }
+
+        const firstLoan = activeLoans[0].loan;
+        const targetMemberId = effectiveMemberId ||
+          firstLoan.memberId ||
+          firstLoan.userId ||
+          firstLoan.applicantId ||
+          firstLoan.applicantUid ||
+          'UNKNOWN_MEMBER';
+        const targetMemberName = memberName ||
+          firstLoan.memberName ||
+          firstLoan.applicantName ||
+          firstLoan.applicantFullName ||
+          'Member';
+
+        const {
+          balance: before,
+          currentConfig,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
+        const after = this.roundCurrency(before + repaymentAmount);
+
+        const nowMs = Date.now();
+        const { date, exactDate, exactTime } = this.getFormattedDateTime();
+        const primaryBatchReceipt = cleanReceipt || db.collection('repayments').doc().id;
+
+        // --- FIFO WATERFALL ALLOCATION ---
+        let remainingCash = repaymentAmount;
+        let totalAppliedToLoans = 0;
+        let totalProfitPaid = 0;
+        let totalPrincipalPaid = 0;
+        let clearedCount = 0;
+        const allocations = [];
+        const clearedLoanIds = new Set();
+
+        for (const item of activeLoans) {
+          if (remainingCash <= 0.0001) break;
+          const {
+            principal,
+            profitAmount,
+            totalRepayment: totalRepaymentVal,
+            existingRepayments,
+            currentRemainingPrincipal,
+            currentRemainingProfit,
+            currentBalance,
+          } = item.breakdown;
+
+          const appliedToLoan = this.roundCurrency(Math.min(currentBalance, remainingCash));
+          if (appliedToLoan <= 0) continue;
+
+          const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
+          const principalPaid = this.roundCurrency(
+            Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
+          );
+
+          let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
+          let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
+          const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
+
+          const isLoanCleared = rawNewBalance <= 0.01;
+          if (isLoanCleared) {
+            newRemainingProfit = 0;
+            newRemainingPrincipal = 0;
+            clearedCount += 1;
+            clearedLoanIds.add(item.id);
+          }
+          const newBalance = isLoanCleared ? 0 : rawNewBalance;
+
+          remainingCash = this.roundCurrency(Math.max(0, remainingCash - appliedToLoan));
+          totalAppliedToLoans = this.roundCurrency(totalAppliedToLoans + appliedToLoan);
+          totalProfitPaid = this.roundCurrency(totalProfitPaid + profitPaid);
+          totalPrincipalPaid = this.roundCurrency(totalPrincipalPaid + principalPaid);
+
+          const repaymentDocRef = db.collection('repayments').doc();
+          const repaymentEntryForLoan = {
+            repaymentId: repaymentDocRef.id,
+            loanId: item.id,
+            amount: appliedToLoan,
+            principalPortion: principalPaid,
+            profitPortion: profitPaid,
+            paymentMethod,
+            receiptNumber: primaryBatchReceipt,
+            transactionId: primaryBatchReceipt,
+            source: 'Member',
+            recordedBy: targetMemberName,
+            date: nowMs,
+            exactDate,
+            exactTime,
+          };
+
+          const loanUpdates = {
+            principalAmount: principal,
+            profitAmount,
+            interestAmount: profitAmount,
+            totalRepayment: totalRepaymentVal,
+            remainingPrincipal: newRemainingPrincipal,
+            remainingProfit: newRemainingProfit,
+            remainingInterest: newRemainingProfit,
+            balanceRemaining: newBalance,
+            repayments: [...existingRepayments, repaymentEntryForLoan],
+            status: isLoanCleared ? 'CLEARED' : item.loan.status,
+            updatedAt: Timestamp.now(),
+          };
+          if (isLoanCleared) {
+            loanUpdates.clearedBy = targetMemberName;
+            loanUpdates.clearedAt = Timestamp.now();
+            loanUpdates.clearedExactDate = exactDate;
+            loanUpdates.clearedExactTime = exactTime;
+          }
+
+          allocations.push({
+            loanId: item.id,
+            loanRef: item.ref,
+            loanUpdates,
+            repaymentDocRef,
+            appliedToLoan,
+            principalPaid,
+            profitPaid,
+            remainingPrincipal: newRemainingPrincipal,
+            remainingProfit: newRemainingProfit,
+            balanceRemaining: newBalance,
+            isLoanCleared,
+          });
+        }
+
+        const currentOutstanding = Number(currentSummary.outstandingLoans || 0);
+        const newOutstanding = this.roundCurrency(Math.max(0, currentOutstanding - totalAppliedToLoans));
+
+        currentSummary.availableTreasuryCash = after;
+        currentSummary.outstandingLoans = newOutstanding;
+        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + repaymentAmount);
+        currentSummary.totalInterestEarned = this.roundCurrency((currentSummary.totalInterestEarned || 0) + totalProfitPaid);
+        currentSummary.totalAssets = this.roundCurrency(after + newOutstanding);
+
+        if (clearedCount > 0) {
+          currentSummary.clearedLoans = (currentSummary.clearedLoans || 0) + clearedCount;
+          currentSummary.approvedLoans = Math.max(0, (currentSummary.approvedLoans || clearedCount) - clearedCount);
+        }
+        currentSummary.lastUpdated = Timestamp.now();
+
+        const configActiveLoans = this.roundCurrency(
+          Math.max(0, Number(currentConfig.activeLoans || 0) - totalAppliedToLoans)
+        );
+        const nextNumActiveLoans = Math.max(
+          0,
+          Number(currentConfig.numActiveLoans ?? activeLoans.length) - clearedCount
+        );
+
+        const nextRemainingLoan = activeLoans.find((item) => !clearedLoanIds.has(item.id)) || null;
+
+        let profile = memberProfileDoc && memberProfileDoc.exists
+          ? memberProfileDoc.data()
+          : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
+
+        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + repaymentAmount);
+        profile.interestPaid = this.roundCurrency((profile.interestPaid || 0) + totalProfitPaid);
+        profile.outstandingBalance = this.roundCurrency(Math.max(0, (profile.outstandingBalance || 0) - totalAppliedToLoans));
+        profile.activeLoanId = nextRemainingLoan ? nextRemainingLoan.id : null;
+        profile.lastActivity = Timestamp.now();
+        profile.updatedAt = Timestamp.now();
+
+        // --- ALL WRITES AFTER READS ---
+        if (receiptLockRef) {
+          transaction.set(receiptLockRef, {
+            receiptNumber: cleanReceipt,
+            referenceId: cleanRefId || cleanReceipt,
+            loanId: allocations.length > 1 ? 'POOLED' : allocations[0].loanId,
+            loanIds: allocations.map((a) => a.loanId),
+            amount: repaymentAmount,
+            processedAt: Timestamp.now(),
+          });
+        }
+        if (refLockRef) {
+          transaction.set(refLockRef, {
+            receiptNumber: cleanReceipt,
+            referenceId: cleanRefId,
+            loanId: allocations.length > 1 ? 'POOLED' : allocations[0].loanId,
+            loanIds: allocations.map((a) => a.loanId),
+            amount: repaymentAmount,
+            processedAt: Timestamp.now(),
+          });
+        }
+
+        transaction.set(summaryRef, currentSummary, { merge: true });
+
+        transaction.set(configRef, {
+          totalBalance: after,
+          activeLoans: configActiveLoans,
+          totalExpectedBalance: this.roundCurrency(after + configActiveLoans),
+          numActiveLoans: nextNumActiveLoans,
+          lastUpdated: nowMs,
+        }, { merge: true });
+
+        if (memberProfileRef) {
+          transaction.set(memberProfileRef, profile, { merge: true });
+        }
+
+        let runningBefore = before;
+        allocations.forEach((alloc, idx) => {
+          const isLast = idx === allocations.length - 1;
+          const cashPortion = isLast
+            ? this.roundCurrency(alloc.appliedToLoan + remainingCash)
+            : alloc.appliedToLoan;
+          const runningAfter = this.roundCurrency(runningBefore + cashPortion);
+
+          transaction.update(alloc.loanRef, alloc.loanUpdates);
+
+          transaction.set(alloc.repaymentDocRef, {
+            repaymentId: alloc.repaymentDocRef.id,
+            loanId: alloc.loanId,
+            memberId: targetMemberId,
+            memberName: targetMemberName,
+            amount: alloc.appliedToLoan,
+            paidTotalAmount: repaymentAmount,
+            principalPortion: alloc.principalPaid,
+            profitPortion: alloc.profitPaid,
+            paymentMethod,
+            receiptNumber: primaryBatchReceipt,
+            referenceId: referenceId || primaryBatchReceipt,
+            notes,
+            performedBy,
+            createdAt: Timestamp.now(),
+          });
+
+          const ledgerRef = db.collection('ledger').doc();
+          transaction.set(ledgerRef, {
+            ledgerId: ledgerRef.id,
+            transactionType: alloc.isLoanCleared ? 'Loan Clearance' : 'Loan Repayment',
+            relatedDocumentId: alloc.loanId,
+            memberId: targetMemberId,
+            memberName: targetMemberName,
+            performedBy,
+            amount: cashPortion,
+            appliedToLoan: alloc.appliedToLoan,
+            principalPortion: alloc.principalPaid,
+            profitPortion: alloc.profitPaid,
+            treasuryBalanceBefore: runningBefore,
+            treasuryBalanceAfter: runningAfter,
+            receiptNumber: primaryBatchReceipt,
+            paymentMethod,
+            referenceId: alloc.loanId,
+            source: 'Member',
+            notes: allocations.length > 1
+              ? `${notes} (FIFO Allocation ${idx + 1}/${allocations.length} -> Loan #${alloc.loanId})`
+              : notes,
+            date,
+            exactDate,
+            exactTime,
+            serverTimestamp: Timestamp.now(),
+          });
+
+          runningBefore = runningAfter;
+        });
+
+        const allCleared = nextRemainingLoan === null;
+        const formattedPaid = repaymentAmount.toLocaleString('en-KE', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+        const activityRef = db.collection('activities').doc();
+        transaction.set(activityRef, {
+          id: activityRef.id,
+          userId: targetMemberId,
+          userName: targetMemberName,
+          activityType: allCleared ? 'Loan Repayment Completion' : 'Loan Repayment',
+          amount: repaymentAmount,
+          details: allocations.length > 1
+            ? `Paid KES ${formattedPaid} across ${allocations.length} active loans via FIFO (${clearedCount} cleared) (Receipt: ${primaryBatchReceipt})`
+            : (allocations[0].isLoanCleared
+                ? `Completed loan repayment of KES ${formattedPaid}. Loan cleared! (Receipt: ${primaryBatchReceipt})`
+                : `Paid loan instalment of KES ${formattedPaid} (Receipt: ${primaryBatchReceipt})`),
+          timestamp: nowMs,
+          dateStr: exactDate,
+          isTreasuryAction: false,
+        });
+
+        const notifRef = db.collection('notifications').doc();
+        transaction.set(notifRef, {
+          id: notifRef.id,
+          title: 'Loan Repayment',
+          message: allocations.length > 1
+            ? `${targetMemberName} repaid KES ${formattedPaid} across ${allocations.length} loans (${clearedCount} cleared).`
+            : `${targetMemberName} repaid KES ${formattedPaid} towards their loan.`,
+          timestamp: nowMs,
+          senderName: targetMemberName,
+          type: 'loan_repayment',
+        });
+
+        const auditRef = db.collection('audit_logs').doc();
+        transaction.set(auditRef, {
+          action: allocations.length > 1 ? 'POOLED_LOAN_REPAYMENT_RECORDED' : 'LOAN_REPAYMENT_RECORDED',
+          performedBy,
+          targetMember: targetMemberId,
+          targetDocument: `repayments/${allocations[0].repaymentDocRef.id}`,
+          timestamp: Timestamp.now(),
+          result: 'SUCCESS',
+          details: {
+            repaymentAmount,
+            totalAppliedToLoans,
+            totalPrincipalPaid,
+            totalProfitPaid,
+            clearedCount,
+            treasuryBalanceAfter: after,
+            allocations: allocations.map((a) => ({
+              loanId: a.loanId,
+              appliedToLoan: a.appliedToLoan,
+              principalPaid: a.principalPaid,
+              profitPaid: a.profitPaid,
+              remainingPrincipal: a.remainingPrincipal,
+              remainingProfit: a.remainingProfit,
+              balanceRemaining: a.balanceRemaining,
+              isLoanCleared: a.isLoanCleared,
+            })),
+          },
+        });
+
+        const firstAlloc = allocations[0];
+        return {
+          success: true,
+          repaymentId: firstAlloc.repaymentDocRef.id,
+          receiptNumber: primaryBatchReceipt,
+          amount: repaymentAmount,
+          totalAppliedToLoans,
+          principalPaid: totalPrincipalPaid,
+          profitPaid: totalProfitPaid,
+          remainingPrincipal: firstAlloc.remainingPrincipal,
+          remainingProfit: firstAlloc.remainingProfit,
+          balanceRemaining: firstAlloc.balanceRemaining,
+          isLoanCleared: allCleared,
+          clearedCount,
+          treasuryBalanceAfter: after,
+          allocations: allocations.map((a) => ({
+            loanId: a.loanId,
+            appliedToLoan: a.appliedToLoan,
+            principalPaid: a.principalPaid,
+            profitPaid: a.profitPaid,
+            remainingPrincipal: a.remainingPrincipal,
+            remainingProfit: a.remainingProfit,
+            balanceRemaining: a.balanceRemaining,
+            isLoanCleared: a.isLoanCleared,
+          })),
+        };
+      });
+    } catch (error) {
+      logger.error(`[FINANCIAL CORE ERROR] recordPooledLoanRepayment failed: ${error.message}`);
       throw error;
     }
   }

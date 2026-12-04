@@ -1294,11 +1294,8 @@ fun RepaymentDialog(
     val remainingPrincipal = loan.effectiveRemainingPrincipal
     val remainingProfit = loan.effectiveRemainingProfit
     val totalDue = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
-    val formattedPrefill = if (totalDue % 1.0 == 0.0) {
-        String.format(Locale.US, "%.0f", totalDue)
-    } else {
-        String.format(Locale.US, "%.2f", totalDue)
-    }
+    val ceilTotalDue = kotlin.math.ceil(totalDue).coerceAtLeast(1.0)
+    val formattedPrefill = String.format(Locale.US, "%.0f", ceilTotalDue)
     var amountText by remember { mutableStateOf(formattedPrefill) }
     var paymentMethod by remember { mutableStateOf("M-PESA") }
     var receiptNumber by remember { mutableStateOf("") }
@@ -1378,6 +1375,10 @@ fun RepaymentDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val parsedRepayAmount = amountText.toDoubleOrNull()
+                    val ceilRepayAmount = parsedRepayAmount?.let { kotlin.math.ceil(it) }
+                    val hasRepayDecimals = parsedRepayAmount != null && parsedRepayAmount > 0.0 && ceilRepayAmount != null && ceilRepayAmount != parsedRepayAmount
+
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = {
@@ -1386,7 +1387,7 @@ fun RepaymentDialog(
                         },
                         label = { Text("Repayment Amount") },
                         placeholder = { Text("Enter KES amount") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         isError = inputError != null,
                         modifier = Modifier
@@ -1403,6 +1404,20 @@ fun RepaymentDialog(
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    } else if (hasRepayDecimals && ceilRepayAmount != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFF0061A4).copy(alpha = 0.08f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Will be charged as KES ${String.format(Locale.US, "%,.0f", ceilRepayAmount)} (rounded up to nearest whole shilling for M-Pesa)",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFF0061A4),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1481,10 +1496,11 @@ fun RepaymentDialog(
 
                         Button(
                             onClick = {
-                                val amount = amountText.toDoubleOrNull()
-                                if (amount == null || amount <= 0) {
-                                    inputError = "Please enter a valid amount."
-                                } else if (amount > totalDue + 0.01) {
+                                val parsed = amountText.toDoubleOrNull()
+                                val roundedAmount = parsed?.let { kotlin.math.ceil(it) }
+                                if (roundedAmount == null || roundedAmount.isNaN() || roundedAmount.isInfinite() || roundedAmount < 1.0) {
+                                    inputError = "Please enter a valid amount of at least Ksh 1."
+                                } else if (roundedAmount > ceilTotalDue) {
                                     inputError = "Amount exceeds outstanding balance."
                                 } else {
                                     if (paymentMethod == "M-PESA" && currentUser.role != "Treasurer" && currentUser.role != "Admin") {
@@ -1493,10 +1509,10 @@ fun RepaymentDialog(
                                         coroutineScope.launch {
                                             delay(2000) // Simulated STK Push delay
                                             isMpesaProcessing = false
-                                            onSubmit(amount, paymentMethod, receiptNumber.ifBlank { "STK_" + System.currentTimeMillis().toString().takeLast(6) })
+                                            onSubmit(roundedAmount, paymentMethod, receiptNumber.ifBlank { "STK_" + System.currentTimeMillis().toString().takeLast(6) })
                                         }
                                     } else {
-                                        onSubmit(amount, paymentMethod, receiptNumber)
+                                        onSubmit(roundedAmount, paymentMethod, receiptNumber)
                                     }
                                 }
                             },

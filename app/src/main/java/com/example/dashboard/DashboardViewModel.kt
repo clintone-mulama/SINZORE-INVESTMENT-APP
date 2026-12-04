@@ -639,7 +639,8 @@ class DashboardViewModel(
             )
             return
         }
-        if (amount < 1.0 || amount.isNaN() || amount.isInfinite()) {
+        val roundedAmount = kotlin.math.ceil(amount)
+        if (roundedAmount < 1.0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
             _contributionPaymentState.value = ContributionPaymentState.Failed(
                 amount = amount,
                 phoneNumber = phoneNumber,
@@ -650,13 +651,13 @@ class DashboardViewModel(
 
         stopContributionTracking()
         _contributionPaymentState.value = ContributionPaymentState.Dispatching(
-            amount = amount,
+            amount = roundedAmount,
             phoneNumber = phoneNumber
         )
 
         contributionJob = viewModelScope.launch {
             val response = com.example.payments.DarajaService.initiateStkPush(
-                amount = amount,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
                 type = "CONTRIBUTION",
                 accountReference = "SinzoreFund",
@@ -669,7 +670,7 @@ class DashboardViewModel(
 
             if (!response.isSuccessful) {
                 _contributionPaymentState.value = ContributionPaymentState.Failed(
-                    amount = amount,
+                    amount = roundedAmount,
                     phoneNumber = phoneNumber,
                     errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                         resultCode = null,
@@ -684,7 +685,7 @@ class DashboardViewModel(
             val backendTxId = response.transactionId
 
             _contributionPaymentState.value = ContributionPaymentState.WaitingForConfirmation(
-                amount = amount,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
                 transactionId = backendTxId,
                 checkoutRequestId = checkoutReqId,
@@ -712,7 +713,7 @@ class DashboardViewModel(
                                 if (status == "SUCCESS" || rawResultCode == "0") {
                                     stopContributionTracking()
                                     _contributionPaymentState.value = ContributionPaymentState.Success(
-                                        amount = amount,
+                                        amount = roundedAmount,
                                         phoneNumber = phoneNumber,
                                         receiptNumber = receipt
                                     )
@@ -721,7 +722,7 @@ class DashboardViewModel(
                                 ) {
                                     stopContributionTracking()
                                     _contributionPaymentState.value = ContributionPaymentState.Failed(
-                                        amount = amount,
+                                        amount = roundedAmount,
                                         phoneNumber = phoneNumber,
                                         errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                                             resultCode = rawResultCode,
@@ -777,14 +778,14 @@ class DashboardViewModel(
                     if (queryResult.isSuccessful) {
                         stopContributionTracking()
                         _contributionPaymentState.value = ContributionPaymentState.Success(
-                            amount = amount,
+                            amount = roundedAmount,
                             phoneNumber = phoneNumber,
                             receiptNumber = queryResult.mpesaReceiptNumber
                         )
                     } else {
                         stopContributionTracking()
                         _contributionPaymentState.value = ContributionPaymentState.Failed(
-                            amount = amount,
+                            amount = roundedAmount,
                             phoneNumber = phoneNumber,
                             errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                                 resultCode = queryResult.resultCode,
@@ -819,7 +820,7 @@ class DashboardViewModel(
             if (isActive && _contributionPaymentState.value is ContributionPaymentState.WaitingForConfirmation) {
                 stopContributionTracking()
                 _contributionPaymentState.value = ContributionPaymentState.Failed(
-                    amount = amount,
+                    amount = roundedAmount,
                     phoneNumber = phoneNumber,
                     errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your balance will update shortly once Safaricom confirms."
                 )
@@ -837,7 +838,8 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
+        val roundedAmount = kotlin.math.ceil(amount)
+        if (roundedAmount <= 0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
             onFailure("Please enter a valid amount greater than zero.")
             return
         }
@@ -845,7 +847,7 @@ class DashboardViewModel(
         viewModelScope.launch {
             // 1. Dispatch production M-Pesa STK Push via authenticated Render backend
             val response = com.example.payments.DarajaService.initiateStkPush(
-                amount = amount,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
                 type = "CONTRIBUTION",
                 accountReference = "SinzoreFund",
@@ -901,64 +903,88 @@ class DashboardViewModel(
         }
     }
 
-    fun checkActiveLoan(onSuccess: (com.example.models.Loan?) -> Unit, onFailure: (String) -> Unit) {
+    fun checkActiveLoans(onSuccess: (List<com.example.models.Loan>) -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
             onFailure("User profile is not loaded.")
             return
         }
 
-        fun pickActiveLoan(docs: List<com.google.firebase.firestore.DocumentSnapshot>): com.example.models.Loan? {
-            return docs.mapNotNull { doc ->
-                try {
-                    doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
-                } catch (e: Exception) {
-                    null
-                }
-            }.firstOrNull {
-                val statusUpper = it.effectiveStatus
-                (statusUpper == "APPROVED" || statusUpper == "DISBURSED") && it.remainingBalance > 0.01
+        fun resolveLoanTimestampMs(loan: com.example.models.Loan): Long {
+            return when {
+                loan.createdAtLong > 0L -> loan.createdAtLong
+                loan.dateSubmitted != null -> loan.dateSubmitted.time
+                loan.approvedAt != null -> loan.approvedAt.time
+                loan.firestoreServerTimestamp != null -> loan.firestoreServerTimestamp.time
+                else -> Long.MAX_VALUE
             }
         }
 
-        firestore.collection("loans")
-            .whereEqualTo("userId", user.uid)
-            .get(com.google.firebase.firestore.Source.SERVER)
-            .addOnSuccessListener { querySnapshot ->
-                val activeLoan = pickActiveLoan(querySnapshot.documents)
-                if (activeLoan != null) {
-                    onSuccess(activeLoan)
-                } else {
-                    firestore.collection("loans")
-                        .whereEqualTo("applicantId", user.uid)
-                        .get(com.google.firebase.firestore.Source.SERVER)
-                        .addOnSuccessListener { querySnapshot2 ->
-                            val activeLoan2 = pickActiveLoan(querySnapshot2.documents)
-                            if (activeLoan2 != null) {
-                                onSuccess(activeLoan2)
-                            } else {
-                                firestore.collection("loans")
-                                    .whereEqualTo("memberId", user.uid)
-                                    .get(com.google.firebase.firestore.Source.SERVER)
-                                    .addOnSuccessListener { querySnapshot3 ->
-                                        onSuccess(pickActiveLoan(querySnapshot3.documents))
-                                    }
-                                    .addOnFailureListener { e ->
-                                        onFailure("Failed to retrieve loans: ${e.localizedMessage}")
-                                    }
+        viewModelScope.launch {
+            try {
+                val fields = listOf("userId", "applicantId", "memberId", "applicantUid")
+                val snapshots = fields.map { field ->
+                    try {
+                        firestore.collection("loans")
+                            .whereEqualTo(field, user.uid)
+                            .get(com.google.firebase.firestore.Source.SERVER)
+                            .await()
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+
+                if (snapshots.all { it == null }) {
+                    onFailure("Failed to retrieve active loans. Please check your connection and try again.")
+                    return@launch
+                }
+
+                val deduped = linkedMapOf<String, com.example.models.Loan>()
+                for (snap in snapshots) {
+                    if (snap == null) continue
+                    for (doc in snap.documents) {
+                        if (!deduped.containsKey(doc.id)) {
+                            val parsed = try {
+                                doc.toObject(com.example.models.Loan::class.java)?.copy(id = doc.id)
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (parsed != null) {
+                                val statusUpper = parsed.effectiveStatus
+                                if ((statusUpper == "APPROVED" || statusUpper == "DISBURSED") && parsed.remainingBalance > 0.01) {
+                                    deduped[doc.id] = parsed
+                                }
                             }
                         }
-                        .addOnFailureListener { e ->
-                            onFailure("Failed to retrieve loans: ${e.localizedMessage}")
-                        }
+                    }
                 }
-            }
-            .addOnFailureListener { e ->
+
+                val fifoSorted = deduped.values.sortedWith(
+                    compareBy<com.example.models.Loan> { resolveLoanTimestampMs(it) }.thenBy { it.id }
+                )
+                onSuccess(fifoSorted)
+            } catch (e: Exception) {
                 onFailure("Failed to retrieve loans: ${e.localizedMessage}")
             }
+        }
+    }
+
+    fun checkActiveLoan(onSuccess: (com.example.models.Loan?) -> Unit, onFailure: (String) -> Unit) {
+        checkActiveLoans(
+            onSuccess = { loans -> onSuccess(loans.firstOrNull()) },
+            onFailure = onFailure
+        )
     }
 
     fun startRepaymentPayment(
         loan: com.example.models.Loan,
+        amount: Double,
+        phoneNumber: String
+    ) {
+        startRepaymentPayment(listOf(loan), amount, phoneNumber)
+    }
+
+    fun startRepaymentPayment(
+        loans: List<com.example.models.Loan>,
         amount: Double,
         phoneNumber: String
     ) {
@@ -970,49 +996,63 @@ class DashboardViewModel(
             return
         }
 
+        if (loans.isEmpty()) {
+            _repaymentPaymentState.value = RepaymentPaymentState.Failed(
+                loanId = "",
+                amount = amount,
+                phoneNumber = phoneNumber,
+                errorMessage = "No active loan selected for repayment."
+            )
+            return
+        }
+
+        val targetLoanId = if (loans.size > 1) "POOLED" else loans.first().id
+
         val user = currentUser ?: run {
             _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                loanId = loan.id,
+                loanId = targetLoanId,
                 amount = amount,
                 phoneNumber = phoneNumber,
                 errorMessage = "User profile is not loaded. Please try again."
             )
             return
         }
-        if (amount < 1.0 || amount.isNaN() || amount.isInfinite()) {
+        val roundedAmount = kotlin.math.ceil(amount)
+        if (roundedAmount < 1.0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
             _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                loanId = loan.id,
+                loanId = targetLoanId,
                 amount = amount,
                 phoneNumber = phoneNumber,
                 errorMessage = "Please enter a valid repayment amount of at least Ksh 1."
             )
             return
         }
-        val remaining = loan.remainingBalance
-        if (amount > remaining + 0.01) {
+        val remaining = loans.sumOf { it.remainingBalance }
+        val maxPayable = kotlin.math.ceil(remaining)
+        if (roundedAmount > maxPayable) {
             _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                loanId = loan.id,
-                amount = amount,
+                loanId = targetLoanId,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
-                errorMessage = "Repayment amount KES ${String.format("%,.2f", amount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}."
+                errorMessage = "Repayment amount KES ${String.format("%,.0f", roundedAmount)} exceeds total outstanding loan balance of KES ${String.format("%,.2f", remaining)}."
             )
             return
         }
 
         stopRepaymentTracking()
         _repaymentPaymentState.value = RepaymentPaymentState.Dispatching(
-            loanId = loan.id,
-            amount = amount,
+            loanId = targetLoanId,
+            amount = roundedAmount,
             phoneNumber = phoneNumber
         )
 
         repaymentJob = viewModelScope.launch {
             val response = com.example.payments.DarajaService.initiateStkPush(
-                amount = amount,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
                 type = "REPAYMENT",
-                loanId = loan.id,
-                accountReference = "SinzoreLoan",
+                loanId = targetLoanId,
+                accountReference = if (loans.size > 1) "SinzoreLoans" else "SinzoreLoan",
                 transactionDesc = "LoanRepay",
                 memberId = user.uid,
                 memberName = user.fullName
@@ -1022,8 +1062,8 @@ class DashboardViewModel(
 
             if (!response.isSuccessful) {
                 _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                    loanId = loan.id,
-                    amount = amount,
+                    loanId = targetLoanId,
+                    amount = roundedAmount,
                     phoneNumber = phoneNumber,
                     errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                         resultCode = null,
@@ -1038,8 +1078,8 @@ class DashboardViewModel(
             val backendTxId = response.transactionId
 
             _repaymentPaymentState.value = RepaymentPaymentState.WaitingForConfirmation(
-                loanId = loan.id,
-                amount = amount,
+                loanId = targetLoanId,
+                amount = roundedAmount,
                 phoneNumber = phoneNumber,
                 transactionId = backendTxId,
                 checkoutRequestId = checkoutReqId,
@@ -1067,8 +1107,8 @@ class DashboardViewModel(
                                 if (status == "SUCCESS" || rawResultCode == "0") {
                                     stopRepaymentTracking()
                                     _repaymentPaymentState.value = RepaymentPaymentState.Success(
-                                        loanId = loan.id,
-                                        amount = amount,
+                                        loanId = targetLoanId,
+                                        amount = roundedAmount,
                                         phoneNumber = phoneNumber,
                                         receiptNumber = receipt
                                     )
@@ -1077,8 +1117,8 @@ class DashboardViewModel(
                                 ) {
                                     stopRepaymentTracking()
                                     _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                                        loanId = loan.id,
-                                        amount = amount,
+                                        loanId = targetLoanId,
+                                        amount = roundedAmount,
                                         phoneNumber = phoneNumber,
                                         errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                                             resultCode = rawResultCode,
@@ -1134,16 +1174,16 @@ class DashboardViewModel(
                     if (queryResult.isSuccessful) {
                         stopRepaymentTracking()
                         _repaymentPaymentState.value = RepaymentPaymentState.Success(
-                            loanId = loan.id,
-                            amount = amount,
+                            loanId = targetLoanId,
+                            amount = roundedAmount,
                             phoneNumber = phoneNumber,
                             receiptNumber = queryResult.mpesaReceiptNumber
                         )
                     } else {
                         stopRepaymentTracking()
                         _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                            loanId = loan.id,
-                            amount = amount,
+                            loanId = targetLoanId,
+                            amount = roundedAmount,
                             phoneNumber = phoneNumber,
                             errorMessage = com.example.payments.DarajaService.mapFailureMessage(
                                 resultCode = queryResult.resultCode,
@@ -1178,8 +1218,8 @@ class DashboardViewModel(
             if (isActive && _repaymentPaymentState.value is RepaymentPaymentState.WaitingForConfirmation) {
                 stopRepaymentTracking()
                 _repaymentPaymentState.value = RepaymentPaymentState.Failed(
-                    loanId = loan.id,
-                    amount = amount,
+                    loanId = targetLoanId,
+                    amount = roundedAmount,
                     phoneNumber = phoneNumber,
                     errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your loan balance will update shortly once Safaricom confirms."
                 )
@@ -1715,6 +1755,7 @@ class DashboardViewModel(
             transaction.update(loanRef, mapOf(
                 "status" to "DENIED",
                 "denialReason" to reason.trim(),
+                "deniedReason" to reason.trim(),
                 "deniedBy" to user.fullName,
                 "deniedAt" to Date(),
                 "deniedExactDate" to exactDateStr,
@@ -1730,7 +1771,7 @@ class DashboardViewModel(
                 userName = user.fullName,
                 activityType = "Loan Denial",
                 amount = principal,
-                details = "Treasurer ${user.fullName} denied loan of KES ${String.format("%,.2f", principal)} for $applicantName. Reason: ${reason.trim()}",
+                details = "Treasurer ${user.fullName} rejected loan request of KES ${String.format("%,.2f", principal)} for $applicantName. Reason: ${reason.trim()}",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,
@@ -1739,8 +1780,8 @@ class DashboardViewModel(
             transaction.set(treasuryActivityDocRef, treasuryActivity)
         }.addOnSuccessListener {
             addNotification(
-                title = "Loan Denied",
-                message = "Treasurer ${user.fullName} denied a loan of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName. Reason: ${reason.trim()}",
+                title = "Loan Request Rejected",
+                message = "Treasurer ${user.fullName} rejected the loan request of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName. Reason: ${reason.trim()}",
                 type = "loan_decision",
                 senderName = user.fullName
             )

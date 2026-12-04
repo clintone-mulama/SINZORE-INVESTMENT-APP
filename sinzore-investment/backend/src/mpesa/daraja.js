@@ -153,8 +153,12 @@ class DarajaClient {
       throw new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
     }
 
-    const roundedAmount = Math.round(Number(amount));
-    if (!Number.isFinite(roundedAmount) || roundedAmount < 1) {
+    const rawAmount = Number(amount);
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      throw new Error('STK Push amount must be a positive number of at least KES 1');
+    }
+    const roundedAmount = Math.ceil(rawAmount);
+    if (roundedAmount < 1) {
       throw new Error('STK Push amount must be at least KES 1');
     }
 

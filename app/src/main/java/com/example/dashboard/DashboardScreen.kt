@@ -277,7 +277,7 @@ fun DashboardSuccessState(
     var stkPhone by remember { mutableStateOf("") }
     
     var showRepayLoanDialog by remember { mutableStateOf(false) }
-    var activeLoanToRepay by remember { mutableStateOf<com.example.models.Loan?>(null) }
+    var activeLoansToRepay by remember { mutableStateOf<List<com.example.models.Loan>>(emptyList()) }
     val repaymentPaymentState by viewModel.repaymentPaymentState.collectAsState()
     var isCheckingActiveLoan by remember { mutableStateOf(false) }
 
@@ -625,12 +625,12 @@ fun DashboardSuccessState(
             } else if (destination == "repay_loan") {
                 if (!isCheckingActiveLoan) {
                     isCheckingActiveLoan = true
-                    viewModel.checkActiveLoan(
-                        onSuccess = { loan ->
+                    viewModel.checkActiveLoans(
+                        onSuccess = { loans ->
                             isCheckingActiveLoan = false
-                            if (loan != null) {
+                            if (loans.isNotEmpty()) {
                                 viewModel.resetRepaymentPaymentState()
-                                activeLoanToRepay = loan
+                                activeLoansToRepay = loans
                                 showRepayLoanDialog = true
                             } else {
                                 android.widget.Toast.makeText(context, "You have no active loan to repay.", android.widget.Toast.LENGTH_LONG).show()
@@ -833,10 +833,10 @@ fun DashboardSuccessState(
             )
         }
 
-        if (showRepayLoanDialog && activeLoanToRepay != null) {
+        if (showRepayLoanDialog && activeLoansToRepay.isNotEmpty()) {
             RepayLoanDialog(
                 user = user,
-                loan = activeLoanToRepay!!,
+                loans = activeLoansToRepay,
                 paymentState = repaymentPaymentState,
                 onDismiss = {
                     viewModel.resetRepaymentPaymentState()
@@ -862,7 +862,7 @@ fun DashboardSuccessState(
                         else -> phone
                     }
                     viewModel.startRepaymentPayment(
-                        loan = activeLoanToRepay!!,
+                        loans = activeLoansToRepay,
                         amount = amount,
                         phoneNumber = formattedPhone
                     )
@@ -2214,6 +2214,10 @@ fun MakeContributionDialog(
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
+                                val parsedContribution = amountText.toDoubleOrNull()
+                                val ceilContribution = parsedContribution?.let { kotlin.math.ceil(it) }
+                                val hasContributionDecimals = parsedContribution != null && parsedContribution > 0.0 && ceilContribution != null && ceilContribution != parsedContribution
+
                                 OutlinedTextField(
                                     value = amountText,
                                     onValueChange = {
@@ -2223,7 +2227,7 @@ fun MakeContributionDialog(
                                     enabled = !isDispatching,
                                     label = { Text("Contribution Amount (Ksh)") },
                                     placeholder = { Text("Enter amount, min Ksh 1") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     isError = inputError != null,
                                     modifier = Modifier.fillMaxWidth().testTag("contribution_amount_input"),
@@ -2238,6 +2242,20 @@ fun MakeContributionDialog(
                                         style = MaterialTheme.typography.bodySmall,
                                         modifier = Modifier.fillMaxWidth()
                                     )
+                                } else if (hasContributionDecimals && ceilContribution != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", ceilContribution)} (rounded up to nearest whole shilling for M-Pesa)",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
 
                                 Spacer(modifier = Modifier.height(12.dp))
@@ -2311,10 +2329,11 @@ fun MakeContributionDialog(
 
                                     Button(
                                         onClick = {
-                                            val amount = amountText.toDoubleOrNull()
+                                            val parsed = amountText.toDoubleOrNull()
+                                            val roundedAmount = parsed?.let { kotlin.math.ceil(it) }
                                             val phone = phoneText.trim()
 
-                                            val isAmountValid = amount != null && amount >= 1.0
+                                            val isAmountValid = roundedAmount != null && roundedAmount >= 1.0 && !roundedAmount.isNaN() && !roundedAmount.isInfinite()
                                             val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
 
                                             if (!isAmountValid) {
@@ -2324,8 +2343,8 @@ fun MakeContributionDialog(
                                                 phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
                                             }
 
-                                            if (isAmountValid && isPhoneValid && amount != null) {
-                                                onSubmit(amount, phone)
+                                            if (isAmountValid && isPhoneValid && roundedAmount != null) {
+                                                onSubmit(roundedAmount, phone)
                                             }
                                         },
                                         enabled = !isDispatching,
@@ -2784,7 +2803,7 @@ fun StkPushSimulationDialog(
 @Composable
 fun RepayLoanDialog(
     user: User,
-    loan: com.example.models.Loan,
+    loans: List<com.example.models.Loan>,
     paymentState: RepaymentPaymentState,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
@@ -2797,9 +2816,20 @@ fun RepayLoanDialog(
     var inputError by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
 
-    val remainingPrincipal = loan.effectiveRemainingPrincipal
-    val remainingProfit = loan.effectiveRemainingProfit
+    val isMultiLoan = loans.size > 1
+    val totalLoanRepayable = kotlin.math.round(loans.sumOf { it.effectiveTotalRepayment } * 100.0) / 100.0
+    val totalPaidSoFar = kotlin.math.round(loans.sumOf { it.totalPaid } * 100.0) / 100.0
+    val remainingPrincipal = kotlin.math.round(loans.sumOf { it.effectiveRemainingPrincipal } * 100.0) / 100.0
+    val remainingProfit = kotlin.math.round(loans.sumOf { it.effectiveRemainingProfit } * 100.0) / 100.0
     val remaining = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
+    val clearFullPayable = kotlin.math.ceil(remaining).coerceAtLeast(1.0)
+    val hasClearDecimals = remaining > 0.0 && clearFullPayable != remaining
+    val overallProgress = if (totalLoanRepayable > 0.0) {
+        ((totalLoanRepayable - remaining) / totalLoanRepayable).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
     val isDispatching = paymentState is RepaymentPaymentState.Dispatching
     val isWaiting = paymentState is RepaymentPaymentState.WaitingForConfirmation
     val isBusy = isDispatching || isWaiting
@@ -2857,9 +2887,10 @@ fun RepayLoanDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Repay Outstanding Loan",
+                                        text = if (isMultiLoan) "Repay Outstanding Loans (${loans.size})" else "Repay Outstanding Loan",
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
                                         onClick = onDismiss,
@@ -2887,7 +2918,7 @@ fun RepayLoanDialog(
                                         modifier = Modifier.padding(16.dp)
                                     ) {
                                         Text(
-                                            text = "LOAN REPAYMENT STATUS",
+                                            text = if (isMultiLoan) "POOLED LOAN REPAYMENT STATUS" else "LOAN REPAYMENT STATUS",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
                                             color = Color(0xFF0061A4)
                                         )
@@ -2898,12 +2929,12 @@ fun RepayLoanDialog(
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Text(
-                                                text = "Total Loan Repayable:",
+                                                text = if (isMultiLoan) "Total Pooled Repayable:" else "Total Loan Repayable:",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
                                             Text(
-                                                text = "Ksh ${String.format("%,.2f", loan.effectiveTotalRepayment)}",
+                                                text = "Ksh ${String.format("%,.2f", totalLoanRepayable)}",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
@@ -2921,7 +2952,7 @@ fun RepayLoanDialog(
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                             )
                                             Text(
-                                                text = "Ksh ${String.format("%,.2f", loan.totalPaid)}",
+                                                text = "Ksh ${String.format("%,.2f", totalPaidSoFar)}",
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = Color(0xFF0061A4)
                                             )
@@ -2983,10 +3014,39 @@ fun RepayLoanDialog(
                                             )
                                         }
 
+                                        if (isMultiLoan) {
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            HorizontalDivider(color = Color(0xFF0061A4).copy(alpha = 0.12f))
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = "ACTIVE LOANS (SETTLED OLDEST FIRST - FIFO):",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = Color(0xFF0061A4)
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            loans.forEachIndexed { idx, item ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = if (idx == 0) "Loan #${idx + 1} (Oldest)" else "Loan #${idx + 1}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                                    )
+                                                    Text(
+                                                        text = "Ksh ${String.format("%,.2f", item.remainingBalance)}",
+                                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+
                                         Spacer(modifier = Modifier.height(16.dp))
 
                                         LinearProgressIndicator(
-                                            progress = { loan.progressPercentage },
+                                            progress = { overallProgress },
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(8.dp)
@@ -2998,7 +3058,7 @@ fun RepayLoanDialog(
                                         Spacer(modifier = Modifier.height(6.dp))
 
                                         Text(
-                                            text = "${(loan.progressPercentage * 100).toInt()}% Repaid",
+                                            text = "${(overallProgress * 100).toInt()}% Repaid",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = Color(0xFF0061A4),
                                             modifier = Modifier.align(Alignment.End)
@@ -3042,7 +3102,11 @@ fun RepayLoanDialog(
                                             modifier = Modifier.fillMaxSize().padding(8.dp)
                                         ) {
                                             Text(
-                                                text = "Clear Full Loan\nKsh ${String.format("%,.2f", remaining)}",
+                                                text = if (isMultiLoan) {
+                                                    "Clear All Loans\nKsh ${String.format("%,.0f", clearFullPayable)}"
+                                                } else {
+                                                    "Clear Full Loan\nKsh ${String.format("%,.0f", clearFullPayable)}"
+                                                },
                                                 textAlign = TextAlign.Center,
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = if (isClearEntireLoan) Color(0xFF0061A4) else MaterialTheme.colorScheme.onSurface
@@ -3091,7 +3155,7 @@ fun RepayLoanDialog(
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
                                             Text(
-                                                text = "FULL LOAN SETTLEMENT BREAKDOWN",
+                                                text = if (isMultiLoan) "FULL POOLED SETTLEMENT BREAKDOWN" else "FULL LOAN SETTLEMENT BREAKDOWN",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
                                                 color = Color(0xFF0061A4)
                                             )
@@ -3101,10 +3165,30 @@ fun RepayLoanDialog(
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            if (hasClearDecimals) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", clearFullPayable)} (rounded up to nearest whole shilling for M-Pesa)",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color(0xFF0061A4)
+                                                )
+                                            }
+                                            if (isMultiLoan) {
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = "Settled in FIFO order (oldest active loan first).",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                                                )
+                                            }
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(12.dp))
                                 } else {
+                                    val parsedCustom = customAmountText.toDoubleOrNull()
+                                    val ceilCustom = parsedCustom?.let { kotlin.math.ceil(it) }
+                                    val hasCustomDecimals = parsedCustom != null && parsedCustom > 0.0 && ceilCustom != null && ceilCustom != parsedCustom
+
                                     OutlinedTextField(
                                         value = customAmountText,
                                         onValueChange = {
@@ -3114,7 +3198,7 @@ fun RepayLoanDialog(
                                         enabled = !isDispatching,
                                         label = { Text("Installment Amount (Ksh)") },
                                         placeholder = { Text("Enter amount to pay") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         isError = inputError != null,
                                         modifier = Modifier.fillMaxWidth().testTag("repay_amount_input"),
@@ -3129,6 +3213,20 @@ fun RepayLoanDialog(
                                             style = MaterialTheme.typography.bodySmall,
                                             modifier = Modifier.fillMaxWidth()
                                         )
+                                    } else if (hasCustomDecimals && ceilCustom != null) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "Will be charged as KES ${String.format(Locale.getDefault(), "%,.0f", ceilCustom)} (rounded up to nearest whole shilling for M-Pesa)",
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.height(12.dp))
@@ -3174,7 +3272,11 @@ fun RepayLoanDialog(
                                     ) {
                                         Icon(imageVector = Icons.Default.Info, contentDescription = "Info", tint = Color(0xFF0061A4), modifier = Modifier.size(16.dp))
                                         Text(
-                                            text = "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this loan repayment securely.",
+                                            text = if (isMultiLoan) {
+                                                "Submitting sends an M-Pesa STK Push prompt. Payment settles your oldest active loan first (FIFO) and carries overflow to the next loan."
+                                            } else {
+                                                "Submitting sends an M-Pesa STK Push prompt to your phone to authorize this loan repayment securely."
+                                            },
                                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                         )
@@ -3198,14 +3300,19 @@ fun RepayLoanDialog(
 
                                     Button(
                                         onClick = {
-                                            val amount = if (isClearEntireLoan) remaining else customAmountText.toDoubleOrNull()
+                                            val parsedAmount = if (isClearEntireLoan) clearFullPayable else customAmountText.toDoubleOrNull()
+                                            val roundedAmount = parsedAmount?.let { kotlin.math.ceil(it) }
                                             val phone = phoneText.trim()
 
-                                            val isAmountValid = amount != null && amount >= 1.0 && amount <= remaining + 0.01
+                                            val isAmountValid = roundedAmount != null &&
+                                                !roundedAmount.isNaN() &&
+                                                !roundedAmount.isInfinite() &&
+                                                roundedAmount >= 1.0 &&
+                                                roundedAmount <= clearFullPayable
                                             val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
 
                                             if (!isAmountValid) {
-                                                inputError = if (amount != null && amount > remaining) {
+                                                inputError = if (roundedAmount != null && roundedAmount > clearFullPayable) {
                                                     "Amount cannot exceed outstanding balance of Ksh ${String.format("%,.2f", remaining)}"
                                                 } else {
                                                     "Please enter a valid amount of at least Ksh 1."
@@ -3215,8 +3322,8 @@ fun RepayLoanDialog(
                                                 phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
                                             }
 
-                                            if (isAmountValid && isPhoneValid && amount != null) {
-                                                onSubmit(amount, phone)
+                                            if (isAmountValid && isPhoneValid && roundedAmount != null) {
+                                                onSubmit(roundedAmount, phone)
                                             }
                                         },
                                         enabled = !isDispatching,

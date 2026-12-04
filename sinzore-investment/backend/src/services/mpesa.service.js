@@ -106,10 +106,10 @@ class MpesaService {
     const txType = (txData?.transactionType || 'CONTRIBUTION').toUpperCase();
 
     try {
-      if (txType === 'REPAYMENT' && txData?.loanId) {
-        logger.info(`${logPrefix} [FINANCIAL CORE] Recording Loan Repayment for Loan #${txData.loanId}, Amount: Ksh ${txAmount}`);
-        await financialService.recordLoanRepayment({
-          loanId: txData.loanId,
+      if (txType === 'REPAYMENT') {
+        logger.info(`${logPrefix} [FINANCIAL CORE] Recording Pooled FIFO Loan Repayment (Primary Loan: ${txData?.loanId || 'POOLED'}) for ${memberName}, Amount: Ksh ${txAmount}`);
+        await financialService.recordPooledLoanRepayment({
+          primaryLoanId: txData?.loanId && txData.loanId !== 'POOLED' ? txData.loanId : null,
           memberId,
           memberName,
           amount: txAmount,
@@ -178,8 +178,14 @@ class MpesaService {
     const cid = correlationId || this.generateCorrelationId('STK');
     const logPrefix = `[${cid}]`;
 
-    const numericAmount = Number(amount);
-    if (!phoneNumber || isNaN(numericAmount) || numericAmount < 1) {
+    const rawNumeric = Number(amount);
+    if (!phoneNumber || !Number.isFinite(rawNumeric) || rawNumeric <= 0) {
+      const err = new Error('Valid phone number and amount of at least KES 1 are required');
+      err.statusCode = 400;
+      throw err;
+    }
+    const numericAmount = Math.ceil(rawNumeric);
+    if (numericAmount < 1) {
       const err = new Error('Valid phone number and amount of at least KES 1 are required');
       err.statusCode = 400;
       throw err;

@@ -58,9 +58,17 @@ object DarajaService {
         memberName: String? = null
     ): StkResponse = withContext(Dispatchers.IO) {
         try {
+            val roundedAmount = kotlin.math.ceil(amount)
+            if (roundedAmount < 1.0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
+                return@withContext StkResponse(
+                    isSuccessful = false,
+                    message = "Please enter a valid amount of at least Ksh 1."
+                )
+            }
+
             val request = StkPushRequest(
                 phoneNumber = phoneNumber,
-                amount = amount,
+                amount = roundedAmount,
                 accountReference = accountReference,
                 transactionDesc = transactionDesc,
                 type = type,
