@@ -33,7 +33,9 @@ import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.GlassStatusBadge
+import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.dashboard.rememberSanitizedDetails
@@ -54,8 +56,10 @@ import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -146,84 +150,86 @@ fun ReportsScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MidnightBackground,
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = if (isGeneralReport) "Full Report" else selectedReport?.label ?: "Reports",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText
-                        )
-                    },
-                    navigationIcon = {
-                        if (selectedReport != null || isGeneralReport) {
-                            IconButton(onClick = {
-                                selectedReport = null
-                                isGeneralReport = false
-                            }, modifier = Modifier.testTag("reports_back_button")) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back to Menu",
-                                    tint = PrimaryText
-                                )
-                            }
-                        } else if (onBack != null) {
-                            IconButton(onClick = onBack, modifier = Modifier.testTag("reports_back_button")) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Go Back",
-                                    tint = PrimaryText
-                                )
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SurfaceContainerLow,
-                        titleContentColor = PrimaryText,
-                        navigationIconContentColor = PrimaryText
-                    )
-                )
-                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
-            }
-        },
-        modifier = modifier.testTag("reports_screen_root")
-    ) { innerPadding ->
+    val headerTitle = if (isGeneralReport) "Full Report" else selectedReport?.label ?: "Reports"
+
+    val reportsBodyContent: @Composable (Modifier) -> Unit = { bodyModifier ->
         Box(
-            modifier = Modifier
+            modifier = bodyModifier
                 .fillMaxSize()
                 .background(MidnightBackground)
-                .padding(innerPadding)
         ) {
             if (selectedReport == null && !isGeneralReport) {
-                // Reports main directory menu
+                // Reports main directory menu matching financial_reports_2.html
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
                         Text(
-                            text = "REPORTS",
-                            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.2.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = FintechBlue,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                            text = "Financial Reports",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = PrimaryText
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HeroTreasuryCard(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
+                                Text(
+                                    text = "SINZORE INVESTMENTS",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = FintechBlue
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "AUDIT PORTFOLIO & STATEMENTS",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    color = SecondaryText
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = "AVAILABLE STATEMENT TYPES",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText
                         )
                     }
 
                     items(ReportType.values()) { type ->
+                        val (wellBg, wellBorder, wellTint) = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
+                            ReportType.LOANS -> Triple(WarmAmberContainer, WarmAmber.copy(alpha = 0.40f), WarmAmber)
+                            ReportType.LEDGER, ReportType.AUDIT -> Triple(SurfaceContainerHighest, GlassBorder, SecondaryText)
+                            else -> Triple(SurfaceContainerHighest, GlassBorder, FintechBlue)
+                        }
+
                         GlassSlabCard(
                             onClick = { selectedReport = type },
                             containerColor = SurfaceContainer,
                             pressedContainerColor = SurfaceContainerHigh,
                             borderColor = GlassBorder,
                             cornerRadius = 16.dp,
-                            elevation = 4.dp,
+                            elevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("report_button_${type.name.lowercase()}")
@@ -236,31 +242,40 @@ fun ReportsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(FintechBlueContainer)
-                                        .border(1.dp, HeroBlueBorder, RoundedCornerShape(12.dp)),
+                                        .size(44.dp)
+                                        .sculptedPillSlab(
+                                            containerColor = wellBg,
+                                            borderColor = wellBorder,
+                                            cornerRadius = 12.dp,
+                                            elevation = 5.dp
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = type.icon,
                                         contentDescription = null,
-                                        tint = FintechBlue,
+                                        tint = wellTint,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(16.dp))
+                                Spacer(modifier = Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = type.label,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
                                         color = PrimaryText
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = type.description,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp
+                                        ),
                                         color = SecondaryText
                                     )
                                 }
@@ -274,7 +289,7 @@ fun ReportsScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
                         HorizontalDivider(color = GlassBorder)
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -508,6 +523,93 @@ fun ReportsScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (onBack != null) {
+        Scaffold(
+            containerColor = MidnightBackground,
+            topBar = {
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = PrimaryText
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (selectedReport != null || isGeneralReport) {
+                                        selectedReport = null
+                                        isGeneralReport = false
+                                    } else {
+                                        onBack()
+                                    }
+                                },
+                                modifier = Modifier.testTag("reports_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Go Back",
+                                    tint = PrimaryText
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = SurfaceContainerLow,
+                            titleContentColor = PrimaryText,
+                            navigationIconContentColor = PrimaryText
+                        )
+                    )
+                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+                }
+            },
+            modifier = modifier.testTag("reports_screen_root")
+        ) { innerPadding ->
+            reportsBodyContent(Modifier.padding(innerPadding))
+        }
+    } else {
+        // Embedded inside DashboardScreen's Scaffold (innerPadding already applied once)
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MidnightBackground)
+                .testTag("reports_screen_root")
+        ) {
+            if (selectedReport != null || isGeneralReport) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceContainerLow)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            selectedReport = null
+                            isGeneralReport = false
+                        },
+                        modifier = Modifier.testTag("reports_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Menu",
+                            tint = PrimaryText
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText
+                    )
+                }
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
+            reportsBodyContent(Modifier.weight(1f))
         }
     }
 }

@@ -37,6 +37,7 @@ import com.example.common.components.GlassSlabCard
 import com.example.common.components.GlassStatusBadge
 import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedPillSlab
 import com.example.models.Loan
 import com.example.models.User
 import com.example.ui.theme.FintechBlue
@@ -210,7 +211,7 @@ fun LoansScreen(
                         HeroTreasuryCard(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 14.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -432,8 +433,8 @@ fun LoansListContent(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 28.dp, top = 4.dp),
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 28.dp, top = 2.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(loans, key = { it.id }) { loan ->
@@ -488,7 +489,7 @@ fun LoanItemCard(
             badgeTone = GlassBadgeTone.BLUE
         }
         "DENIED" -> {
-            statusBg = SoftCoralContainer.copy(alpha = 0.45f)
+            statusBg = SoftCoralContainer
             statusText = SoftCoral
             statusBorder = SoftCoral.copy(alpha = 0.5f)
             badgeTone = GlassBadgeTone.CORAL
@@ -507,7 +508,7 @@ fun LoanItemCard(
         pressedContainerColor = SurfaceContainerHigh,
         borderColor = if (isExpanded) HeroBlueBorder else GlassBorder,
         cornerRadius = 16.dp,
-        elevation = 4.dp,
+        elevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize()
@@ -526,10 +527,13 @@ fun LoanItemCard(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(statusBg)
-                        .border(1.dp, statusBorder, RoundedCornerShape(12.dp))
+                        .size(42.dp)
+                        .sculptedPillSlab(
+                            containerColor = statusBg,
+                            borderColor = statusBorder,
+                            cornerRadius = 12.dp,
+                            elevation = 5.dp
+                        )
                 ) {
                     Text(
                         text = initial,

@@ -38,6 +38,7 @@ import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedHeroSlab
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
@@ -92,15 +93,18 @@ fun LoginScreen(
                 .verticalScroll(scrollState)
                 .testTag("login_screen_root")
         ) {
-            // 1. Brand Header with Animated Glass Logo Emblem
+            // 1. Brand Header with Animated Sculpted Glass Logo Emblem
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(84.dp)
                     .scale(logoScale)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(FintechBlueContainer)
-                    .border(1.dp, HeroBlueBorder, RoundedCornerShape(24.dp))
+                    .sculptedHeroSlab(
+                        cornerRadius = 24.dp,
+                        containerColor = FintechBlueContainer,
+                        borderColor = HeroBlueBorder,
+                        elevation = 10.dp
+                    )
             ) {
                 Text(
                     text = "$",
@@ -152,7 +156,7 @@ fun LoginScreen(
                                 .fillMaxWidth()
                                 .padding(bottom = 16.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(SoftCoralContainer.copy(alpha = 0.4f))
+                                .background(SoftCoralContainer)
                                 .border(1.dp, SoftCoral.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                 .testTag("login_error_card")
                         ) {
@@ -367,7 +371,7 @@ fun LoginScreen(
                             .fillMaxWidth()
                             .padding(bottom = 16.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(SoftCoralContainer.copy(alpha = 0.45f))
+                            .background(SoftCoralContainer)
                             .border(1.dp, SoftCoral.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                     ) {
                         Text(

@@ -49,12 +49,14 @@ import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedPillSlab
 import com.example.models.GlobalConfig
 import com.example.models.User
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
@@ -68,6 +70,7 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -126,21 +129,24 @@ fun DashboardScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(FintechBlueContainer)
-                                    .border(1.dp, HeroBlueBorder, RoundedCornerShape(10.dp))
+                                    .size(36.dp)
+                                    .sculptedPillSlab(
+                                        containerColor = FintechBlueContainer,
+                                        borderColor = HeroBlueBorder,
+                                        elevation = 5.dp
+                                    )
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AccountBalance,
                                     contentDescription = "App Logo",
                                     tint = FintechBlue,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                             Text(
                                 text = "Sinzore Investment",
                                 style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.2).sp
                                 ),
@@ -342,20 +348,24 @@ fun DashboardSuccessState(
         }
     }
 
+    val lastSyncFormatted = remember(config) {
+        SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(Date())
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MidnightBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // --- Profile Header ---
+        // --- Profile Header (Matches zinzore_dashboard (2).html) ---
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 22.dp),
+                .padding(bottom = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
@@ -363,47 +373,70 @@ fun DashboardSuccessState(
             ) {
                 Text(
                     text = "Welcome back,",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = SecondaryText
                 )
                 Text(
                     text = user.fullName,
                     style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 22.sp,
+                        lineHeight = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp
+                        letterSpacing = (-0.3).sp
                     ),
                     color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(FintechBlueContainer)
-                            .border(1.dp, HeroBlueBorder, CircleShape)
+                            .sculptedPillSlab(
+                                containerColor = FintechBlueContainer,
+                                borderColor = HeroBlueBorder,
+                                elevation = 4.dp
+                            )
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = user.role,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = OnFintechBlueContainer
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = FintechBlue
                         )
                     }
+                    Text(
+                        text = "Last sync: $lastSyncFormatted",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            // Initials Avatar Circle
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // 48.dp Sculpted Circular Initials Badge
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(FintechBlue)
+                    .size(48.dp)
+                    .sculptedPillSlab(
+                        containerColor = SurfaceContainerHigh,
+                        borderColor = HeroBlueBorder,
+                        elevation = 6.dp
+                    )
             ) {
                 val initials = remember(user.fullName) {
                     user.fullName.split(" ")
@@ -414,79 +447,110 @@ fun DashboardSuccessState(
                 }
                 Text(
                     text = initials,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = OnFintechBlue
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = FintechBlue
                 )
             }
         }
 
-        // --- Financial Summary Headers & Sculpted Glass Cards ---
-        Text(
-            text = "FINANCIAL SUMMARY",
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            ),
-            color = MutedText
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Hero Treasury Balance Card (Rounded 24.dp, #1F2A3C, 1.dp #4DA3FF@50% border, top highlight, tabular figures)
+        // Hero Treasury Balance Card (24.dp radius, sculptedHeroSlab, #1F2A3C, 1.dp #4DA3FF@45% border)
         HeroTreasuryCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp)
+                .padding(bottom = 14.dp)
                 .testTag("dashboard_balance_card")
         ) {
             Column(
-                modifier = Modifier.padding(24.dp)
+                modifier = Modifier.padding(20.dp)
             ) {
-                Text(
-                    text = "CURRENT TREASURY BALANCE",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = FintechBlue
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "CURRENT TREASURY BALANCE",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = FintechBlue
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .sculptedPillSlab(
+                                containerColor = FintechBlueContainer,
+                                borderColor = HeroBlueBorder,
+                                elevation = 4.dp
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = "Treasury Wallet",
+                            tint = FintechBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 AnimatedMoneyText(
                     amount = config.totalBalance,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 32.sp,
-                        letterSpacing = (-0.5).sp
+                        lineHeight = 38.sp,
+                        letterSpacing = (-0.4).sp
                     ).tabular(),
                     color = PrimaryText
                 )
             }
         }
 
-        // Secondary cards: Expected Balance & Active Loans side-by-side
+        // 2x2 Summary Metrics Grid (16.dp radius, sculptedGlassSlab, 12.dp gap, matched heights)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Max)
                 .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
-                modifier = Modifier.weight(1f)
+                cornerRadius = 16.dp,
+                elevation = 8.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Total Expected Balance",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = SecondaryText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     AnimatedMoneyText(
                         amount = config.totalExpectedBalance,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        ).tabular(),
                         color = PrimaryText
                     )
                 }
@@ -494,78 +558,139 @@ fun DashboardSuccessState(
 
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
-                modifier = Modifier.weight(1f)
+                cornerRadius = 16.dp,
+                elevation = 8.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Active Loans",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = SecondaryText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     AnimatedMoneyText(
                         amount = config.activeLoans,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        ).tabular(),
                         color = WarmAmber
                     )
                 }
             }
         }
 
-        // Count metrics: Active count & Pending count side-by-side
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 24.dp),
+                .height(IntrinsicSize.Max)
+                .padding(bottom = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
-                modifier = Modifier.weight(1f)
+                cornerRadius = 16.dp,
+                elevation = 8.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Number of Active Loans",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = SecondaryText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "${config.numActiveLoans} active",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                        color = PrimaryText
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(FintechBlue)
+                        )
+                        Text(
+                            text = "${config.numActiveLoans} active",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            ).tabular(),
+                            color = PrimaryText
+                        )
+                    }
                 }
             }
 
             GlassSlabCard(
                 containerColor = SurfaceContainerLow,
-                modifier = Modifier.weight(1f)
+                cornerRadius = 16.dp,
+                elevation = 8.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "Number of Pending Loans",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
                         color = SecondaryText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "${config.numPendingLoans} pending",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                        color = if (config.numPendingLoans > 0) WarmAmber else PrimaryText
-                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (config.numPendingLoans > 0) WarmAmber else MutedText)
+                        )
+                        Text(
+                            text = "${config.numPendingLoans} pending",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            ).tabular(),
+                            color = if (config.numPendingLoans > 0) WarmAmber else PrimaryText
+                        )
+                    }
                 }
             }
         }
@@ -1044,10 +1169,23 @@ fun ActionTile(
     item: ActionItem,
     onClick: () -> Unit
 ) {
+    val (wellBg, wellBorder, wellTint) = when (item.destination) {
+        "make_contribution", "manual_add_contributions", "send_announcement" ->
+            Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
+        "apply_loan", "manual_add_loan", "activities", "treasury_activities" ->
+            Triple(WarmAmberContainer, WarmAmber.copy(alpha = 0.40f), WarmAmber)
+        "approve_deny_loan", "update_current_balance" ->
+            Triple(FintechBlueContainer, HeroBlueBorder, FintechBlue)
+        else ->
+            Triple(SurfaceContainerHighest, GlassBorder, FintechBlue)
+    }
+
     GlassSlabCard(
         onClick = onClick,
         containerColor = SurfaceContainer,
         pressedContainerColor = SurfaceContainerHigh,
+        cornerRadius = 16.dp,
+        elevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("action_tile_${item.destination}")
@@ -1062,24 +1200,26 @@ fun ActionTile(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceContainerHighest)
-                    .border(1.dp, GlassBorder, CircleShape)
+                    .size(44.dp)
+                    .sculptedPillSlab(
+                        containerColor = wellBg,
+                        borderColor = wellBorder,
+                        elevation = 5.dp
+                    )
             ) {
                 Icon(
                     imageVector = item.icon,
                     contentDescription = item.title,
-                    tint = FintechBlue,
-                    modifier = Modifier.size(24.dp)
+                    tint = wellTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
                 ),
                 color = PrimaryText,
                 textAlign = TextAlign.Center,

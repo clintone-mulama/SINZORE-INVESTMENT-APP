@@ -4,10 +4,8 @@ import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -20,7 +18,6 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -39,24 +36,26 @@ import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.GlassStatusBadge
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedHeroSlab
+import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.settings.PreferencesManager
 import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
-import com.example.ui.theme.OnFintechBlueContainer
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.SoftCoralContainer
 import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -97,18 +96,16 @@ fun ProfileScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MidnightBackground,
-        contentWindowInsets = WindowInsets.safeContent
-    ) { innerPadding ->
+    // Embedded inside DashboardScreen's Scaffold (innerPadding already applied once)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MidnightBackground)
+    ) {
         when (val state = uiState) {
             is DashboardUiState.Loading -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MidnightBackground)
-                        .padding(innerPadding),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     CircularProgressIndicator(color = FintechBlue)
@@ -118,8 +115,6 @@ fun ProfileScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MidnightBackground)
-                        .padding(innerPadding)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -156,45 +151,42 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MidnightBackground)
-                        .padding(innerPadding)
                         .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 20.dp, bottom = 28.dp)
                         .testTag("profile_screen_root"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = user.fullName.uppercase(Locale.getDefault()),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.sp,
-                                color = PrimaryText
-                            )
-                        )
-                    }
+                    Text(
+                        text = user.fullName.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.6.sp,
+                            color = SecondaryText
+                        ),
+                        textAlign = TextAlign.Center
+                    )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Circle Avatar with Blue Rim
+                    // 80.dp Circle Avatar with Sculpted Hero Slab Bevel
                     Box(
                         modifier = Modifier
-                            .size(96.dp)
-                            .border(2.dp, FintechBlue, CircleShape)
-                            .padding(5.dp)
-                            .clip(CircleShape)
-                            .background(FintechBlueContainer),
+                            .size(80.dp)
+                            .sculptedHeroSlab(
+                                containerColor = SurfaceContainerHigh,
+                                borderColor = FintechBlue.copy(alpha = 0.6f),
+                                elevation = 12.dp,
+                                isCircle = true
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = user.fullName.take(1).uppercase(),
                             style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 32.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = OnFintechBlueContainer
+                                color = FintechBlue
                             )
                         )
                     }
@@ -204,18 +196,20 @@ fun ProfileScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     ) {
                         Text(
                             text = user.fullName,
-                            style = MaterialTheme.typography.titleLarge.copy(
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = PrimaryText
                             )
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = Icons.Default.Verified,
                             contentDescription = "Verified Investor",
                             tint = FintechBlue,
                             modifier = Modifier.size(18.dp)
@@ -227,60 +221,52 @@ fun ProfileScreen(
                     }
                     Text(
                         text = "@$handleName",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = MutedText,
-                            fontWeight = FontWeight.Medium
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            color = SecondaryText,
+                            fontWeight = FontWeight.Normal
                         )
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     GlassStatusBadge(
                         text = user.role.uppercase(),
                         tone = GlassBadgeTone.BLUE
                     )
 
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    // Stats Counters Glass Slab
-                    GlassSlabCard(
-                        containerColor = SurfaceContainerLow,
-                        borderColor = GlassBorder,
-                        cornerRadius = 18.dp,
-                        elevation = 4.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 18.dp, horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ProfileStatItem(
-                                number = "KES ${formatStatValue(totalContributed)}",
-                                label = "Contributed"
-                            )
-                            ProfileStatItem(
-                                number = "KES ${formatStatValue(totalLoans)}",
-                                label = "Loans"
-                            )
-                            ProfileStatItem(
-                                number = "$transactionsCount",
-                                label = "Activities"
-                            )
-                        }
-                    }
-
                     Spacer(modifier = Modifier.height(20.dp))
 
-                    // Action Buttons Row
+                    // 3-Column Stats Cards (Contributed, Loans, Activities) matching profile_2.html
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileStatCard(
+                            number = "KSh ${formatStatValue(totalContributed)}",
+                            label = "Contributed",
+                            valueColor = FintechBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatCard(
+                            number = "KSh ${formatStatValue(totalLoans)}",
+                            label = "Loans",
+                            valueColor = WarmAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatCard(
+                            number = "$transactionsCount",
+                            label = "Activities",
+                            valueColor = PrimaryText,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // Action Buttons Row (Full-width blue CircleShape pill button matching profile_2.html)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (isEditing) {
@@ -323,21 +309,21 @@ fun ProfileScreen(
                                     .testTag("profile_save_button")
                             )
                         } else {
-                            GlassSecondaryPillButton(
+                            GlassPrimaryPillButton(
                                 text = "Edit Profile Info",
                                 onClick = { isEditing = true },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                 },
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .testTag("profile_edit_button")
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     TabRow(
                         selectedTabIndex = selectedTab,
@@ -360,25 +346,24 @@ fun ProfileScreen(
                             onClick = { selectedTab = 0 },
                             selectedContentColor = FintechBlue,
                             unselectedContentColor = SecondaryText,
-                            icon = { Icon(Icons.Default.GridOn, contentDescription = "Identity") },
-                            text = { Text("Identity", fontWeight = FontWeight.Bold) }
+                            icon = { Icon(Icons.Default.GridView, contentDescription = "Identity") },
+                            text = { Text("Identity", fontWeight = FontWeight.SemiBold) }
                         )
                         Tab(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
                             selectedContentColor = FintechBlue,
                             unselectedContentColor = SecondaryText,
-                            icon = { Icon(Icons.Default.Security, contentDescription = "Security") },
-                            text = { Text("Security", fontWeight = FontWeight.Bold) }
+                            icon = { Icon(Icons.Default.Shield, contentDescription = "Security") },
+                            text = { Text("Security", fontWeight = FontWeight.SemiBold) }
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (selectedTab == 0) {
                             if (isEditing) {
@@ -429,52 +414,38 @@ fun ProfileScreen(
                                     }
                                 }
                             } else {
-                                GlassSlabCard(
-                                    containerColor = SurfaceContainer,
-                                    borderColor = GlassBorder,
-                                    cornerRadius = 16.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        ProfileInfoRow(
-                                            icon = Icons.Outlined.Badge,
-                                            label = "National ID",
-                                            value = user.idNumber
-                                        )
-                                        HorizontalDivider(color = GlassBorder)
-                                        ProfileInfoRow(
-                                            icon = Icons.Outlined.Email,
-                                            label = "Email Address",
-                                            value = user.email
-                                        )
-                                        HorizontalDivider(color = GlassBorder)
-                                        ProfileInfoRow(
-                                            icon = Icons.Outlined.Phone,
-                                            label = "Phone Number",
-                                            value = user.phoneNumber
-                                        )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Badge,
+                                    label = "User ID (National ID)",
+                                    value = user.idNumber,
+                                    monospace = true
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Email,
+                                    label = "Email Address",
+                                    value = user.email
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Phone,
+                                    label = "Phone Number",
+                                    value = user.phoneNumber,
+                                    monospace = true
+                                )
 
-                                        val sdf = remember { SimpleDateFormat("MMMM dd, yyyy - hh:mm a", Locale.getDefault()) }
-                                        val registeredDate = remember(user.createdAt) { sdf.format(Date(user.createdAt)) }
-                                        val lastLoginDate = remember(user.lastLogin) { sdf.format(Date(user.lastLogin)) }
+                                val sdf = remember { SimpleDateFormat("MMMM dd, yyyy - hh:mm a", Locale.getDefault()) }
+                                val registeredDate = remember(user.createdAt) { sdf.format(Date(user.createdAt)) }
+                                val lastLoginDate = remember(user.lastLogin) { sdf.format(Date(user.lastLogin)) }
 
-                                        HorizontalDivider(color = GlassBorder)
-                                        ProfileInfoRow(
-                                            icon = Icons.Outlined.CalendarMonth,
-                                            label = "Registered Since",
-                                            value = registeredDate
-                                        )
-                                        HorizontalDivider(color = GlassBorder)
-                                        ProfileInfoRow(
-                                            icon = Icons.Outlined.Timer,
-                                            label = "Last Account Activity",
-                                            value = lastLoginDate
-                                        )
-                                    }
-                                }
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.CalendarMonth,
+                                    label = "Registered Since",
+                                    value = registeredDate
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Timer,
+                                    label = "Last Account Activity",
+                                    value = lastLoginDate
+                                )
                             }
                         } else {
                             GlassSlabCard(
@@ -490,15 +461,32 @@ fun ProfileScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .sculptedPillSlab(
+                                                    containerColor = SurfaceContainerHighest,
+                                                    borderColor = GlassBorder,
+                                                    cornerRadius = 12.dp,
+                                                    elevation = 5.dp
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Fingerprint,
                                                 contentDescription = null,
                                                 tint = FintechBlue,
                                                 modifier = Modifier.size(20.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Column {
                                             Text(
                                                 text = "Secure Lock App",
                                                 style = MaterialTheme.typography.titleSmall.copy(
@@ -506,14 +494,14 @@ fun ProfileScreen(
                                                     color = PrimaryText
                                                 )
                                             )
-                                        }
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "Require device PIN or biometrics to unlock.",
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                color = SecondaryText
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "Require device PIN or biometrics to unlock.",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = SecondaryText
+                                                )
                                             )
-                                        )
+                                        }
                                     }
 
                                     Switch(
@@ -561,7 +549,8 @@ fun ProfileScreen(
                                             checkedThumbColor = OnFintechBlue,
                                             checkedTrackColor = FintechBlue,
                                             uncheckedThumbColor = SecondaryText,
-                                            uncheckedTrackColor = SurfaceContainerHighest
+                                            uncheckedTrackColor = SurfaceContainerHighest,
+                                            uncheckedBorderColor = GlassBorder
                                         ),
                                         modifier = Modifier.testTag("profile_biometrics_switch")
                                     )
@@ -571,14 +560,12 @@ fun ProfileScreen(
                     }
 
                     if (user.role == "Admin" || user.role == "Treasurer") {
-                        Spacer(modifier = Modifier.height(24.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
                         GlassSlabCard(
-                            containerColor = SoftCoralContainer.copy(alpha = 0.25f),
+                            containerColor = Color(0xFF281218),
                             borderColor = SoftCoral.copy(alpha = 0.45f),
                             cornerRadius = 16.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(18.dp)
@@ -588,7 +575,7 @@ fun ProfileScreen(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = null,
                                         tint = SoftCoral,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
@@ -623,7 +610,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
                     GlassDangerPillButton(
                         text = "Log Out of Session",
@@ -638,8 +625,6 @@ fun ProfileScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .padding(bottom = 100.dp)
                             .testTag("profile_logout_button")
                     )
                 }
@@ -755,82 +740,109 @@ fun ProfileScreen(
 }
 
 @Composable
-fun ProfileStatItem(
+fun ProfileStatCard(
     number: String,
     label: String,
+    valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+    GlassSlabCard(
+        containerColor = SurfaceContainerLow,
+        borderColor = GlassBorder,
+        cornerRadius = 16.dp,
+        elevation = 6.dp,
+        modifier = modifier
     ) {
-        Text(
-            text = number,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                color = FintechBlue
-            ).tabular()
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Medium,
-                color = SecondaryText
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = number,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = valueColor
+                ).tabular(),
+                maxLines = 1
             )
-        )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = SecondaryText
+                ),
+                maxLines = 1
+            )
+        }
     }
 }
 
 @Composable
-fun ProfileInfoRow(
+fun ProfileInfoCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: String,
+    monospace: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = GlassBorder,
+        cornerRadius = 16.dp,
+        elevation = 6.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(FintechBlueContainer)
-                .border(1.dp, HeroBlueBorder, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = FintechBlue,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = MutedText,
-                    fontWeight = FontWeight.Bold
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .sculptedPillSlab(
+                        containerColor = SurfaceContainerHighest,
+                        borderColor = GlassBorder,
+                        cornerRadius = 12.dp,
+                        elevation = 5.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = FintechBlue,
+                    modifier = Modifier.size(20.dp)
                 )
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = PrimaryText,
-                    fontWeight = FontWeight.SemiBold
-                ).tabular()
-            )
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        color = SecondaryText
+                    )
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = if (monospace) JetBrainsMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily,
+                        fontSize = if (monospace) 13.sp else 14.sp,
+                        color = PrimaryText,
+                        fontWeight = FontWeight.Medium
+                    ).tabular()
+                )
+            }
         }
     }
 }

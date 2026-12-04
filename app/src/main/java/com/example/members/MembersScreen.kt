@@ -31,6 +31,7 @@ import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.HeroTreasuryCard
+import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.User
@@ -108,9 +109,9 @@ fun MembersScreen(
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             val activeCount = members.size
             HeroTreasuryCard(
@@ -127,9 +128,11 @@ fun MembersScreen(
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .clip(CircleShape)
-                            .background(FintechBlueContainer)
-                            .border(1.dp, HeroBlueBorder, CircleShape),
+                            .sculptedPillSlab(
+                                containerColor = FintechBlueContainer,
+                                borderColor = HeroBlueBorder,
+                                elevation = 6.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -204,7 +207,7 @@ fun MembersScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     val badgeBg = when (member.role) {
-                                        "Admin" -> SoftCoralContainer.copy(alpha = 0.45f)
+                                        "Admin" -> SoftCoralContainer
                                         "Treasurer" -> WarmAmberContainer
                                         else -> FintechBlueContainer
                                     }
@@ -222,9 +225,11 @@ fun MembersScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(42.dp)
-                                            .clip(CircleShape)
-                                            .background(badgeBg)
-                                            .border(1.dp, badgeBorder, CircleShape),
+                                            .sculptedPillSlab(
+                                                containerColor = badgeBg,
+                                                borderColor = badgeBorder,
+                                                elevation = 5.dp
+                                            ),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(

@@ -22,10 +22,12 @@ import androidx.compose.ui.unit.sp
 import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.GlassStatusBadge
+import com.example.common.components.sculptedPillSlab
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
@@ -95,7 +97,7 @@ fun TreasuryActivitiesScreen(
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
         ) {
             if (filteredActivities.isEmpty()) {
                 Column(
@@ -107,8 +109,11 @@ fun TreasuryActivitiesScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(72.dp)
-                            .clip(CircleShape)
-                            .background(FintechBlueContainer)
+                            .sculptedPillSlab(
+                                containerColor = FintechBlueContainer,
+                                borderColor = HeroBlueBorder,
+                                elevation = 6.dp
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Default.History,
@@ -128,7 +133,7 @@ fun TreasuryActivitiesScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp)
+                    contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp)
                 ) {
                     items(filteredActivities) { activity ->
                         TreasuryActivityItemCard(activity = activity)

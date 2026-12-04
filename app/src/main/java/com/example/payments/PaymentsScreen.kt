@@ -76,7 +76,7 @@ fun PaymentsScreen(
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)
         ) {
             GlassSlabCard(
                 containerColor = SurfaceContainer,

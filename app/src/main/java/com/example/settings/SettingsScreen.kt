@@ -46,9 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassSlabCard
+import com.example.common.components.sculptedPillSlab
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.PrimaryText
@@ -120,7 +122,7 @@ fun SettingsScreen(
                 .background(MidnightBackground)
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)
         ) {
             Text(
                 text = "APP CONFIGURATION",
@@ -267,8 +269,12 @@ fun SettingItemRow(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(FintechBlueContainer),
+                        .sculptedPillSlab(
+                            containerColor = FintechBlueContainer,
+                            borderColor = HeroBlueBorder,
+                            cornerRadius = 12.dp,
+                            elevation = 5.dp
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

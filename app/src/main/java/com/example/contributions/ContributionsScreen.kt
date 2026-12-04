@@ -63,6 +63,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.HeroTreasuryCard
+import com.example.common.components.sculptedPillSlab
 import com.example.models.Contribution
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
@@ -244,8 +245,8 @@ fun ContributionsLogList(
         modifier = modifier
             .fillMaxSize()
             .background(MidnightBackground)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Section Header
         Text(
@@ -422,9 +423,11 @@ fun ContributionRowItem(item: Contribution) {
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(FintechBlueContainer)
-                        .border(1.dp, HeroBlueBorder, CircleShape)
+                        .sculptedPillSlab(
+                            containerColor = FintechBlueContainer,
+                            borderColor = HeroBlueBorder,
+                            elevation = 5.dp
+                        )
                 ) {
                     Text(
                         text = initial,

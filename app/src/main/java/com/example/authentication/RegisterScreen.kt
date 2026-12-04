@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.example.common.components.CustomPrimaryButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedHeroSlab
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
@@ -84,9 +85,12 @@ fun RegisterScreen(
                 modifier = Modifier
                     .size(76.dp)
                     .scale(logoScale)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(FintechBlueContainer)
-                    .border(1.dp, HeroBlueBorder, RoundedCornerShape(20.dp))
+                    .sculptedHeroSlab(
+                        cornerRadius = 20.dp,
+                        containerColor = FintechBlueContainer,
+                        borderColor = HeroBlueBorder,
+                        elevation = 10.dp
+                    )
             ) {
                 Text(
                     text = "$",
@@ -137,7 +141,7 @@ fun RegisterScreen(
                                 .fillMaxWidth()
                                 .padding(bottom = 16.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(SoftCoralContainer.copy(alpha = 0.45f))
+                                .background(SoftCoralContainer)
                                 .border(1.dp, SoftCoral.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                                 .testTag("register_error_card")
                         ) {
