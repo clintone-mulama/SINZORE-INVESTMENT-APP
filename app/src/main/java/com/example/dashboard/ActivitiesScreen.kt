@@ -3,25 +3,27 @@ package com.example.dashboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.common.components.GlassBadgeTone
-import com.example.common.components.GlassSlabCard
-import com.example.common.components.GlassStatusBadge
 import com.example.common.components.sculptedPillSlab
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
@@ -31,9 +33,12 @@ import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.tabular
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +48,17 @@ fun ActivitiesScreen(
     modifier: Modifier = Modifier
 ) {
     val activities by viewModel.userActivities.collectAsState()
+    val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
+
+    val sortedActivities = remember(activities) {
+        activities.sortedByDescending { it.timestamp }
+    }
+    val groupedActivities = remember(sortedActivities) {
+        sortedActivities.groupBy { act ->
+            val ts = act.serverTimestamp?.time ?: act.timestamp
+            if (ts > 0L) dateHeaderFormatter.format(Date(ts)) else act.dateStr.ifBlank { "Recent" }
+        }
+    }
 
     Scaffold(
         containerColor = MidnightBackground,
@@ -87,11 +103,12 @@ fun ActivitiesScreen(
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
         ) {
             if (activities.isEmpty()) {
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -122,11 +139,35 @@ fun ActivitiesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
                 ) {
-                    items(activities) { activity ->
-                        ActivityItemCard(activity = activity)
+                    groupedActivities.forEach { (dateHeader, dayActivities) ->
+                        item(key = "activity_header_$dateHeader") {
+                            Text(
+                                text = dateHeader,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = PrimaryText,
+                                modifier = Modifier.padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 14.dp,
+                                    bottom = 6.dp
+                                )
+                            )
+                        }
+                        itemsIndexed(dayActivities, key = { _, act -> act.id.ifBlank { "${act.timestamp}_${act.activityType}" } }) { index, activity ->
+                            ActivityItemCard(activity = activity)
+                            if (index < dayActivities.lastIndex) {
+                                HorizontalDivider(
+                                    color = GlassBorder.copy(alpha = 0.4f),
+                                    thickness = 0.5.dp,
+                                    modifier = Modifier.padding(start = 68.dp, end = 16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -137,49 +178,92 @@ fun ActivitiesScreen(
 @Composable
 fun ActivityItemCard(activity: UserActivity) {
     val cleanDetails = rememberSanitizedDetails(activity.details)
+    val ts = activity.serverTimestamp?.time ?: activity.timestamp
+    val timeText = if (ts > 0L) {
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ts)).lowercase(Locale.getDefault())
+    } else {
+        activity.dateStr
+    }
 
-    GlassSlabCard(
-        containerColor = SurfaceContainer,
+    val icon = when {
+        activity.activityType.contains("Contribution", ignoreCase = true) -> Icons.Default.Receipt
+        activity.activityType.contains("Repayment", ignoreCase = true) -> Icons.Default.Payments
+        activity.activityType.contains("Loan", ignoreCase = true) -> Icons.Default.AccountBalance
+        else -> Icons.Default.History
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("activity_card_${activity.id}")
+            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .testTag("activity_card_${activity.id}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(FintechBlueContainer)
             ) {
-                GlassStatusBadge(
-                    text = activity.activityType.uppercase(),
-                    tone = GlassBadgeTone.BLUE
-                )
-
-                Text(
-                    text = activity.dateStr,
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = MutedText
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = FintechBlue,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activity.activityType,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = cleanDetails,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = SecondaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = cleanDetails,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                color = PrimaryText
+                text = if (activity.amount > 0.0) {
+                    "KSh ${String.format("%,.0f", activity.amount)}"
+                } else {
+                    "Recorded"
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                ).tabular(),
+                color = if (activity.amount > 0.0) FintechBlue else SecondaryText
             )
-
-            if (activity.amount > 0.0) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Amount: Ksh ${String.format("%,.2f", activity.amount)}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                    color = FintechBlue
-                )
-            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
+                color = MutedText
+            )
         }
     }
 }

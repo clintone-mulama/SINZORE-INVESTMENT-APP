@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,14 +69,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
-import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.common.components.tactilePopAnimation
 import com.example.models.Contribution
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
@@ -83,10 +82,10 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.tabular
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -253,7 +252,7 @@ private fun extractInitials(name: String): String {
 }
 
 /**
- * Contributions statements feed styled after the M-Pesa Statements layout on obsidian dark surfaces.
+ * Clean, continuous M-Pesa statement-style feed on the dark obsidian surface.
  */
 @Composable
 fun ContributionsLogList(
@@ -267,20 +266,29 @@ fun ContributionsLogList(
         contributions.sortedByDescending { it.effectiveTimeMs() }
     }
 
+    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
     val monthKeyFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.US) }
-    val monthLabelFormatter = remember { SimpleDateFormat("MMM yyyy", Locale.getDefault()) }
+    val sameYearMonthLabelFormatter = remember { SimpleDateFormat("MMMM", Locale.getDefault()) }
+    val otherYearMonthLabelFormatter = remember { SimpleDateFormat("MMM yyyy", Locale.getDefault()) }
     val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
 
     val monthFilters = remember(sortedContributions) {
         val seen = linkedMapOf<String, String>()
         seen["ALL"] = "All"
+        val cal = Calendar.getInstance()
         sortedContributions.forEach { item ->
             val ts = item.effectiveTimeMs()
             if (ts > 0L) {
                 val date = Date(ts)
                 val key = monthKeyFormatter.format(date)
                 if (!seen.containsKey(key)) {
-                    seen[key] = monthLabelFormatter.format(date)
+                    cal.time = date
+                    val label = if (cal.get(Calendar.YEAR) == currentYear) {
+                        sameYearMonthLabelFormatter.format(date)
+                    } else {
+                        otherYearMonthLabelFormatter.format(date)
+                    }
+                    seen[key] = label
                 }
             }
         }
@@ -314,26 +322,21 @@ fun ContributionsLogList(
         }
     }
 
-    val filteredTotal = remember(filteredContributions) {
-        filteredContributions.sumOf { it.amount }
-    }
-
-    val selectedMonthLabel = monthFilters.firstOrNull { it.first == selectedMonthKey }?.second ?: "All"
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MidnightBackground)
     ) {
-        // Search Input
+        // Search Bar
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search name, phone, or receipt...") },
+            placeholder = { Text("Search") },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Search contributions"
+                    contentDescription = "Search contributions",
+                    tint = FintechBlue
                 )
             },
             trailingIcon = {
@@ -347,7 +350,7 @@ fun ContributionsLogList(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = glassOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -355,7 +358,7 @@ fun ContributionsLogList(
                 .testTag("contributions_search_input")
         )
 
-        // Horizontal Scrollable Month Filter Pills
+        // Horizontal Filter Pills
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -381,7 +384,7 @@ fun ContributionsLogList(
                                 color = if (isSelected) FintechBlue else GlassBorder,
                                 shape = CircleShape
                             )
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = 18.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = label,
@@ -396,54 +399,7 @@ fun ContributionsLogList(
             }
         }
 
-        // Compact Summary Header Card
-        GlassSlabCard(
-            containerColor = SurfaceContainerHigh,
-            borderColor = HeroBlueBorder,
-            cornerRadius = 14.dp,
-            elevation = 8.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .testTag("aggregate_total_footer")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = if (selectedMonthKey == "ALL") {
-                            "TOTAL CONTRIBUTIONS"
-                        } else {
-                            "${selectedMonthLabel.uppercase()} TOTAL"
-                        },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.0.sp
-                        ),
-                        color = SecondaryText
-                    )
-                    Text(
-                        text = "${filteredContributions.size} ${if (filteredContributions.size == 1) "statement" else "statements"}",
-                        style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = MutedText
-                    )
-                }
-                Text(
-                    text = "Ksh ${String.format("%,.0f", filteredTotal)}",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold
-                    ).tabular(),
-                    color = FintechBlue
-                )
-            }
-        }
-
-        // Statements Feed Grouped by Date
+        // Continuous Statement Feed Directly on MidnightBackground
         if (contributions.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -516,8 +472,7 @@ fun ContributionsLogList(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -527,20 +482,33 @@ fun ContributionsLogList(
                     item(key = "header_$dateHeader") {
                         Text(
                             text = dateHeader,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
                             ),
-                            color = SecondaryText,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            color = PrimaryText,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 14.dp,
+                                bottom = 6.dp
+                            )
                         )
                     }
-                    items(
+                    itemsIndexed(
                         items = dayItems,
-                        key = { item ->
+                        key = { _, item ->
                             item.id.ifBlank { "${item.effectiveTimeMs()}_${item.amount}_${item.userName}" }
                         }
-                    ) { item ->
+                    ) { index, item ->
                         ContributionRowItem(item)
+                        if (index < dayItems.lastIndex) {
+                            HorizontalDivider(
+                                color = GlassBorder.copy(alpha = 0.4f),
+                                thickness = 0.5.dp,
+                                modifier = Modifier.padding(start = 68.dp, end = 16.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -555,103 +523,87 @@ fun ContributionRowItem(item: Contribution) {
 
     val timeMs = item.effectiveTimeMs()
     val formattedTime = if (timeMs > 0L) {
-        SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(timeMs))
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(timeMs)).lowercase(Locale.getDefault())
     } else {
-        "Pending"
+        "pending"
     }
 
     val isTreasurerSource = item.source.equals("treasurer", ignoreCase = true) || item.isManual
-    val detailLine1 = item.contributorPhoneNumber.ifBlank {
-        item.paymentMethod.ifBlank { if (isTreasurerSource) "Manual Record" else "M-PESA" }
-    }
-    val detailLine2 = if (isTreasurerSource) {
-        if (item.treasurerName.isNotBlank()) "Manual • By ${item.treasurerName}" else "Manual • Verified"
-    } else {
-        if (item.id.isNotBlank() && item.id.length <= 16) "M-Pesa • Ref ${item.id}" else "M-Pesa • Verified"
+    val subtitle = when {
+        item.contributorPhoneNumber.isNotBlank() -> item.contributorPhoneNumber
+        isTreasurerSource && item.treasurerName.isNotBlank() -> "Manual • ${item.treasurerName}"
+        item.paymentMethod.isNotBlank() -> item.paymentMethod
+        isTreasurerSource -> "Manual Record"
+        else -> "M-PESA"
     }
 
-    GlassSlabCard(
-        containerColor = SurfaceContainer,
-        pressedContainerColor = SurfaceContainerHigh,
-        borderColor = GlassBorder,
-        cornerRadius = 16.dp,
-        elevation = 6.dp,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("contribution_item_${item.id}")
+            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .testTag("contribution_item_${item.id}"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                // Circular Initials Avatar (flat crisp circle inside 3D card)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(FintechBlueContainer)
-                        .border(1.dp, HeroBlueBorder, CircleShape)
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = FintechBlue
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = detailLine1,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = detailLine2,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MutedText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Column(
-                horizontalAlignment = Alignment.End
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(FintechBlueContainer)
             ) {
                 Text(
-                    text = "+Ksh ${String.format("%,.0f", item.amount)}",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold).tabular(),
+                    text = initials,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = FintechBlue
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = formattedTime,
-                    style = MaterialTheme.typography.labelSmall.tabular(),
-                    color = MutedText
+                    text = displayName,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = SecondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "+KSh ${String.format("%,.0f", item.amount)}",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                ).tabular(),
+                color = FintechBlue
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = formattedTime,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
+                color = MutedText
+            )
         }
     }
 }
