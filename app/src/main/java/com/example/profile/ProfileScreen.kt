@@ -154,7 +154,7 @@ fun ProfileScreen(
                         .background(MidnightBackground)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp)
-                        .padding(top = 20.dp, bottom = 28.dp)
+                        .padding(top = 12.dp, bottom = 28.dp)
                         .testTag("profile_screen_root"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

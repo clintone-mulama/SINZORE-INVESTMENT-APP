@@ -330,7 +330,7 @@ fun ContributionsLogList(
             onQueryChange = { searchQuery = it },
             placeholder = "Search",
             testTag = "contributions_search_input",
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
+            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
         )
 
         // Horizontal Filter Pills

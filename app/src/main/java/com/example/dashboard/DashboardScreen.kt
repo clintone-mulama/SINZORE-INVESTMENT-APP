@@ -119,50 +119,6 @@ fun DashboardScreen(
 
     Scaffold(
         containerColor = MidnightBackground,
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .sculptedPillSlab(
-                                        containerColor = SurfaceContainerHigh,
-                                        borderColor = HeroBlueBorder,
-                                        elevation = 5.dp
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountBalance,
-                                    contentDescription = "App Logo",
-                                    tint = FintechBlue,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                            Text(
-                                text = "Sinzore Investment",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.2).sp
-                                ),
-                                color = PrimaryText
-                            )
-                        }
-                    },
-                    actions = {},
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SurfaceContainerLow
-                    )
-                )
-                HorizontalDivider(color = GlassBorder)
-            }
-        },
         bottomBar = {
             Column {
                 HorizontalDivider(color = GlassBorder)
@@ -360,7 +316,7 @@ fun DashboardSuccessState(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // --- Profile Header (Matches zinzore_dashboard (2).html) ---
         Row(

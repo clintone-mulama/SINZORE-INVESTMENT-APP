@@ -218,7 +218,7 @@ private fun NotificationsFeedContent(
 ) {
     if (notifications.isEmpty()) {
         Column(
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 20.dp)
+            modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             if (showSectionTitle) {
                 Text(
@@ -271,7 +271,7 @@ private fun NotificationsFeedContent(
     } else {
         LazyColumn(
             modifier = modifier,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (showSectionTitle) {

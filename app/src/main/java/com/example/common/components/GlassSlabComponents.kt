@@ -918,6 +918,7 @@ fun CompactGlassSearchBar(
     onQueryChange: (String) -> Unit,
     placeholder: String = "Search...",
     modifier: Modifier = Modifier,
+    widthFraction: Float = 0.90f,
     testTag: String? = null
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -927,66 +928,71 @@ fun CompactGlassSearchBar(
         label = "compact_search_border"
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceContainer)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = "Search",
-            tint = if (isFocused) FintechBlue else SecondaryText,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.CenterStart
+        Row(
+            modifier = Modifier
+                .fillMaxWidth(widthFraction)
+                .height(44.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceContainer)
+                .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (query.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                    color = MutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = "Search",
+                tint = if (isFocused) FintechBlue else SecondaryText,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        color = PrimaryText
+                    ),
+                    cursorBrush = SolidColor(FintechBlue),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .let { m -> if (testTag != null) m.testTag(testTag) else m }
                 )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    color = PrimaryText
-                ),
-                cursorBrush = SolidColor(FintechBlue),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { isFocused = it.isFocused }
-                    .let { m -> if (testTag != null) m.testTag(testTag) else m }
-            )
-        }
-        if (query.isNotEmpty()) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .clickable { onQueryChange("") }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = "Clear search",
-                    tint = SecondaryText,
-                    modifier = Modifier.size(16.dp)
-                )
+            if (query.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onQueryChange("") }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Clear,
+                        contentDescription = "Clear search",
+                        tint = SecondaryText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
