@@ -32,11 +32,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.common.components.CompactGlassSearchBar
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.HeroTreasuryCard
-import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
@@ -361,80 +361,48 @@ fun ReportsScreen(
                             onSelectCustomRange = { start, end ->
                                 customStartDate = start
                                 customEndDate = end
+                            },
+                            onPrintClick = {
+                                scope.launch {
+                                    val htmlContent = if (isGeneralReport) {
+                                        generateHtmlWrapper(
+                                            title = "Full Report",
+                                            userName = currentUserName,
+                                            content = generateGeneralReportHtml(
+                                                config = config,
+                                                members = filteredMembers,
+                                                contributions = filteredContributions,
+                                                loans = filteredLoans,
+                                                ledger = filteredLedger
+                                            )
+                                        )
+                                    } else {
+                                        generateHtmlWrapper(
+                                            title = selectedReport?.label ?: "Report",
+                                            userName = currentUserName,
+                                            content = when (selectedReport) {
+                                                ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(config, filteredContributions, filteredLoans, filteredLedger)
+                                                ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans)
+                                                ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions)
+                                                ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
+                                                ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredLoans)
+                                                ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
+                                                null -> ""
+                                            }
+                                        )
+                                    }
+                                    printReportHtml(context, htmlContent, "Sinzore_Report_${selectedReport?.name ?: "General"}")
+                                }
                             }
                         )
 
                         HorizontalDivider(color = GlassBorder, thickness = 1.dp)
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = when {
-                                    isGeneralReport -> "All Sections"
-                                    selectedReport == ReportType.FINANCIAL_SUMMARY -> "Summary"
-                                    selectedReport == ReportType.MEMBER -> "${filteredMembers.size} members"
-                                    selectedReport == ReportType.CONTRIBUTIONS -> "${filteredContributions.size} contributions"
-                                    selectedReport == ReportType.LOANS -> "${filteredLoans.size} loans"
-                                    selectedReport == ReportType.REPAYMENTS -> "${filteredLoans.sumOf { it.repayments.size }} repayments"
-                                    selectedReport == ReportType.LEDGER -> "${filteredLedger.size} entries"
-                                    else -> ""
-                                },
-                                style = MaterialTheme.typography.labelLarge.tabular(),
-                                color = SecondaryText
-                            )
-
-                            GlassSecondaryPillButton(
-                                text = "Print / PDF",
-                                onClick = {
-                                    scope.launch {
-                                        val htmlContent = if (isGeneralReport) {
-                                            generateHtmlWrapper(
-                                                title = "Full Report",
-                                                userName = currentUserName,
-                                                content = generateGeneralReportHtml(
-                                                    config = config,
-                                                    members = filteredMembers,
-                                                    contributions = filteredContributions,
-                                                    loans = filteredLoans,
-                                                    ledger = filteredLedger
-                                                )
-                                            )
-                                        } else {
-                                            generateHtmlWrapper(
-                                                title = selectedReport?.label ?: "Report",
-                                                userName = currentUserName,
-                                                content = when (selectedReport) {
-                                                    ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(config, filteredContributions, filteredLoans, filteredLedger)
-                                                    ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans)
-                                                    ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions)
-                                                    ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
-                                                    ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredLoans)
-                                                    ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
-                                                    null -> ""
-                                                }
-                                            )
-                                        }
-                                        printReportHtml(context, htmlContent, "Sinzore_Report_${selectedReport?.name ?: "General"}")
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                leadingIcon = {
-                                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-                            )
-                        }
-
                         LazyColumn(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
                         ) {
                             if (isGeneralReport) {
                                 item {
@@ -604,7 +572,7 @@ fun ReportsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(SurfaceContainerLow)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -620,10 +588,12 @@ fun ReportsScreen(
                             tint = PrimaryText
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = headerTitle,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = PrimaryText
                     )
                 }
@@ -641,7 +611,7 @@ fun SectionHeader(title: String) {
         style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
         fontWeight = FontWeight.Bold,
         color = FintechBlue,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
@@ -661,7 +631,8 @@ fun QueryControls(
     onSearchQueryChange: (String) -> Unit,
     filterRange: String,
     onFilterRangeChange: (String) -> Unit,
-    onSelectCustomRange: (Long, Long) -> Unit
+    onSelectCustomRange: (Long, Long) -> Unit,
+    onPrintClick: () -> Unit
 ) {
     val context = LocalContext.current
     val filterOptions = listOf("Today", "Yesterday", "This Week", "Last Week", "This Month", "Last Month", "This Year", "Custom Date Range")
@@ -671,26 +642,13 @@ fun QueryControls(
         modifier = Modifier
             .fillMaxWidth()
             .background(SurfaceContainerLow)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            placeholder = { Text("Search...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                    }
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("report_search_input"),
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = glassOutlinedTextFieldColors()
+        CompactGlassSearchBar(
+            query = searchQuery,
+            onQueryChange = onSearchQueryChange,
+            placeholder = "Search...",
+            testTag = "report_search_input"
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -700,22 +658,17 @@ fun QueryControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "Period: $filterRange",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = PrimaryText
-            )
-
             Box {
+                val periodLabel = if (filterRange == "Custom Date Range") "Custom Range" else filterRange
                 GlassSecondaryPillButton(
-                    text = "Select Period",
+                    text = periodLabel,
                     onClick = { showFilterMenu = true },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     leadingIcon = {
                         Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
                         Spacer(modifier = Modifier.width(6.dp))
-                    }
+                    },
+                    modifier = Modifier.testTag("report_period_button")
                 )
 
                 DropdownMenu(
@@ -741,6 +694,17 @@ fun QueryControls(
                     }
                 }
             }
+
+            GlassSecondaryPillButton(
+                text = "Print / PDF",
+                onClick = onPrintClick,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                leadingIcon = {
+                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                    Spacer(modifier = Modifier.width(6.dp))
+                },
+                modifier = Modifier.testTag("report_print_button")
+            )
         }
     }
 }
@@ -805,7 +769,7 @@ fun FinancialSummaryView(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
         Text(
             text = "PORTFOLIO OVERVIEW",

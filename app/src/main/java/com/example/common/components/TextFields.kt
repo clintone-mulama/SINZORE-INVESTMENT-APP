@@ -139,18 +139,12 @@ fun SearchableDropdownComponent(
                 .background(SurfaceContainerHigh)
                 .clip(RoundedCornerShape(14.dp))
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search icon") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = glassOutlinedTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("${testTag}_search_input")
+            CompactGlassSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Search...",
+                testTag = "${testTag}_search_input",
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
             )
 
             if (filteredOptions.isEmpty()) {
