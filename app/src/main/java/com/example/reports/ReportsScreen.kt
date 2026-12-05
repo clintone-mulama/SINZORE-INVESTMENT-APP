@@ -1,6 +1,5 @@
 package com.example.reports
 
-import android.app.DatePickerDialog
 import android.content.Context
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -32,18 +31,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.common.PeriodFilter
 import com.example.common.components.CompactGlassSearchBar
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.sculptedPillSlab
+import com.example.common.formatActivePeriodLabel
+import com.example.common.getPeriodTimestamps
+import com.example.common.matchesPeriod
+import com.example.common.resolvedDisbursementTimestampMs
+import com.example.common.resolvedTimestampMs
+import com.example.common.utcPickerMillisToLocalDayBounds
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.Contribution
 import com.example.models.GlobalConfig
 import com.example.models.LedgerEntry
 import com.example.models.Loan
+import com.example.models.Repayment
 import com.example.models.User
 import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
@@ -52,6 +59,7 @@ import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
+import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
@@ -105,7 +113,7 @@ fun ReportsScreen(
     var membersList by remember { mutableStateOf<List<User>>(emptyList()) }
 
     var searchQuery by remember { mutableStateOf("") }
-    var filterRange by remember { mutableStateOf("This Month") }
+    var filterRange by remember { mutableStateOf(PeriodFilter.ALL_TIME) }
     var customStartDate by remember { mutableStateOf<Long?>(null) }
     var customEndDate by remember { mutableStateOf<Long?>(null) }
 
@@ -311,45 +319,104 @@ fun ReportsScreen(
                         CircularProgressIndicator(color = FintechBlue)
                     }
                 } else {
-                    val periods = getPeriodTimestamps(filterRange, customStartDate, customEndDate)
+                    val periods = remember(filterRange, customStartDate, customEndDate) {
+                        getPeriodTimestamps(filterRange, customStartDate, customEndDate)
+                    }
+                    val activePeriodLabel = remember(filterRange, customStartDate, customEndDate) {
+                        formatActivePeriodLabel(filterRange, customStartDate, customEndDate)
+                    }
+                    val q = searchQuery.trim()
 
-                    val filteredContributions = contributionsList.filter {
-                        val ts = if (it.dateContributed != null) it.dateContributed.time else it.date
-                        ts in periods.first..periods.second
-                    }.filter {
-                        searchQuery.isEmpty() ||
-                        it.userName.contains(searchQuery, ignoreCase = true) ||
-                        it.contributorFullName.contains(searchQuery, ignoreCase = true) ||
-                        it.id.contains(searchQuery, ignoreCase = true)
+                    val filteredContributions = remember(contributionsList, filterRange, periods, q) {
+                        contributionsList.filter {
+                            matchesPeriod(it.resolvedTimestampMs(), filterRange, periods)
+                        }.filter {
+                            q.isEmpty() ||
+                                it.userName.contains(q, ignoreCase = true) ||
+                                it.contributorFullName.contains(q, ignoreCase = true) ||
+                                it.contributorPhoneNumber.contains(q, ignoreCase = true) ||
+                                it.id.contains(q, ignoreCase = true)
+                        }
                     }
 
-                    val filteredLoans = loansList.filter {
-                        val ts = it.createdAtLong
-                        ts == 0L || ts in periods.first..periods.second
-                    }.filter {
-                        searchQuery.isEmpty() ||
-                        it.effectiveApplicantName.contains(searchQuery, ignoreCase = true) ||
-                        it.applicantIdNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.applicantPhoneNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.id.contains(searchQuery, ignoreCase = true)
+                    val filteredLoans = remember(loansList, filterRange, periods, q) {
+                        loansList.filter { loan ->
+                            val loanTs = if (loan.effectiveStatus == "APPROVED" || loan.effectiveStatus == "CLEARED") {
+                                loan.resolvedDisbursementTimestampMs()
+                            } else {
+                                loan.resolvedTimestampMs()
+                            }
+                            matchesPeriod(loanTs, filterRange, periods)
+                        }.filter {
+                            q.isEmpty() ||
+                                it.effectiveApplicantName.contains(q, ignoreCase = true) ||
+                                it.applicantIdNumber.contains(q, ignoreCase = true) ||
+                                it.applicantPhoneNumber.contains(q, ignoreCase = true) ||
+                                it.id.contains(q, ignoreCase = true)
+                        }
                     }
 
-                    val filteredLedger = ledgerList.filter {
-                        val ts = it.firestoreServerTimestamp?.time ?: 0L
-                        ts == 0L || ts in periods.first..periods.second
-                    }.filter {
-                        searchQuery.isEmpty() ||
-                        it.memberName.contains(searchQuery, ignoreCase = true) ||
-                        it.performedBy.contains(searchQuery, ignoreCase = true) ||
-                        it.receiptNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.relatedDocumentId.contains(searchQuery, ignoreCase = true)
+                    val filteredRepayments = remember(loansList, filterRange, periods, q) {
+                        loansList.flatMap { loan ->
+                            loan.repayments
+                                .filter { rep -> matchesPeriod(rep.resolvedTimestampMs(), filterRange, periods) }
+                                .map { rep -> loan to rep }
+                        }.filter { (loan, rep) ->
+                            q.isEmpty() ||
+                                loan.effectiveApplicantName.contains(q, ignoreCase = true) ||
+                                loan.applicantPhoneNumber.contains(q, ignoreCase = true) ||
+                                rep.paymentMethod.contains(q, ignoreCase = true) ||
+                                rep.effectiveTransactionId.contains(q, ignoreCase = true) ||
+                                loan.id.contains(q, ignoreCase = true)
+                        }
                     }
 
-                    val filteredMembers = membersList.filter {
-                        searchQuery.isEmpty() ||
-                        it.fullName.contains(searchQuery, ignoreCase = true) ||
-                        it.idNumber.contains(searchQuery, ignoreCase = true) ||
-                        it.phoneNumber.contains(searchQuery, ignoreCase = true)
+                    val filteredLedger = remember(ledgerList, filterRange, periods, q) {
+                        ledgerList.filter {
+                            matchesPeriod(it.resolvedTimestampMs(), filterRange, periods)
+                        }.filter {
+                            q.isEmpty() ||
+                                it.memberName.contains(q, ignoreCase = true) ||
+                                it.performedBy.contains(q, ignoreCase = true) ||
+                                it.transactionType.contains(q, ignoreCase = true) ||
+                                it.receiptNumber.contains(q, ignoreCase = true) ||
+                                it.relatedDocumentId.contains(q, ignoreCase = true)
+                        }
+                    }
+
+                    val filteredMembers = remember(membersList, q) {
+                        membersList.filter {
+                            q.isEmpty() ||
+                                it.fullName.contains(q, ignoreCase = true) ||
+                                it.idNumber.contains(q, ignoreCase = true) ||
+                                it.phoneNumber.contains(q, ignoreCase = true)
+                        }
+                    }
+
+                    val summaryMetrics = remember(
+                        config,
+                        filteredContributions,
+                        filteredLoans,
+                        filteredRepayments,
+                        filteredLedger,
+                        contributionsList,
+                        loansList,
+                        ledgerList,
+                        filterRange,
+                        periods
+                    ) {
+                        computeFinancialSummaryMetrics(
+                            config = config,
+                            filteredContributions = filteredContributions,
+                            filteredLoans = filteredLoans,
+                            filteredRepayments = filteredRepayments,
+                            filteredLedger = filteredLedger,
+                            allContributions = contributionsList,
+                            allLoans = loansList,
+                            allLedger = ledgerList,
+                            filterRange = filterRange,
+                            periodBounds = periods
+                        )
                     }
 
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -357,6 +424,9 @@ fun ReportsScreen(
                             searchQuery = searchQuery,
                             onSearchQueryChange = { searchQuery = it },
                             filterRange = filterRange,
+                            activePeriodLabel = activePeriodLabel,
+                            customStartDate = customStartDate,
+                            customEndDate = customEndDate,
                             onFilterRangeChange = { filterRange = it },
                             onSelectCustomRange = { start, end ->
                                 customStartDate = start
@@ -368,11 +438,13 @@ fun ReportsScreen(
                                         generateHtmlWrapper(
                                             title = "Full Report",
                                             userName = currentUserName,
+                                            periodLabel = activePeriodLabel,
                                             content = generateGeneralReportHtml(
-                                                config = config,
+                                                metrics = summaryMetrics,
                                                 members = filteredMembers,
                                                 contributions = filteredContributions,
                                                 loans = filteredLoans,
+                                                repayments = filteredRepayments,
                                                 ledger = filteredLedger
                                             )
                                         )
@@ -380,12 +452,13 @@ fun ReportsScreen(
                                         generateHtmlWrapper(
                                             title = selectedReport?.label ?: "Report",
                                             userName = currentUserName,
+                                            periodLabel = activePeriodLabel,
                                             content = when (selectedReport) {
-                                                ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(config, filteredContributions, filteredLoans, filteredLedger)
-                                                ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans)
+                                                ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(summaryMetrics)
+                                                ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans, filteredRepayments)
                                                 ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions)
                                                 ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
-                                                ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredLoans)
+                                                ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredRepayments)
                                                 ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
                                                 null -> ""
                                             }
@@ -407,100 +480,138 @@ fun ReportsScreen(
                             if (isGeneralReport) {
                                 item {
                                     SectionHeader("1. Financial Summary")
-                                    FinancialSummaryView(config, filteredContributions, filteredLoans, filteredLedger)
+                                    FinancialSummaryView(summaryMetrics)
                                     HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("2. Members")
                                 }
-                                itemsIndexed(filteredMembers) { index, member ->
-                                    MemberReportRow(member, filteredContributions, filteredLoans)
-                                    if (index < filteredMembers.lastIndex) {
-                                        ReportRowDivider()
+                                if (filteredMembers.isEmpty()) {
+                                    item { ReportEmptyRow(activePeriodLabel) }
+                                } else {
+                                    itemsIndexed(filteredMembers) { index, member ->
+                                        MemberReportRow(member, filteredContributions, filteredLoans)
+                                        if (index < filteredMembers.lastIndex) {
+                                            ReportRowDivider()
+                                        }
                                     }
                                 }
                                 item {
                                     HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("3. Contributions")
                                 }
-                                itemsIndexed(filteredContributions) { index, contr ->
-                                    ContributionReportRow(contr)
-                                    if (index < filteredContributions.lastIndex) {
-                                        ReportRowDivider()
+                                if (filteredContributions.isEmpty()) {
+                                    item { ReportEmptyRow(activePeriodLabel) }
+                                } else {
+                                    itemsIndexed(filteredContributions) { index, contr ->
+                                        ContributionReportRow(contr)
+                                        if (index < filteredContributions.lastIndex) {
+                                            ReportRowDivider()
+                                        }
                                     }
                                 }
                                 item {
                                     HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("4. Loans")
                                 }
-                                itemsIndexed(filteredLoans) { index, loan ->
-                                    LoanReportRow(loan)
-                                    if (index < filteredLoans.lastIndex) {
-                                        ReportRowDivider()
+                                if (filteredLoans.isEmpty()) {
+                                    item { ReportEmptyRow(activePeriodLabel) }
+                                } else {
+                                    itemsIndexed(filteredLoans) { index, loan ->
+                                        LoanReportRow(loan)
+                                        if (index < filteredLoans.lastIndex) {
+                                            ReportRowDivider()
+                                        }
                                     }
                                 }
                                 item {
                                     HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("5. Repayments")
                                 }
-                                val allRepayments = filteredLoans.flatMap { loan -> loan.repayments.map { loan to it } }
-                                itemsIndexed(allRepayments) { index, (loan, repayment) ->
-                                    RepaymentReportRow(loan, repayment)
-                                    if (index < allRepayments.lastIndex) {
-                                        ReportRowDivider()
+                                if (filteredRepayments.isEmpty()) {
+                                    item { ReportEmptyRow(activePeriodLabel) }
+                                } else {
+                                    itemsIndexed(filteredRepayments) { index, (loan, repayment) ->
+                                        RepaymentReportRow(loan, repayment)
+                                        if (index < filteredRepayments.lastIndex) {
+                                            ReportRowDivider()
+                                        }
                                     }
                                 }
                                 item {
                                     HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("6. Ledger")
                                 }
-                                itemsIndexed(filteredLedger) { index, entry ->
-                                    LedgerReportRow(entry)
-                                    if (index < filteredLedger.lastIndex) {
-                                        ReportRowDivider()
+                                if (filteredLedger.isEmpty()) {
+                                    item { ReportEmptyRow(activePeriodLabel) }
+                                } else {
+                                    itemsIndexed(filteredLedger) { index, entry ->
+                                        LedgerReportRow(entry)
+                                        if (index < filteredLedger.lastIndex) {
+                                            ReportRowDivider()
+                                        }
                                     }
                                 }
                             } else {
                                 when (selectedReport) {
                                     ReportType.FINANCIAL_SUMMARY -> {
-                                        item { FinancialSummaryView(config, filteredContributions, filteredLoans, filteredLedger) }
+                                        item { FinancialSummaryView(summaryMetrics) }
                                     }
                                     ReportType.MEMBER -> {
-                                        itemsIndexed(filteredMembers) { index, member ->
-                                            MemberReportRow(member, filteredContributions, filteredLoans)
-                                            if (index < filteredMembers.lastIndex) {
-                                                ReportRowDivider()
+                                        if (filteredMembers.isEmpty()) {
+                                            item { ReportEmptyState(activePeriodLabel) }
+                                        } else {
+                                            itemsIndexed(filteredMembers) { index, member ->
+                                                MemberReportRow(member, filteredContributions, filteredLoans)
+                                                if (index < filteredMembers.lastIndex) {
+                                                    ReportRowDivider()
+                                                }
                                             }
                                         }
                                     }
                                     ReportType.CONTRIBUTIONS -> {
-                                        itemsIndexed(filteredContributions) { index, contr ->
-                                            ContributionReportRow(contr)
-                                            if (index < filteredContributions.lastIndex) {
-                                                ReportRowDivider()
+                                        if (filteredContributions.isEmpty()) {
+                                            item { ReportEmptyState(activePeriodLabel) }
+                                        } else {
+                                            itemsIndexed(filteredContributions) { index, contr ->
+                                                ContributionReportRow(contr)
+                                                if (index < filteredContributions.lastIndex) {
+                                                    ReportRowDivider()
+                                                }
                                             }
                                         }
                                     }
                                     ReportType.LOANS -> {
-                                        itemsIndexed(filteredLoans) { index, loan ->
-                                            LoanReportRow(loan)
-                                            if (index < filteredLoans.lastIndex) {
-                                                ReportRowDivider()
+                                        if (filteredLoans.isEmpty()) {
+                                            item { ReportEmptyState(activePeriodLabel) }
+                                        } else {
+                                            itemsIndexed(filteredLoans) { index, loan ->
+                                                LoanReportRow(loan)
+                                                if (index < filteredLoans.lastIndex) {
+                                                    ReportRowDivider()
+                                                }
                                             }
                                         }
                                     }
                                     ReportType.REPAYMENTS -> {
-                                        val allRepayments = filteredLoans.flatMap { loan -> loan.repayments.map { loan to it } }
-                                        itemsIndexed(allRepayments) { index, (loan, repayment) ->
-                                            RepaymentReportRow(loan, repayment)
-                                            if (index < allRepayments.lastIndex) {
-                                                ReportRowDivider()
+                                        if (filteredRepayments.isEmpty()) {
+                                            item { ReportEmptyState(activePeriodLabel) }
+                                        } else {
+                                            itemsIndexed(filteredRepayments) { index, (loan, repayment) ->
+                                                RepaymentReportRow(loan, repayment)
+                                                if (index < filteredRepayments.lastIndex) {
+                                                    ReportRowDivider()
+                                                }
                                             }
                                         }
                                     }
                                     ReportType.LEDGER -> {
-                                        itemsIndexed(filteredLedger) { index, entry ->
-                                            LedgerReportRow(entry)
-                                            if (index < filteredLedger.lastIndex) {
-                                                ReportRowDivider()
+                                        if (filteredLedger.isEmpty()) {
+                                            item { ReportEmptyState(activePeriodLabel) }
+                                        } else {
+                                            itemsIndexed(filteredLedger) { index, entry ->
+                                                LedgerReportRow(entry)
+                                                if (index < filteredLedger.lastIndex) {
+                                                    ReportRowDivider()
+                                                }
                                             }
                                         }
                                     }
@@ -624,19 +735,48 @@ private fun ReportRowDivider() {
     )
 }
 
+@Composable
+private fun ReportEmptyState(periodLabel: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "No records found for $periodLabel",
+            style = MaterialTheme.typography.bodyMedium,
+            color = SecondaryText
+        )
+    }
+}
+
+@Composable
+private fun ReportEmptyRow(periodLabel: String) {
+    Text(
+        text = "No records for $periodLabel",
+        style = MaterialTheme.typography.bodySmall,
+        color = MutedText,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueryControls(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     filterRange: String,
+    activePeriodLabel: String,
+    customStartDate: Long?,
+    customEndDate: Long?,
     onFilterRangeChange: (String) -> Unit,
     onSelectCustomRange: (Long, Long) -> Unit,
     onPrintClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val filterOptions = listOf("Today", "Yesterday", "This Week", "Last Week", "This Month", "Last Month", "This Year", "Custom Date Range")
+    val filterOptions = PeriodFilter.presets
     var showFilterMenu by remember { mutableStateOf(false) }
+    var showCustomRangeDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -661,13 +801,17 @@ fun QueryControls(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box {
-                val periodLabel = if (filterRange == "Custom Date Range") "Custom Range" else filterRange
                 GlassSecondaryPillButton(
-                    text = periodLabel,
+                    text = activePeriodLabel,
                     onClick = { showFilterMenu = true },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     leadingIcon = {
-                        Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                        Icon(
+                            imageVector = Icons.Default.FilterList,
+                            contentDescription = "Select Period",
+                            modifier = Modifier.size(16.dp),
+                            tint = FintechBlue
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                     },
                     modifier = Modifier.testTag("report_period_button")
@@ -679,19 +823,36 @@ fun QueryControls(
                     containerColor = SurfaceContainerHigh
                 ) {
                     filterOptions.forEach { option ->
+                        val isSelected = filterRange == option
                         DropdownMenuItem(
-                            text = { Text(option, color = PrimaryText) },
+                            text = {
+                                Text(
+                                    text = option,
+                                    color = if (isSelected) FintechBlue else PrimaryText,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            },
+                            trailingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Active Period",
+                                        tint = FintechBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
                             onClick = {
                                 showFilterMenu = false
-                                if (option == "Custom Date Range") {
-                                    showDoubleDatePicker(context) { start, end ->
-                                        onFilterRangeChange(option)
-                                        onSelectCustomRange(start, end)
-                                    }
+                                if (option == PeriodFilter.CUSTOM_RANGE) {
+                                    showCustomRangeDialog = true
                                 } else {
                                     onFilterRangeChange(option)
                                 }
-                            }
+                            },
+                            modifier = Modifier.testTag(
+                                "report_period_option_${option.lowercase().replace(" ", "_")}"
+                            )
                         )
                     }
                 }
@@ -702,46 +863,264 @@ fun QueryControls(
                 onClick = onPrintClick,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 leadingIcon = {
-                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp), tint = FintechBlue)
+                    Icon(
+                        imageVector = Icons.Default.Print,
+                        contentDescription = "Print or Export PDF",
+                        modifier = Modifier.size(16.dp),
+                        tint = FintechBlue
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 },
                 modifier = Modifier.testTag("report_print_button")
             )
         }
     }
+
+    if (showCustomRangeDialog) {
+        DarkDateRangePickerDialog(
+            initialStartMillis = customStartDate,
+            initialEndMillis = customEndDate,
+            onDismiss = { showCustomRangeDialog = false },
+            onConfirm = { startLocal, endLocal ->
+                showCustomRangeDialog = false
+                onSelectCustomRange(startLocal, endLocal)
+                onFilterRangeChange(PeriodFilter.CUSTOM_RANGE)
+            }
+        )
+    }
 }
 
-private fun showDoubleDatePicker(context: Context, onRangeSelected: (Long, Long) -> Unit) {
-    val cal = Calendar.getInstance()
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DarkDateRangePickerDialog(
+    initialStartMillis: Long?,
+    initialEndMillis: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long, Long) -> Unit
+) {
+    val initialUtcStart = remember(initialStartMillis) {
+        initialStartMillis?.let { localMillisToUtcDayMidnight(it) }
+    }
+    val initialUtcEnd = remember(initialEndMillis) {
+        initialEndMillis?.let { localMillisToUtcDayMidnight(it) }
+    }
+    val dateRangePickerState = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialUtcStart,
+        initialSelectedEndDateMillis = initialUtcEnd
+    )
+
+    val pickerColors = DatePickerDefaults.colors(
+        containerColor = SurfaceContainerHigh,
+        titleContentColor = SecondaryText,
+        headlineContentColor = PrimaryText,
+        weekdayContentColor = SecondaryText,
+        subheadContentColor = SecondaryText,
+        navigationContentColor = PrimaryText,
+        yearContentColor = PrimaryText,
+        currentYearContentColor = FintechBlue,
+        selectedYearContentColor = OnFintechBlue,
+        selectedYearContainerColor = FintechBlue,
+        dayContentColor = PrimaryText,
+        disabledDayContentColor = MutedText.copy(alpha = 0.4f),
+        selectedDayContentColor = OnFintechBlue,
+        selectedDayContainerColor = FintechBlue,
+        todayContentColor = FintechBlue,
+        todayDateBorderColor = FintechBlue,
+        dayInSelectionRangeContentColor = PrimaryText,
+        dayInSelectionRangeContainerColor = FintechBlueContainer,
+        dividerColor = GlassBorder
+    )
+
     DatePickerDialog(
-        context,
-        { _, sy, sm, sd ->
-            val startCal = Calendar.getInstance().apply {
-                set(sy, sm, sd, 0, 0, 0)
-            }
-            DatePickerDialog(
-                context,
-                { _, ey, em, ed ->
-                    val endCal = Calendar.getInstance().apply {
-                        set(ey, em, ed, 23, 59, 59)
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val startUtc = dateRangePickerState.selectedStartDateMillis
+                    if (startUtc != null) {
+                        val (localStart, localEnd) = utcPickerMillisToLocalDayBounds(
+                            startUtcMillis = startUtc,
+                            endUtcMillis = dateRangePickerState.selectedEndDateMillis
+                        )
+                        onConfirm(localStart, localEnd)
                     }
-                    onRangeSelected(startCal.timeInMillis, endCal.timeInMillis)
                 },
-                cal.get(Calendar.YEAR),
-                cal.get(Calendar.MONTH),
-                cal.get(Calendar.DAY_OF_MONTH)
-            ).apply {
-                setTitle("Select End Date")
-                show()
+                enabled = dateRangePickerState.selectedStartDateMillis != null,
+                modifier = Modifier.testTag("custom_date_range_confirm")
+            ) {
+                Text(
+                    text = "Apply",
+                    color = if (dateRangePickerState.selectedStartDateMillis != null) FintechBlue else MutedText,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         },
-        cal.get(Calendar.YEAR),
-        cal.get(Calendar.MONTH),
-        cal.get(Calendar.DAY_OF_MONTH)
-    ).apply {
-        setTitle("Select Start Date")
-        show()
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("custom_date_range_cancel")
+            ) {
+                Text("Cancel", color = SecondaryText)
+            }
+        },
+        colors = pickerColors,
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.testTag("custom_date_range_dialog")
+    ) {
+        DateRangePicker(
+            state = dateRangePickerState,
+            colors = pickerColors,
+            title = {
+                Text(
+                    text = "SELECT DATE RANGE",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = FintechBlue,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
+                )
+            },
+            showModeToggle = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 480.dp)
+        )
     }
+}
+
+private fun localMillisToUtcDayMidnight(localMillis: Long): Long {
+    val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+    val utcCal = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            localCal.get(Calendar.YEAR),
+            localCal.get(Calendar.MONTH),
+            localCal.get(Calendar.DAY_OF_MONTH),
+            0,
+            0,
+            0
+        )
+    }
+    return utcCal.timeInMillis
+}
+
+data class FinancialSummaryMetrics(
+    val availableTreasuryCash: Double,
+    val outstandingLoanBalance: Double,
+    val totalAssets: Double,
+    val openingBalance: Double,
+    val moneyReceived: Double,
+    val moneyPaidOut: Double,
+    val totalContributions: Double,
+    val totalLoansDisbursed: Double,
+    val totalLoanRepayments: Double,
+    val totalInterestEarned: Double,
+    val totalManualAdjustments: Double
+)
+
+fun computeFinancialSummaryMetrics(
+    config: GlobalConfig,
+    filteredContributions: List<Contribution>,
+    filteredLoans: List<Loan>,
+    filteredRepayments: List<Pair<Loan, Repayment>>,
+    filteredLedger: List<LedgerEntry>,
+    allContributions: List<Contribution>,
+    allLoans: List<Loan>,
+    allLedger: List<LedgerEntry>,
+    filterRange: String,
+    periodBounds: Pair<Long, Long>
+): FinancialSummaryMetrics {
+    val totalContributions = filteredContributions.sumOf { it.amount }
+    val disbursedLoans = filteredLoans.filter {
+        it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED"
+    }
+    val totalLoansDisbursed = disbursedLoans.sumOf { it.effectiveAmount }
+    val totalLoanRepayments = filteredRepayments.sumOf { it.second.amount }
+    val totalInterestEarned = disbursedLoans.sumOf {
+        (it.effectiveTotalRepayment - it.effectiveAmount).coerceAtLeast(0.0)
+    }
+    val totalManualAdjustments = filteredLedger
+        .filter { it.transactionType == "Balance Adjustment" }
+        .sumOf { it.amount }
+
+    val moneyReceived = totalContributions + totalLoanRepayments
+    val moneyPaidOut = totalLoansDisbursed
+
+    fun LedgerEntry.adjustmentDelta(): Double {
+        val diff = treasuryBalanceAfter - treasuryBalanceBefore
+        return if (diff != 0.0) diff else amount
+    }
+
+    val openingBalance = if (filterRange == PeriodFilter.ALL_TIME) {
+        val allContribSum = allContributions.sumOf { it.amount }
+        val allRepaySum = allLoans.flatMap { it.repayments }.sumOf { it.amount }
+        val allDisbursedSum = allLoans
+            .filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }
+            .sumOf { it.effectiveAmount }
+        val allAdjSum = allLedger
+            .filter { it.transactionType == "Balance Adjustment" }
+            .sumOf { it.adjustmentDelta() }
+        config.totalBalance - (allContribSum + allRepaySum) + allDisbursedSum - allAdjSum
+    } else {
+        val inPeriodContrib = allContributions
+            .filter { it.resolvedTimestampMs() in periodBounds.first..periodBounds.second }
+            .sumOf { it.amount }
+        val inPeriodRepay = allLoans
+            .flatMap { it.repayments }
+            .filter { it.resolvedTimestampMs() in periodBounds.first..periodBounds.second }
+            .sumOf { it.amount }
+        val inPeriodDisbursed = allLoans
+            .filter {
+                (it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED") &&
+                    it.resolvedDisbursementTimestampMs() in periodBounds.first..periodBounds.second
+            }
+            .sumOf { it.effectiveAmount }
+        val inPeriodAdj = allLedger
+            .filter {
+                it.transactionType == "Balance Adjustment" &&
+                    it.resolvedTimestampMs() in periodBounds.first..periodBounds.second
+            }
+            .sumOf { it.adjustmentDelta() }
+
+        val afterEndContrib = allContributions
+            .filter { it.resolvedTimestampMs() > periodBounds.second }
+            .sumOf { it.amount }
+        val afterEndRepay = allLoans
+            .flatMap { it.repayments }
+            .filter { it.resolvedTimestampMs() > periodBounds.second }
+            .sumOf { it.amount }
+        val afterEndDisbursed = allLoans
+            .filter {
+                (it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED") &&
+                    it.resolvedDisbursementTimestampMs() > periodBounds.second
+            }
+            .sumOf { it.effectiveAmount }
+        val afterEndAdj = allLedger
+            .filter {
+                it.transactionType == "Balance Adjustment" &&
+                    it.resolvedTimestampMs() > periodBounds.second
+            }
+            .sumOf { it.adjustmentDelta() }
+
+        val closingBalanceAtEnd = config.totalBalance -
+            ((afterEndContrib + afterEndRepay) - afterEndDisbursed + afterEndAdj)
+        closingBalanceAtEnd - ((inPeriodContrib + inPeriodRepay) - inPeriodDisbursed + inPeriodAdj)
+    }
+
+    return FinancialSummaryMetrics(
+        availableTreasuryCash = config.totalBalance,
+        outstandingLoanBalance = config.activeLoans,
+        totalAssets = config.totalBalance + config.activeLoans,
+        openingBalance = openingBalance,
+        moneyReceived = moneyReceived,
+        moneyPaidOut = moneyPaidOut,
+        totalContributions = totalContributions,
+        totalLoansDisbursed = totalLoansDisbursed,
+        totalLoanRepayments = totalLoanRepayments,
+        totalInterestEarned = totalInterestEarned,
+        totalManualAdjustments = totalManualAdjustments
+    )
 }
 
 private fun reportInitials(name: String, fallback: String = "SZ"): String {
@@ -755,19 +1134,7 @@ private fun reportInitials(name: String, fallback: String = "SZ"): String {
 }
 
 @Composable
-fun FinancialSummaryView(
-    config: GlobalConfig,
-    contributions: List<Contribution>,
-    loans: List<Loan>,
-    ledger: List<LedgerEntry>
-) {
-    val totalLoansDisbursed = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
-    val totalLoanRepayments = loans.sumOf { it.totalPaid }
-    val totalInterestEarned = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveTotalRepayment - it.effectiveAmount }
-    val totalManualAdjustments = ledger.filter { it.transactionType == "Balance Adjustment" }.sumOf { it.amount }
-    val totalReceived = contributions.sumOf { it.amount } + totalLoanRepayments
-    val openingBalance = config.totalBalance - totalReceived + totalLoansDisbursed
-
+fun FinancialSummaryView(metrics: FinancialSummaryMetrics) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -780,9 +1147,9 @@ fun FinancialSummaryView(
             color = FintechBlue,
             modifier = Modifier.padding(vertical = 4.dp)
         )
-        StatRow("Available Treasury Cash", config.totalBalance, highlight = true)
-        StatRow("Outstanding Loan Balance", config.activeLoans)
-        StatRow("Total Assets", config.totalBalance + config.activeLoans, highlight = true)
+        StatRow("Available Treasury Cash", metrics.availableTreasuryCash, highlight = true)
+        StatRow("Outstanding Loan Balance", metrics.outstandingLoanBalance)
+        StatRow("Total Assets", metrics.totalAssets, highlight = true)
         HorizontalDivider(
             color = GlassBorder.copy(alpha = 0.5f),
             thickness = 0.5.dp,
@@ -795,14 +1162,14 @@ fun FinancialSummaryView(
             color = FintechBlue,
             modifier = Modifier.padding(vertical = 4.dp)
         )
-        StatRow("Opening Balance", openingBalance)
-        StatRow("Money Received", totalReceived)
-        StatRow("Money Paid Out", totalLoansDisbursed)
-        StatRow("Total Contributions", config.totalContributions)
-        StatRow("Total Loans Disbursed", totalLoansDisbursed)
-        StatRow("Total Loan Repayments", totalLoanRepayments)
-        StatRow("Total Interest Earned", totalInterestEarned)
-        StatRow("Total Manual Adjustments", totalManualAdjustments)
+        StatRow("Opening Balance", metrics.openingBalance)
+        StatRow("Money Received", metrics.moneyReceived)
+        StatRow("Money Paid Out", metrics.moneyPaidOut)
+        StatRow("Total Contributions", metrics.totalContributions)
+        StatRow("Total Loans Disbursed", metrics.totalLoansDisbursed)
+        StatRow("Total Loan Repayments", metrics.totalLoanRepayments)
+        StatRow("Total Interest Earned", metrics.totalInterestEarned)
+        StatRow("Total Manual Adjustments", metrics.totalManualAdjustments)
     }
 }
 
@@ -830,7 +1197,9 @@ fun StatRow(label: String, value: Double, highlight: Boolean = false) {
 
 @Composable
 fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<Loan>) {
-    val contrSum = contributions.filter { it.userId == user.uid }.sumOf { it.amount }
+    val contrSum = contributions.filter {
+        it.userId == user.uid || (it.userId.isBlank() && it.contributorUid == user.uid)
+    }.sumOf { it.amount }
     val uLoans = loans.filter { it.effectiveApplicantId == user.uid && (it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED") }
     val totalLoans = uLoans.sumOf { it.effectiveAmount }
     val remaining = uLoans.sumOf { it.remainingBalance }
@@ -899,10 +1268,9 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
 @Composable
 fun ContributionReportRow(contr: Contribution) {
     val name = contr.userName.ifBlank { contr.contributorFullName }.ifBlank { "Member" }
-    val dateStr = if (contr.dateContributed != null) {
-        SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(contr.dateContributed)
-    } else if (contr.date > 0L) {
-        SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(Date(contr.date))
+    val ts = contr.resolvedTimestampMs()
+    val dateStr = if (ts > 0L) {
+        SimpleDateFormat("dd MMM, h:mm a", Locale.getDefault()).format(Date(ts))
     } else {
         "Pending"
     }
@@ -1166,85 +1534,6 @@ fun LedgerReportRow(entry: LedgerEntry) {
 }
 
 // ----------------------------------------------------
-// FILTER RANGE UTILITIES
-// ----------------------------------------------------
-fun getPeriodTimestamps(filter: String, customStart: Long? = null, customEnd: Long? = null): Pair<Long, Long> {
-    val cal = Calendar.getInstance()
-    val now = System.currentTimeMillis()
-    
-    var start = 0L
-    var end = now
-    
-    when (filter) {
-        "Today" -> {
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
-        }
-        "Yesterday" -> {
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            end = cal.timeInMillis - 1
-            cal.add(Calendar.DAY_OF_YEAR, -1)
-            start = cal.timeInMillis
-        }
-        "This Week" -> {
-            cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
-        }
-        "Last Week" -> {
-            cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            end = cal.timeInMillis - 1
-            cal.add(Calendar.WEEK_OF_YEAR, -1)
-            start = cal.timeInMillis
-        }
-        "This Month" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
-        }
-        "Last Month" -> {
-            cal.set(Calendar.DAY_OF_MONTH, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            end = cal.timeInMillis - 1
-            cal.add(Calendar.MONTH, -1)
-            start = cal.timeInMillis
-        }
-        "This Year" -> {
-            cal.set(Calendar.DAY_OF_YEAR, 1)
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            start = cal.timeInMillis
-        }
-        "Custom Date Range" -> {
-            start = customStart ?: 0L
-            end = customEnd ?: now
-        }
-    }
-    return Pair(start, end)
-}
-
-// ----------------------------------------------------
 // PDF PRINTING ADAPTER TRIGGER
 // ----------------------------------------------------
 fun printReportHtml(context: Context, htmlContent: String, jobName: String) {
@@ -1262,7 +1551,12 @@ fun printReportHtml(context: Context, htmlContent: String, jobName: String) {
 // ----------------------------------------------------
 // HTML CORPORATE TEMPLATE GENERATION HELPERS
 // ----------------------------------------------------
-fun generateHtmlWrapper(title: String, userName: String, content: String): String {
+fun generateHtmlWrapper(
+    title: String,
+    userName: String,
+    periodLabel: String,
+    content: String
+): String {
     val dateStr = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date())
     return """
         <!DOCTYPE html>
@@ -1383,6 +1677,8 @@ fun generateHtmlWrapper(title: String, userName: String, content: String): Strin
                 <tr>
                     <td class="label">Date:</td>
                     <td class="value">$dateStr</td>
+                    <td class="label">Period:</td>
+                    <td class="value">$periodLabel</td>
                     <td class="label">Prepared By:</td>
                     <td class="value">$userName</td>
                 </tr>
@@ -1394,72 +1690,65 @@ fun generateHtmlWrapper(title: String, userName: String, content: String): Strin
     """
 }
 
-fun generateFinancialSummaryHtml(
-    config: GlobalConfig,
-    contributions: List<Contribution>,
-    loans: List<Loan>,
-    ledger: List<LedgerEntry>
-): String {
-    val totalLoansDisbursed = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveAmount }
-    val totalLoanRepayments = loans.sumOf { it.totalPaid }
-    val totalInterestEarned = loans.filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }.sumOf { it.effectiveTotalRepayment - it.effectiveAmount }
-    val totalManualAdjustments = ledger.filter { it.transactionType == "Balance Adjustment" }.sumOf { it.amount }
-    val totalReceived = contributions.sumOf { it.amount } + totalLoanRepayments
-    val openingBalance = config.totalBalance - totalReceived + totalLoansDisbursed
-
+fun generateFinancialSummaryHtml(metrics: FinancialSummaryMetrics): String {
     return """
         <div class="stat-box">
             <div class="stat-grid">
                 <div class="stat-item">
                     <div class="stat-label">Available Treasury Cash</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.totalBalance)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.availableTreasuryCash)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Outstanding Loan Balance</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.activeLoans)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.outstandingLoanBalance)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Assets</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.totalBalance + config.activeLoans)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalAssets)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Opening Balance</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", openingBalance)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.openingBalance)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Money Received</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalReceived)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.moneyReceived)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Money Paid Out</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalLoansDisbursed)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.moneyPaidOut)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Contributions</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", config.totalContributions)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalContributions)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Loans Disbursed</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalLoansDisbursed)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalLoansDisbursed)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Loan Repayments</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalLoanRepayments)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalLoanRepayments)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Interest Earned</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalInterestEarned)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalInterestEarned)}</div>
                 </div>
                 <div class="stat-item">
                     <div class="stat-label">Total Manual Adjustments</div>
-                    <div class="stat-value">Ksh ${String.format("%,.2f", totalManualAdjustments)}</div>
+                    <div class="stat-value">Ksh ${String.format("%,.2f", metrics.totalManualAdjustments)}</div>
                 </div>
             </div>
         </div>
     """
 }
 
-fun generateMemberReportHtml(members: List<User>, contributions: List<Contribution>, loans: List<Loan>): String {
+fun generateMemberReportHtml(
+    members: List<User>,
+    contributions: List<Contribution>,
+    loans: List<Loan>,
+    repayments: List<Pair<Loan, Repayment>>
+): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1477,11 +1766,13 @@ fun generateMemberReportHtml(members: List<User>, contributions: List<Contributi
             <tbody>
     """)
     for (m in members) {
-        val mContr = contributions.filter { it.userId == m.uid }.sumOf { it.amount }
+        val mContr = contributions.filter {
+            it.userId == m.uid || (it.userId.isBlank() && it.contributorUid == m.uid)
+        }.sumOf { it.amount }
         val mLoans = loans.filter { it.effectiveApplicantId == m.uid && (it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED") }
         val totalLoans = mLoans.sumOf { it.effectiveAmount }
         val outstanding = mLoans.sumOf { it.remainingBalance }
-        val repaid = mLoans.sumOf { it.totalPaid }
+        val repaid = repayments.filter { it.first.effectiveApplicantId == m.uid }.sumOf { it.second.amount }
         
         sb.append("""
             <tr>
@@ -1516,7 +1807,8 @@ fun generateContributionsReportHtml(contributions: List<Contribution>): String {
     """)
     val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
     for (c in contributions) {
-        val dateStr = if (c.dateContributed != null) sdf.format(c.dateContributed) else sdf.format(Date(c.date))
+        val ts = c.resolvedTimestampMs()
+        val dateStr = if (ts > 0L) sdf.format(Date(ts)) else "Pending"
         sb.append("""
             <tr>
                 <td>${c.userName.ifBlank { c.contributorFullName }}</td>
@@ -1549,8 +1841,15 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
             </thead>
             <tbody>
     """)
+    val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
     for (l in loans) {
         val interest = l.effectiveTotalRepayment - l.effectiveAmount
+        val dateText = l.approvedExactDate.ifBlank {
+            l.exactDate.ifBlank {
+                val ts = l.resolvedTimestampMs()
+                if (ts > 0L) sdf.format(Date(ts)) else "N/A"
+            }
+        }
         sb.append("""
             <tr>
                 <td>${l.effectiveApplicantName}</td>
@@ -1560,7 +1859,7 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
                 <td>Ksh ${String.format("%,.2f", l.totalPaid)}</td>
                 <td>Ksh ${String.format("%,.2f", l.remainingBalance)}</td>
                 <td>${l.effectiveStatus}</td>
-                <td>${l.approvedExactDate.ifBlank { "N/A" }}</td>
+                <td>$dateText</td>
             </tr>
         """)
     }
@@ -1568,7 +1867,7 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
     return sb.toString()
 }
 
-fun generateRepaymentsReportHtml(loans: List<Loan>): String {
+fun generateRepaymentsReportHtml(repayments: List<Pair<Loan, Repayment>>): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1583,18 +1882,21 @@ fun generateRepaymentsReportHtml(loans: List<Loan>): String {
             </thead>
             <tbody>
     """)
-    for (l in loans) {
-        for (r in l.repayments) {
-            sb.append("""
-                <tr>
-                    <td>${l.effectiveApplicantName}</td>
-                    <td>Ksh ${String.format("%,.2f", r.amount)}</td>
-                    <td>${r.paymentMethod}</td>
-                    <td>${r.exactDate}</td>
-                    <td>${r.exactTime}</td>
-                </tr>
-            """)
-        }
+    val dateFmt = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+    for ((l, r) in repayments) {
+        val ts = r.resolvedTimestampMs()
+        val dateText = r.exactDate.ifBlank { if (ts > 0L) dateFmt.format(Date(ts)) else "" }
+        val timeText = r.exactTime.ifBlank { if (ts > 0L) timeFmt.format(Date(ts)) else "" }
+        sb.append("""
+            <tr>
+                <td>${l.effectiveApplicantName}</td>
+                <td>Ksh ${String.format("%,.2f", r.amount)}</td>
+                <td>${r.paymentMethod}</td>
+                <td>$dateText</td>
+                <td>$timeText</td>
+            </tr>
+        """)
     }
     sb.append("</tbody></table>")
     return sb.toString()
@@ -1618,7 +1920,12 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
             </thead>
             <tbody>
     """)
+    val dateFmt = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
     for (entry in ledger) {
+        val ts = entry.resolvedTimestampMs()
+        val dateText = entry.exactDate.ifBlank { if (ts > 0L) dateFmt.format(Date(ts)) else "" }
+        val timeText = entry.exactTime.ifBlank { if (ts > 0L) timeFmt.format(Date(ts)) else "" }
         sb.append("""
             <tr>
                 <td>${entry.transactionType}</td>
@@ -1627,8 +1934,8 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
                 <td>Ksh ${String.format("%,.2f", entry.amount)}</td>
                 <td>Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}</td>
                 <td>Ksh ${String.format("%,.2f", entry.treasuryBalanceAfter)}</td>
-                <td>${entry.exactDate}</td>
-                <td>${entry.exactTime}</td>
+                <td>$dateText</td>
+                <td>$timeText</td>
             </tr>
         """)
     }
@@ -1637,19 +1944,20 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
 }
 
 fun generateGeneralReportHtml(
-    config: GlobalConfig,
+    metrics: FinancialSummaryMetrics,
     members: List<User>,
     contributions: List<Contribution>,
     loans: List<Loan>,
+    repayments: List<Pair<Loan, Repayment>>,
     ledger: List<LedgerEntry>
 ): String {
     val sb = StringBuilder()
     
     sb.append("<div class=\"section-title\">1. Financial Summary</div>")
-    sb.append(generateFinancialSummaryHtml(config, contributions, loans, ledger))
+    sb.append(generateFinancialSummaryHtml(metrics))
     
     sb.append("<div class=\"section-title\">2. Members</div>")
-    sb.append(generateMemberReportHtml(members, contributions, loans))
+    sb.append(generateMemberReportHtml(members, contributions, loans, repayments))
     
     sb.append("<div class=\"section-title\">3. Contributions</div>")
     sb.append(generateContributionsReportHtml(contributions))
@@ -1658,7 +1966,7 @@ fun generateGeneralReportHtml(
     sb.append(generateLoansReportHtml(loans))
     
     sb.append("<div class=\"section-title\">5. Repayments</div>")
-    sb.append(generateRepaymentsReportHtml(loans))
+    sb.append(generateRepaymentsReportHtml(repayments))
     
     sb.append("<div class=\"section-title\">6. Ledger</div>")
     sb.append(generateLedgerReportHtml(ledger))
