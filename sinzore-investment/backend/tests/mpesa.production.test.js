@@ -15,6 +15,8 @@ const TEST_ENV = {
   MP_CONSUMER_SECRET: 'test_prod_consumer_secret_only',
   MP_PASSKEY: 'test_prod_passkey_only',
   MP_CALLBACK_URL: 'https://sinzore-backend-v2.onrender.com/api/mpesa/callback',
+  FIREBASE_CLIENT_EMAIL: 'test-firebase-admin@example.iam.gserviceaccount.com',
+  FIREBASE_PRIVATE_KEY: 'test_prod_firebase_private_key_only',
 };
 
 function createInMemoryFirestore() {

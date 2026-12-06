@@ -501,34 +501,41 @@ class FinancialService {
       return { success: true, loanId: `LN_${Date.now()}`, status: 'PENDING' };
     }
 
-    // Check if member already has an active or pending loan
-    const existingActiveQuery = await db.collection('loans')
-      .where('memberId', '==', memberId)
-      .where('status', 'in', ['PENDING', 'APPROVED', 'DISBURSED'])
-      .get();
-
-    if (!existingActiveQuery.empty) {
-      throw new Error('Member already has an active loan application or outstanding loan balance.');
-    }
-
     try {
       return await db.runTransaction(async (transaction) => {
         const interestRate = 10.0;
         const profitAmount = this.roundCurrency(principal * (interestRate / 100));
         const totalRepayment = this.roundCurrency(principal + profitAmount);
 
-        // Update Statistics summary & config/global pending counts (reads first)
+        // --- ALL READS FIRST (including concurrent-safe active/pending loan re-check) ---
+        const activeStatuses = ['PENDING', 'APPROVED', 'DISBURSED', 'Pending', 'Approved', 'Disbursed'];
+        const activeByMemberQuery = db.collection('loans')
+          .where('memberId', '==', memberId)
+          .where('status', 'in', activeStatuses);
+        const activeByApplicantQuery = db.collection('loans')
+          .where('applicantId', '==', memberId)
+          .where('status', 'in', activeStatuses);
         const summaryRef = db.collection('summary').doc('statistics');
         const configRef = db.collection('config').doc('global');
-        const [summaryDoc, configDoc] = await Promise.all([
+
+        const [activeByMemberSnap, activeByApplicantSnap, summaryDoc, configDoc] = await Promise.all([
+          transaction.get(activeByMemberQuery),
+          transaction.get(activeByApplicantQuery),
           transaction.get(summaryRef),
           transaction.get(configRef),
         ]);
+
+        if (!activeByMemberSnap.empty || !activeByApplicantSnap.empty) {
+          throw new Error('Member already has an active loan application or outstanding loan balance.');
+        }
+
         let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
         const currentConfig = configDoc.exists ? configDoc.data() : {};
 
         currentSummary.pendingLoans = (currentSummary.pendingLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
+
+        // --- ALL WRITES AFTER READS ---
         transaction.set(summaryRef, currentSummary, { merge: true });
         transaction.set(configRef, {
           numPendingLoans: Number(currentConfig.numPendingLoans || 0) + 1,
@@ -933,28 +940,37 @@ class FinancialService {
       return { success: true, loanId: `LN_MN_${Date.now()}` };
     }
 
-    // Check if member already has an active loan
-    const existingActiveQuery = await db.collection('loans')
-      .where('memberId', '==', memberId)
-      .where('status', 'in', ['APPROVED', 'DISBURSED'])
-      .get();
-
-    if (!existingActiveQuery.empty) {
-      throw new Error('Member already has an active outstanding loan');
-    }
-
     try {
       return await db.runTransaction(async (transaction) => {
-        // --- ALL READS FIRST ---
+        // --- ALL READS FIRST (including concurrent-safe active loan re-check) ---
+        const activeStatuses = ['APPROVED', 'DISBURSED', 'Approved', 'Disbursed'];
+        const activeByMemberQuery = db.collection('loans')
+          .where('memberId', '==', memberId)
+          .where('status', 'in', activeStatuses);
+        const activeByApplicantQuery = db.collection('loans')
+          .where('applicantId', '==', memberId)
+          .where('status', 'in', activeStatuses);
         const summaryRef = db.collection('summary').doc('statistics');
         const configRef = db.collection('config').doc('global');
         const memberProfileRef = db.collection('member_profiles').doc(memberId);
 
-        const [summaryDoc, configDoc, memberProfileDoc] = await Promise.all([
+        const [
+          activeByMemberSnap,
+          activeByApplicantSnap,
+          summaryDoc,
+          configDoc,
+          memberProfileDoc,
+        ] = await Promise.all([
+          transaction.get(activeByMemberQuery),
+          transaction.get(activeByApplicantQuery),
           transaction.get(summaryRef),
           transaction.get(configRef),
           transaction.get(memberProfileRef),
         ]);
+
+        if (!activeByMemberSnap.empty || !activeByApplicantSnap.empty) {
+          throw new Error('Member already has an active outstanding loan');
+        }
 
         const {
           balance: before,
@@ -1218,7 +1234,7 @@ class FinancialService {
 
         currentSummary.availableTreasuryCash = after;
         currentSummary.outstandingLoans = newOutstanding;
-        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + repaymentAmount);
+        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + appliedToLoan);
         currentSummary.totalInterestEarned = this.roundCurrency((currentSummary.totalInterestEarned || 0) + profitPaid);
         currentSummary.totalAssets = this.roundCurrency(after + newOutstanding);
 
@@ -1240,7 +1256,7 @@ class FinancialService {
           ? memberProfileDoc.data()
           : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
 
-        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + repaymentAmount);
+        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + appliedToLoan);
         profile.interestPaid = this.roundCurrency((profile.interestPaid || 0) + profitPaid);
         profile.outstandingBalance = this.roundCurrency(Math.max(0, (profile.outstandingBalance || 0) - appliedToLoan));
         if (isLoanCleared) {
@@ -1327,7 +1343,8 @@ class FinancialService {
           loanId,
           memberId: targetMemberId,
           memberName: targetMemberName,
-          amount: repaymentAmount,
+          amount: appliedToLoan,
+          paidTotalAmount: repaymentAmount,
           principalPortion: principalPaid,
           profitPortion: profitPaid,
           paymentMethod,
@@ -1347,6 +1364,7 @@ class FinancialService {
           memberName: targetMemberName,
           performedBy,
           amount: repaymentAmount,
+          appliedToLoan,
           principalPortion: principalPaid,
           profitPortion: profitPaid,
           treasuryBalanceBefore: before,
@@ -1413,6 +1431,7 @@ class FinancialService {
           repaymentId: repaymentRef.id,
           receiptNumber: finalReceipt,
           amount: repaymentAmount,
+          appliedToLoan,
           principalPaid,
           profitPaid,
           remainingPrincipal: newRemainingPrincipal,
@@ -1710,7 +1729,7 @@ class FinancialService {
 
         currentSummary.availableTreasuryCash = after;
         currentSummary.outstandingLoans = newOutstanding;
-        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + repaymentAmount);
+        currentSummary.totalLoanRepayments = this.roundCurrency((currentSummary.totalLoanRepayments || 0) + totalAppliedToLoans);
         currentSummary.totalInterestEarned = this.roundCurrency((currentSummary.totalInterestEarned || 0) + totalProfitPaid);
         currentSummary.totalAssets = this.roundCurrency(after + newOutstanding);
 
@@ -1734,7 +1753,7 @@ class FinancialService {
           ? memberProfileDoc.data()
           : this.getDefaultMemberProfile(targetMemberId, targetMemberName);
 
-        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + repaymentAmount);
+        profile.totalRepaid = this.roundCurrency((profile.totalRepaid || 0) + totalAppliedToLoans);
         profile.interestPaid = this.roundCurrency((profile.interestPaid || 0) + totalProfitPaid);
         profile.outstandingBalance = this.roundCurrency(Math.max(0, (profile.outstandingBalance || 0) - totalAppliedToLoans));
         profile.activeLoanId = nextRemainingLoan ? nextRemainingLoan.id : null;
@@ -1956,8 +1975,13 @@ class FinancialService {
         if (!loanDoc.exists) throw new Error(`Loan #${loanId} not found`);
 
         const loan = loanDoc.data();
+        if (String(loan.status || '').toUpperCase() === 'CLEARED') {
+          throw new Error(`Loan #${loanId} has already been cleared`);
+        }
+
         const remaining = this.roundCurrency(Number(loan.balanceRemaining || 0));
         const targetMemberId = loan.memberId || loan.applicantId || loan.userId || loan.applicantUid || '';
+        const targetMemberName = loan.memberName || loan.applicantName || loan.applicantFullName || 'Member';
         const memberProfileRef = targetMemberId ? db.collection('member_profiles').doc(targetMemberId) : null;
         const memberProfileDoc = memberProfileRef ? await transaction.get(memberProfileRef) : null;
 
@@ -1976,6 +2000,8 @@ class FinancialService {
 
         const configActiveLoans = this.roundCurrency(Math.max(0, Number(currentConfig.activeLoans || 0) - remaining));
         const nextNumActiveLoans = Math.max(0, Number(currentConfig.numActiveLoans || 1) - 1);
+        const receiptNumber = `CLR_${loanId}`;
+        const { date, exactDate, exactTime } = this.getFormattedDateTime();
 
         // --- ALL WRITES AFTER READS ---
         transaction.set(summaryRef, currentSummary, { merge: true });
@@ -2006,6 +2032,27 @@ class FinancialService {
           clearedAt: Timestamp.now(),
           clearedBy: performedBy,
           notes,
+        });
+
+        const ledgerRef = db.collection('ledger').doc();
+        transaction.set(ledgerRef, {
+          ledgerId: ledgerRef.id,
+          transactionType: 'Loan Clearance',
+          relatedDocumentId: loanId,
+          memberId: targetMemberId,
+          memberName: targetMemberName,
+          performedBy,
+          amount: remaining,
+          treasuryBalanceBefore: before,
+          treasuryBalanceAfter: before,
+          paymentMethod: 'LOAN_CLEARANCE',
+          receiptNumber,
+          source: 'Treasurer',
+          notes,
+          date,
+          exactDate,
+          exactTime,
+          serverTimestamp: Timestamp.now(),
         });
 
         const auditRef = db.collection('audit_logs').doc();

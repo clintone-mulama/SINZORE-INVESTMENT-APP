@@ -40,8 +40,22 @@ class DarajaClient {
    * Generates Safaricom Daraja timestamp in East Africa Time (UTC+3, YYYYMMDDHHmmss)
    */
   getDarajaTimestamp() {
-    const eatDate = new Date(Date.now() + 3 * 60 * 60 * 1000);
-    return eatDate.toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Nairobi',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const map = {};
+    for (const part of parts) {
+      map[part.type] = part.value;
+    }
+    const hour = map.hour === '24' ? '00' : map.hour;
+    return `${map.year}${map.month}${map.day}${hour}${map.minute}${map.second}`;
   }
 
   /**
@@ -320,15 +334,27 @@ class DarajaClient {
    */
   async disburseB2cLoan({ phoneNumber, amount, remarks, callbackUrl, correlationId = '' }) {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
-    try {
-      const accessToken = await this.getAccessToken(correlationId);
-      const formattedPhone = this.formatPhoneNumber(phoneNumber);
+    const formattedPhone = this.formatPhoneNumber(phoneNumber);
+    if (!/^254[17]\d{8}$/.test(formattedPhone)) {
+      throw new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
+    }
 
+    const rawAmount = Number(amount);
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+      throw new Error('B2C disbursement amount must be a positive number of at least KES 1');
+    }
+    const roundedAmount = Math.ceil(rawAmount);
+    if (roundedAmount < 1) {
+      throw new Error('B2C disbursement amount must be at least KES 1');
+    }
+
+    const executeB2c = async (forceTokenRefresh = false) => {
+      const accessToken = await this.getAccessToken(correlationId, forceTokenRefresh);
       const payload = {
         InitiatorName: env.mpesa.initiatorName,
         SecurityCredential: env.mpesa.securityCredential,
         CommandID: 'BusinessPayment',
-        Amount: Math.round(Number(amount)),
+        Amount: roundedAmount,
         PartyA: this.shortcode,
         PartyB: formattedPhone,
         Remarks: remarks || 'Loan Disbursement',
@@ -337,9 +363,9 @@ class DarajaClient {
         Occasion: 'LoanDisbursal',
       };
 
-      logger.info(`${logPrefix}[DARAJA B2C] Initiating B2C disbursal for ${formattedPhone}, Amount: Ksh ${amount}`);
+      logger.info(`${logPrefix}[DARAJA B2C] Initiating B2C disbursal for ${formattedPhone}, Amount: Ksh ${roundedAmount}`);
 
-      const response = await axios.post(
+      return axios.post(
         this.endpoints.b2c,
         payload,
         {
@@ -347,14 +373,32 @@ class DarajaClient {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
+          httpsAgent: safaricomHttpsAgent,
+          timeout: 20000,
         }
       );
+    };
 
-      logger.info(`${logPrefix}[DARAJA B2C SUCCESS] ConversationID=${response.data.ConversationID}`);
+    try {
+      let response;
+      try {
+        response = await executeB2c(false);
+      } catch (err) {
+        if (err.response?.status === 401) {
+          logger.warn(`${logPrefix}[DARAJA B2C] Received 401, refreshing OAuth token and retrying once`);
+          this.accessToken = null;
+          response = await executeB2c(true);
+        } else {
+          throw err;
+        }
+      }
+
+      logger.info(`${logPrefix}[DARAJA B2C SUCCESS] ConversationID=${response.data?.ConversationID}`);
       return response.data;
     } catch (error) {
-      logger.error(`${logPrefix}[DARAJA B2C ERROR] B2C Disbursal failed: ${error.response?.data?.errorMessage || error.message}`);
-      throw new Error(error.response?.data?.errorMessage || error.message || 'M-Pesa B2C payment failed');
+      const errMsg = error.response?.data?.errorMessage || error.message || 'M-Pesa B2C payment failed';
+      logger.error(`${logPrefix}[DARAJA B2C ERROR] B2C Disbursal failed: ${errMsg}`);
+      throw new Error(errMsg);
     }
   }
 

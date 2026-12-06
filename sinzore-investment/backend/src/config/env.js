@@ -61,9 +61,8 @@ const env = {
   logLevel: cleanEnv(process.env.LOG_LEVEL, 'info'),
 };
 
-// Startup validation (logs only missing variable names, never secret values)
-const isProd = env.nodeEnv === 'production' || env.mpesa.environment === 'production';
-if (isProd && !env.mpesa.developmentMode) {
+// Startup validation (lists only missing variable names, never secret values)
+if (env.nodeEnv === 'production' && !env.mpesa.developmentMode) {
   const missingVars = [];
   if (!env.mpesa.consumerKey) missingVars.push('MP_CONSUMER_KEY');
   if (!env.mpesa.consumerSecret) missingVars.push('MP_CONSUMER_SECRET');
@@ -73,17 +72,11 @@ if (isProd && !env.mpesa.developmentMode) {
   if (env.mpesa.transactionType === 'CustomerBuyGoodsOnline' && !cleanEnv(process.env.MP_PARTY_B)) {
     missingVars.push('MP_PARTY_B');
   }
-  if (missingVars.length > 0) {
-    console.warn(`[ENV WARNING] Production Daraja mode enabled with missing environment variables: ${missingVars.join(', ')}`);
-  }
-}
+  if (!env.firebase.clientEmail) missingVars.push('FIREBASE_CLIENT_EMAIL');
+  if (!env.firebase.privateKey) missingVars.push('FIREBASE_PRIVATE_KEY');
 
-if (env.nodeEnv === 'production') {
-  const missingFirebaseVars = [];
-  if (!env.firebase.clientEmail) missingFirebaseVars.push('FIREBASE_CLIENT_EMAIL');
-  if (!env.firebase.privateKey) missingFirebaseVars.push('FIREBASE_PRIVATE_KEY');
-  if (missingFirebaseVars.length > 0) {
-    console.warn(`[ENV WARNING] Production Firebase Admin SDK missing variables: ${missingFirebaseVars.join(', ')}`);
+  if (missingVars.length > 0) {
+    throw new Error(`Missing required production environment variables: ${missingVars.join(', ')}`);
   }
 }
 
