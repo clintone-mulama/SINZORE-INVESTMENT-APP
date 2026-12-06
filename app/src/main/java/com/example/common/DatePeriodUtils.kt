@@ -286,27 +286,27 @@ fun Contribution.resolvedTimestampMs(): Long {
 
 fun Loan.resolvedTimestampMs(): Long {
     return createdAtLong.takeIf { it > 0L }
-        ?: dateSubmitted?.time?.takeIf { it > 0L }
-        ?: firestoreServerTimestamp?.time?.takeIf { it > 0L }
-        ?: approvedAt?.time?.takeIf { it > 0L }
+        ?: dateSubmittedLong.takeIf { it > 0L }
+        ?: firestoreServerTimestampLong.takeIf { it > 0L }
+        ?: approvedAtLong.takeIf { it > 0L }
         ?: parseFlexibleDateMillis(exactDate, exactTime).takeIf { it > 0L }
         ?: parseFlexibleDateMillis(approvedExactDate, approvedExactTime)
 }
 
 fun Loan.resolvedDisbursementTimestampMs(): Long {
-    return approvedAt?.time?.takeIf { it > 0L }
+    return approvedAtLong.takeIf { it > 0L }
         ?: parseFlexibleDateMillis(approvedExactDate, approvedExactTime).takeIf { it > 0L }
         ?: resolvedTimestampMs()
 }
 
 fun Repayment.resolvedTimestampMs(): Long {
     return resolveAnyTimestampMs(date).takeIf { it > 0L }
-        ?: firestoreServerTimestamp?.time?.takeIf { it > 0L }
+        ?: firestoreServerTimestampLong.takeIf { it > 0L }
         ?: parseFlexibleDateMillis(exactDate, exactTime)
 }
 
 fun LedgerEntry.resolvedTimestampMs(): Long {
-    return firestoreServerTimestamp?.time?.takeIf { it > 0L }
+    return firestoreServerTimestampLong.takeIf { it > 0L }
         ?: parseFlexibleDateMillis(exactDate, exactTime).takeIf { it > 0L }
         ?: parseFlexibleDateMillis(date)
 }

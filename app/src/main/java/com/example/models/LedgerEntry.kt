@@ -1,6 +1,6 @@
 package com.example.models
 
-import com.google.firebase.firestore.ServerTimestamp
+import com.google.firebase.firestore.Exclude
 import java.util.Date
 
 /**
@@ -23,6 +23,17 @@ data class LedgerEntry(
     val date: String = "",
     val exactDate: String = "",
     val exactTime: String = "",
-    @ServerTimestamp
-    val firestoreServerTimestamp: Date? = null
-)
+    val firestoreServerTimestamp: Any? = null
+) {
+    @get:Exclude
+    val firestoreServerTimestampLong: Long
+        get() = when (val v = firestoreServerTimestamp) {
+            is Long -> v
+            is Number -> v.toLong()
+            is com.google.firebase.Timestamp -> v.seconds * 1000L + (v.nanoseconds / 1_000_000L)
+            is Date -> v.time
+            is String -> v.trim().toLongOrNull() ?: 0L
+            else -> 0L
+        }
+}
+

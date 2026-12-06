@@ -1,9 +1,11 @@
 package com.example.models
 
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.PropertyName
-import com.google.firebase.firestore.ServerTimestamp
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Model representing a loan application and its repayment state.
@@ -41,31 +43,31 @@ data class Loan(
     
     // Approval Details
     val approvedBy: String = "",
-    val approvedAt: Date? = null,
+    val approvedAt: Any? = null,
     val approvedExactDate: String = "",
     val approvedExactTime: String = "",
     
     // Denial Details
     val deniedBy: String = "",
     val deniedReason: String = "",
-    val deniedAt: Date? = null,
+    val deniedAt: Any? = null,
     val deniedExactDate: String = "",
     val deniedExactTime: String = "",
-    val decisionDate: Date? = null,
+    val decisionDate: Any? = null,
     
     // Completion Details
     val clearedBy: String = "",
-    val clearedAt: Date? = null,
+    val clearedAt: Any? = null,
     val clearedExactDate: String = "",
     val clearedExactTime: String = "",
     
     @get:PropertyName("isManual")
     @PropertyName("isManual")
     val isManual: Boolean = false,
-    val dateSubmitted: Date? = null,
+    val dateSubmitted: Any? = null,
     val exactDate: String = "",
     val exactTime: String = "",
-    val firestoreServerTimestamp: Date? = null
+    val firestoreServerTimestamp: Any? = null
 ) {
     private fun roundCurrency(value: Double): Double {
         if (value.isNaN() || value.isInfinite()) return 0.0
@@ -113,16 +115,68 @@ data class Loan(
     val effectiveSource: String
         get() = source.lowercase(Locale.getDefault())
 
+    @get:Exclude
     val createdAtLong: Long
-        get() {
-            return when (val c = createdAt) {
-                is Long -> c
-                is Number -> c.toLong()
-                is com.google.firebase.Timestamp -> c.seconds * 1000
-                is Date -> c.time
-                else -> 0L
+        get() = resolveTimestampMs(createdAt)
+
+    @get:Exclude
+    val approvedAtLong: Long
+        get() = resolveTimestampMs(approvedAt)
+
+    @get:Exclude
+    val deniedAtLong: Long
+        get() = resolveTimestampMs(deniedAt)
+
+    @get:Exclude
+    val decisionDateLong: Long
+        get() = resolveTimestampMs(decisionDate)
+
+    @get:Exclude
+    val clearedAtLong: Long
+        get() = resolveTimestampMs(clearedAt)
+
+    @get:Exclude
+    val dateSubmittedLong: Long
+        get() = resolveTimestampMs(dateSubmitted)
+
+    @get:Exclude
+    val firestoreServerTimestampLong: Long
+        get() = resolveTimestampMs(firestoreServerTimestamp)
+
+    private fun resolveTimestampMs(value: Any?): Long {
+        return when (value) {
+            is Long -> value
+            is Number -> value.toLong()
+            is com.google.firebase.Timestamp -> value.seconds * 1000L + (value.nanoseconds / 1_000_000L)
+            is Date -> value.time
+            is String -> {
+                val trimmed = value.trim()
+                trimmed.toLongOrNull() ?: parseIsoTimestampMs(trimmed)
+            }
+            else -> 0L
+        }
+    }
+
+    private fun parseIsoTimestampMs(raw: String): Long {
+        if (raw.isEmpty()) return 0L
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss"
+        )
+        for (pattern in patterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    isLenient = false
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val parsed = sdf.parse(raw)
+                if (parsed != null && parsed.time > 0L) return parsed.time
+            } catch (_: Exception) {
             }
         }
+        return 0L
+    }
 
     val totalPaid: Double
         get() {

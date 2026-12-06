@@ -14,6 +14,7 @@ import org.json.JSONObject
  */
 object DarajaService {
     private const val TAG = "DarajaService"
+    private val KENYAN_PHONE_REGEX = Regex("^254[17]\\d{8}$")
 
     data class StkResponse(
         val isSuccessful: Boolean,
@@ -31,6 +32,22 @@ object DarajaService {
         val resultDesc: String? = null,
         val mpesaReceiptNumber: String? = null
     )
+
+    fun normalizePhoneNumber(phoneNumber: String): String {
+        var cleaned = phoneNumber.replace(Regex("[\\s\\-()]"), "")
+        if (cleaned.startsWith("+")) {
+            cleaned = cleaned.substring(1)
+        }
+        return when {
+            cleaned.startsWith("0") && cleaned.length == 10 -> "254${cleaned.substring(1)}"
+            (cleaned.startsWith("7") || cleaned.startsWith("1")) && cleaned.length == 9 -> "254$cleaned"
+            else -> cleaned
+        }
+    }
+
+    fun isValidKenyanPhone(phoneNumber: String): Boolean {
+        return KENYAN_PHONE_REGEX.matches(normalizePhoneNumber(phoneNumber))
+    }
 
     private fun extractErrorMessage(errorBody: String?, fallback: String): String {
         if (errorBody.isNullOrBlank()) return fallback
@@ -58,16 +75,31 @@ object DarajaService {
         memberName: String? = null
     ): StkResponse = withContext(Dispatchers.IO) {
         try {
+            if (amount.isNaN() || amount.isInfinite() || amount <= 0.0) {
+                return@withContext StkResponse(
+                    isSuccessful = false,
+                    message = "Please enter a valid amount greater than zero."
+                )
+            }
+
             val roundedAmount = kotlin.math.ceil(amount)
-            if (roundedAmount < 1.0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
+            if (roundedAmount < 1.0) {
                 return@withContext StkResponse(
                     isSuccessful = false,
                     message = "Please enter a valid amount of at least Ksh 1."
                 )
             }
 
+            val normalizedPhone = normalizePhoneNumber(phoneNumber)
+            if (!KENYAN_PHONE_REGEX.matches(normalizedPhone)) {
+                return@withContext StkResponse(
+                    isSuccessful = false,
+                    message = "Please enter a valid Kenyan M-Pesa phone number (e.g., 0712345678 or 254712345678)."
+                )
+            }
+
             val request = StkPushRequest(
-                phoneNumber = phoneNumber,
+                phoneNumber = normalizedPhone,
                 amount = roundedAmount,
                 accountReference = accountReference,
                 transactionDesc = transactionDesc,
@@ -159,6 +191,14 @@ object DarajaService {
                 "Transaction failed: Payment could not be completed. Please try again."
         }
     }
+
+    suspend fun queryStkStatus(
+        checkoutRequestId: String,
+        transactionId: String? = null
+    ): StkQueryResult = queryStkPushStatus(
+        checkoutRequestId = checkoutRequestId,
+        transactionId = transactionId
+    )
 
     /**
      * Queries STK Push transaction status via the authenticated Render backend service.

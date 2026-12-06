@@ -434,8 +434,12 @@ fun ProfileScreen(
                                 )
 
                                 val sdf = remember { SimpleDateFormat("MMMM dd, yyyy - hh:mm a", Locale.getDefault()) }
-                                val registeredDate = remember(user.createdAt) { sdf.format(Date(user.createdAt)) }
-                                val lastLoginDate = remember(user.lastLogin) { sdf.format(Date(user.lastLogin)) }
+                                val registeredDate = remember(user.createdAtLong) {
+                                    if (user.createdAtLong > 0L) sdf.format(Date(user.createdAtLong)) else "N/A"
+                                }
+                                val lastLoginDate = remember(user.lastLoginLong) {
+                                    if (user.lastLoginLong > 0L) sdf.format(Date(user.lastLoginLong)) else "N/A"
+                                }
 
                                 ProfileInfoCard(
                                     icon = Icons.Outlined.CalendarMonth,

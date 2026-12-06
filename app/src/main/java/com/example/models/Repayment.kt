@@ -1,5 +1,6 @@
 package com.example.models
 
+import com.google.firebase.firestore.Exclude
 import java.util.Date
 
 /**
@@ -17,21 +18,28 @@ data class Repayment(
     val date: Any? = null, // Supports Long, Timestamp, Date, or String
     val exactDate: String = "",
     val exactTime: String = "",
-    val firestoreServerTimestamp: Date? = null
+    val firestoreServerTimestamp: Any? = null
 ) {
+    @get:Exclude
     val dateAsLong: Long
-        get() {
-            return when (val d = date) {
-                is Long -> d
-                is Number -> d.toLong()
-                is String -> d.toLongOrNull() ?: 0L
-                is com.google.firebase.Timestamp -> d.seconds * 1000
-                is Date -> d.time
-                else -> 0L
-            }
-        }
-    
+        get() = resolveTimestampMs(date)
+
+    @get:Exclude
+    val firestoreServerTimestampLong: Long
+        get() = resolveTimestampMs(firestoreServerTimestamp)
+
+    @get:Exclude
     val effectiveTransactionId: String
         get() = transactionId.ifBlank { receiptNumber }
-}
 
+    private fun resolveTimestampMs(value: Any?): Long {
+        return when (value) {
+            is Long -> value
+            is Number -> value.toLong()
+            is String -> value.trim().toLongOrNull() ?: 0L
+            is com.google.firebase.Timestamp -> value.seconds * 1000L + (value.nanoseconds / 1_000_000L)
+            is Date -> value.time
+            else -> 0L
+        }
+    }
+}

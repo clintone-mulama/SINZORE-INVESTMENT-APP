@@ -54,19 +54,21 @@ class LoansViewModel(
     private var userListenerRegistration: ListenerRegistration? = null
     private var configListenerRegistration: ListenerRegistration? = null
     private var loansListenerRegistration: ListenerRegistration? = null
+    private var fallbackLoansListenerRegistration: ListenerRegistration? = null
     private var membersListenerRegistration: ListenerRegistration? = null
 
     private var currentUser: User? = null
     private var currentConfig: GlobalConfig = GlobalConfig()
     private var currentLoans: List<Loan> = emptyList()
     private var currentMembers: List<User> = emptyList()
+    private var isSyncActive = false
 
     init {
         startSync()
     }
 
     fun retry() {
-        startSync()
+        startSync(force = true)
     }
 
     fun clearMessages() {
@@ -74,17 +76,21 @@ class LoansViewModel(
         _successMessage.value = null
     }
 
-    private fun startSync() {
+    private fun startSync(force: Boolean = false) {
+        if (isSyncActive && !force) return
+
         _uiState.value = LoansUiState.Loading
         clearMessages()
 
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
+            isSyncActive = false
             _uiState.value = LoansUiState.Error("Session expired. Please log in again.")
             return
         }
 
         cleanupListeners()
+        isSyncActive = true
 
         // 1. Sync User Profile
         userListenerRegistration = firestore.collection("users")
@@ -129,7 +135,8 @@ class LoansViewModel(
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     // Fallback to ordering by dateSubmitted if createdAt is missing or unindexed
-                    firestore.collection("loans")
+                    fallbackLoansListenerRegistration?.remove()
+                    fallbackLoansListenerRegistration = firestore.collection("loans")
                         .orderBy("dateSubmitted", Query.Direction.DESCENDING)
                         .addSnapshotListener { backupSnapshot, backupError ->
                             if (backupError != null) {
@@ -222,7 +229,6 @@ class LoansViewModel(
         val totalRepayment = amount + interestAmount
 
         val now = Date()
-        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
         val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
@@ -290,7 +296,7 @@ class LoansViewModel(
         onFailure: ((String) -> Unit)? = null
     ) {
         val user = currentUser ?: return
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             val msg = "Only Treasurers can approve loans."
             _errorMessage.value = msg
             onFailure?.invoke(msg)
@@ -403,7 +409,7 @@ class LoansViewModel(
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -446,7 +452,7 @@ class LoansViewModel(
      */
     fun denyLoan(loanId: String, reason: String) {
         val user = currentUser ?: return
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             _errorMessage.value = "Only Treasurers can deny loans."
             return
         }
@@ -470,7 +476,6 @@ class LoansViewModel(
 
         firestore.runTransaction { transaction ->
             val loanSnapshot = transaction.get(loanRef)
-            val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
 
@@ -523,6 +528,11 @@ class LoansViewModel(
      */
     fun submitRepayment(loanId: String, amount: Double, paymentMethod: String, receiptNumber: String) {
         val user = currentUser ?: return
+        val isStaff = user.role.equals("Treasurer", ignoreCase = true) || user.role.equals("Admin", ignoreCase = true)
+        if (!isStaff) {
+            _errorMessage.value = "Use M-Pesa STK Push from the Dashboard so payment is confirmed before updating loan balances."
+            return
+        }
         val roundedAmount = kotlin.math.ceil(amount)
         if (roundedAmount <= 0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
             _errorMessage.value = "Repayment amount must be greater than zero."
@@ -569,7 +579,7 @@ class LoansViewModel(
                 paymentMethod = paymentMethod,
                 receiptNumber = receiptNumber,
                 transactionId = receiptNumber, // Matches transactionId spec
-                source = if (user.role == "Treasurer") "treasurer" else "user",
+                source = if (isStaff) "treasurer" else "user",
                 recordedBy = user.fullName,
                 date = System.currentTimeMillis(), // Matches Long date spec
                 exactDate = exactDateStr,
@@ -636,12 +646,12 @@ class LoansViewModel(
                 treasuryBalanceAfter = nextBalance,
                 paymentMethod = paymentMethod,
                 receiptNumber = receiptNumber,
-                source = if (user.role == "Treasurer") "treasurer" else "user",
+                source = if (isStaff) "treasurer" else "user",
                 notes = "Recorded repayment of KES ${String.format("%,.2f", amount)} for ${loan.effectiveApplicantName}. Status: ${if (isCleared) "Cleared" else "Approved"}",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -715,7 +725,7 @@ class LoansViewModel(
      */
     fun recordManualLoan(member: User, amount: Double) {
         val user = currentUser ?: return
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             _errorMessage.value = "Only Treasurers can disburse manual loans."
             return
         }
@@ -821,7 +831,7 @@ class LoansViewModel(
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -870,8 +880,11 @@ class LoansViewModel(
         configListenerRegistration = null
         loansListenerRegistration?.remove()
         loansListenerRegistration = null
+        fallbackLoansListenerRegistration?.remove()
+        fallbackLoansListenerRegistration = null
         membersListenerRegistration?.remove()
         membersListenerRegistration = null
+        isSyncActive = false
     }
 
     override fun onCleared() {

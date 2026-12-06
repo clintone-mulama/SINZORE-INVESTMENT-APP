@@ -8,7 +8,6 @@ import com.example.settings.PreferencesManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -155,6 +154,7 @@ class DashboardViewModel(
 
     private var currentUser: User? = null
     private var currentConfig: GlobalConfig? = null
+    private var isSyncActive = false
 
     init {
         viewModelScope.launch {
@@ -166,7 +166,7 @@ class DashboardViewModel(
     }
 
     fun retry() {
-        startListeners()
+        startListeners(force = true)
     }
 
     /**
@@ -219,7 +219,7 @@ class DashboardViewModel(
      */
     fun initializeDefaultGlobalConfig() {
         val user = currentUser ?: return
-        if (user.role == "Admin" || user.role == "Treasurer") {
+        if (user.role.equals("Admin", ignoreCase = true) || user.role.equals("Treasurer", ignoreCase = true)) {
             resetGlobalConfigToZero()
         }
     }
@@ -244,7 +244,7 @@ class DashboardViewModel(
 
     fun wipeAllTestDataAndResetToZero(onSuccess: (() -> Unit)? = null, onFailure: ((String) -> Unit)? = null) {
         val user = currentUser ?: return
-        if (user.role != "Admin" && user.role != "Treasurer") {
+        if (!user.role.equals("Admin", ignoreCase = true) && !user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure?.invoke("Only Admins or Treasurers can reset system data.")
             return
         }
@@ -269,17 +269,21 @@ class DashboardViewModel(
         }
     }
 
-    private fun startListeners() {
+    private fun startListeners(force: Boolean = false) {
+        if (isSyncActive && !force) return
+
         _uiState.value = DashboardUiState.Loading
         
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
+            isSyncActive = false
             _uiState.value = DashboardUiState.Error("Session expired or user not logged in. Please log in again.")
             return
         }
 
         // Clean up any stale listeners before registering new ones
         cleanupListeners()
+        isSyncActive = true
 
         // 1. Real-time User Profile sync
         userListenerRegistration = firestore.collection("users")
@@ -517,6 +521,7 @@ class DashboardViewModel(
         notificationsListenerRegistration = null
         contributionsListenerRegistration?.remove()
         contributionsListenerRegistration = null
+        isSyncActive = false
     }
 
     private fun stopContributionTracking() {
@@ -828,81 +833,6 @@ class DashboardViewModel(
         }
     }
 
-    fun makeContribution(
-        amount: Double,
-        phoneNumber: String,
-        onSuccess: () -> Unit,
-        onFailure: (String) -> Unit
-    ) {
-        val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
-            return
-        }
-        val roundedAmount = kotlin.math.ceil(amount)
-        if (roundedAmount <= 0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
-            onFailure("Please enter a valid amount greater than zero.")
-            return
-        }
-
-        viewModelScope.launch {
-            // 1. Dispatch production M-Pesa STK Push via authenticated Render backend
-            val response = com.example.payments.DarajaService.initiateStkPush(
-                amount = roundedAmount,
-                phoneNumber = phoneNumber,
-                type = "CONTRIBUTION",
-                accountReference = "SinzoreFund",
-                transactionDesc = "Contribution",
-                memberId = user.uid,
-                memberName = user.fullName
-            )
-            if (!response.isSuccessful) {
-                onFailure(response.message)
-                return@launch
-            }
-
-            val checkoutReqId = response.checkoutRequestId ?: ""
-            val backendTxId = response.transactionId
-
-            // 2. Poll backend (which checks confirmed Safaricom callback state first, then queries Daraja STK Query)
-            var isConfirmed = false
-            var failureReason = "M-Pesa confirmation is still pending. If you completed the PIN prompt, your balance will update automatically once Safaricom confirms."
-
-            delay(5000)
-            val maxAttempts = 50
-            for (attempt in 1..maxAttempts) {
-                val queryResult = com.example.payments.DarajaService.queryStkPushStatus(
-                    checkoutRequestId = checkoutReqId,
-                    transactionId = backendTxId
-                )
-                val isPending = !queryResult.isCompleted ||
-                    com.example.payments.DarajaService.isStillProcessing(
-                        queryResult.resultCode,
-                        queryResult.status,
-                        queryResult.resultDesc
-                    )
-                if (!isPending) {
-                    if (queryResult.isSuccessful) {
-                        isConfirmed = true
-                    } else {
-                        failureReason = com.example.payments.DarajaService.mapFailureMessage(
-                            queryResult.resultCode,
-                            queryResult.status,
-                            queryResult.resultDesc
-                        )
-                    }
-                    break
-                }
-                delay(3500)
-            }
-
-            if (isConfirmed) {
-                onSuccess()
-            } else {
-                onFailure(failureReason)
-            }
-        }
-    }
-
     fun checkActiveLoans(onSuccess: (List<com.example.models.Loan>) -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
             onFailure("User profile is not loaded.")
@@ -912,9 +842,9 @@ class DashboardViewModel(
         fun resolveLoanTimestampMs(loan: com.example.models.Loan): Long {
             return when {
                 loan.createdAtLong > 0L -> loan.createdAtLong
-                loan.dateSubmitted != null -> loan.dateSubmitted.time
-                loan.approvedAt != null -> loan.approvedAt.time
-                loan.firestoreServerTimestamp != null -> loan.firestoreServerTimestamp.time
+                loan.dateSubmittedLong > 0L -> loan.dateSubmittedLong
+                loan.approvedAtLong > 0L -> loan.approvedAtLong
+                loan.firestoreServerTimestampLong > 0L -> loan.firestoreServerTimestampLong
                 else -> Long.MAX_VALUE
             }
         }
@@ -1237,7 +1167,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure("Only Treasurers can record manual contributions.")
             return
         }
@@ -1306,7 +1236,7 @@ class DashboardViewModel(
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -1348,7 +1278,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure("Only Treasurers can disburse manual loans.")
             return
         }
@@ -1445,7 +1375,7 @@ class DashboardViewModel(
                         date = dateStr,
                         exactDate = exactDateStr,
                         exactTime = exactTimeStr,
-                        firestoreServerTimestamp = null
+                        firestoreServerTimestamp = now
                     )
                     transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -1486,7 +1416,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure("Only Treasurers can update the treasury balance.")
             return
         }
@@ -1535,7 +1465,7 @@ class DashboardViewModel(
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -1574,7 +1504,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure("Only Treasurers can approve loans.")
             return
         }
@@ -1681,7 +1611,7 @@ class DashboardViewModel(
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
-                firestoreServerTimestamp = null
+                firestoreServerTimestamp = now
             )
             transaction.set(ledgerDocRef, ledgerEntry)
 
@@ -1725,7 +1655,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Treasurer") {
+        if (!user.role.equals("Treasurer", ignoreCase = true)) {
             onFailure("Only Treasurers can deny loans.")
             return
         }
@@ -1745,7 +1675,6 @@ class DashboardViewModel(
 
         firestore.runTransaction { transaction ->
             val loanSnapshot = transaction.get(loanRef)
-            val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
 
@@ -1796,7 +1725,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Admin") {
+        if (!user.role.equals("Admin", ignoreCase = true)) {
             onFailure("Permission denied. Only Administrators can remove members.")
             return
         }
@@ -1845,7 +1774,7 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        if (user.role != "Admin") {
+        if (!user.role.equals("Admin", ignoreCase = true)) {
             onFailure("Permission denied. Only Administrators can change member roles.")
             return
         }
@@ -1854,8 +1783,8 @@ class DashboardViewModel(
             return
         }
 
-        if (newRole == "Treasurer") {
-            val hasExistingTreasurer = _members.value.any { it.role == "Treasurer" }
+        if (newRole.equals("Treasurer", ignoreCase = true)) {
+            val hasExistingTreasurer = _members.value.any { it.role.equals("Treasurer", ignoreCase = true) }
             if (hasExistingTreasurer) {
                 onFailure("There is already an active Treasurer in the group. Please change the current Treasurer to a Member first before appointing a new Treasurer.")
                 return
@@ -2056,8 +1985,8 @@ class DashboardViewModel(
         val currentTime = System.currentTimeMillis()
         val daysInMs = 30L * 24L * 60L * 60L * 1000L
 
-        if (user.lastProfileUpdate > 0L && (currentTime - user.lastProfileUpdate) < daysInMs) {
-            val elapsed = currentTime - user.lastProfileUpdate
+        if (user.lastProfileUpdateLong > 0L && (currentTime - user.lastProfileUpdateLong) < daysInMs) {
+            val elapsed = currentTime - user.lastProfileUpdateLong
             val daysLeft = 30 - (elapsed / (24L * 60L * 60L * 1000L)).toInt()
             onFailure("You can only update your profile details once every 30 days. Please try again in $daysLeft day(s).")
             return
