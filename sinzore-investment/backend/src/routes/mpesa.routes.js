@@ -11,8 +11,8 @@ router.post('/b2c', verifyToken, requireAdmin, mpesaController.disburseB2cLoan);
 router.post('/retry', verifyToken, mpesaController.retryTransaction);
 
 // Dev Mode simulation routes
-router.post('/simulate/stk-callback', verifyToken, mpesaController.simulateStkCallback);
-router.post('/simulate/b2c-callback', verifyToken, mpesaController.simulateB2cCallback);
+router.post('/simulate/stk-callback', verifyToken, requireAdmin, mpesaController.simulateStkCallback);
+router.post('/simulate/b2c-callback', verifyToken, requireAdmin, mpesaController.simulateB2cCallback);
 
 // Transaction History & Reconciliation
 router.get('/transactions', verifyToken, mpesaController.getPaymentTransactions);

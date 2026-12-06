@@ -45,16 +45,20 @@ async function verifyToken(req, res, next) {
     }
 
     if (!initialized || !auth) {
-      // Development fallback if Firebase Admin SDK is unconfigured
-      logger.warn('[AUTH MIDDLEWARE] Firebase Admin SDK uninitialized. Accepting request in dev mode.');
-      req.user = {
-        uid: 'dev_user_123',
-        email: 'dev@sinzore.org',
-        role: 'ADMIN',
-        fullName: 'Dev User',
-        status: 'ACTIVE',
-      };
-      return next();
+      if (process.env.NODE_ENV === 'development') {
+        // Development fallback if Firebase Admin SDK is unconfigured
+        logger.warn('[AUTH MIDDLEWARE] Firebase Admin SDK uninitialized. Accepting request in dev mode.');
+        req.user = {
+          uid: 'dev_user_123',
+          email: 'dev@sinzore.org',
+          role: 'ADMIN',
+          fullName: 'Dev User',
+          status: 'ACTIVE',
+        };
+        return next();
+      }
+      logger.error('[AUTH MIDDLEWARE] Firebase Admin SDK uninitialized outside development mode');
+      return errorResponse(res, 'Service Unavailable: Authentication service not configured', 503);
     }
 
     // 1. Verify Firebase ID Token
@@ -149,10 +153,10 @@ function requireRole(allowedRoles = []) {
     }
 
     const roles = Array.isArray(allowedRoles)
-      ? allowedRoles.map(r => r.toUpperCase())
-      : [allowedRoles.toUpperCase()];
+      ? allowedRoles.map(r => String(r).toUpperCase())
+      : [String(allowedRoles).toUpperCase()];
 
-    const userRole = (req.user.role || 'MEMBER').toUpperCase();
+    const userRole = String(req.user.role || 'MEMBER').toUpperCase();
 
     // ADMIN always bypasses role checks
     if (roles.includes('*') || roles.includes(userRole) || userRole === 'ADMIN') {
