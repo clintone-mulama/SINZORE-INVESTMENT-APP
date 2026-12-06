@@ -47,7 +47,6 @@ import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
-import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
@@ -55,7 +54,6 @@ import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
-import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch

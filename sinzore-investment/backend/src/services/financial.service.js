@@ -60,6 +60,129 @@ class FinancialService {
     return Math.round((num + Number.EPSILON) * 100) / 100;
   }
 
+  _formatKes(amount) {
+    return Number(amount || 0).toLocaleString('en-KE', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  _getReceiptLockRefs(cleanReceipt, cleanRefId) {
+    const receiptLockRef = cleanReceipt ? db.collection('processed_receipts').doc(cleanReceipt) : null;
+    const refLockRef = (cleanRefId && cleanRefId !== cleanReceipt)
+      ? db.collection('processed_receipts').doc(`REF_${cleanRefId}`)
+      : null;
+    return { receiptLockRef, refLockRef };
+  }
+
+  _writeReceiptLocks(transaction, { receiptLockRef, refLockRef, cleanReceipt, cleanRefId, extraFields, amount }) {
+    const processedAt = Timestamp.now();
+    if (receiptLockRef) {
+      transaction.set(receiptLockRef, {
+        receiptNumber: cleanReceipt,
+        referenceId: cleanRefId || cleanReceipt,
+        ...extraFields,
+        amount,
+        processedAt,
+      });
+    }
+    if (refLockRef) {
+      transaction.set(refLockRef, {
+        receiptNumber: cleanReceipt,
+        referenceId: cleanRefId,
+        ...extraFields,
+        amount,
+        processedAt,
+      });
+    }
+  }
+
+  _computeRepaymentAllocation({
+    loan,
+    breakdown,
+    loanId,
+    repaymentId,
+    appliedToLoan,
+    entryAmount,
+    paymentMethod,
+    receiptNumber,
+    recordedBy,
+    nowMs,
+    exactDate,
+    exactTime,
+  }) {
+    const {
+      principal,
+      profitAmount,
+      totalRepayment,
+      existingRepayments,
+      currentRemainingPrincipal,
+      currentRemainingProfit,
+    } = breakdown;
+
+    const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
+    const principalPaid = this.roundCurrency(
+      Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
+    );
+
+    let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
+    let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
+    const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
+
+    const isLoanCleared = rawNewBalance <= 0.01;
+    if (isLoanCleared) {
+      newRemainingProfit = 0;
+      newRemainingPrincipal = 0;
+    }
+    const newBalance = isLoanCleared ? 0 : rawNewBalance;
+
+    const repaymentEntryForLoan = {
+      repaymentId,
+      loanId,
+      amount: entryAmount,
+      principalPortion: principalPaid,
+      profitPortion: profitPaid,
+      paymentMethod,
+      receiptNumber,
+      transactionId: receiptNumber,
+      source: 'Member',
+      recordedBy,
+      date: nowMs,
+      exactDate,
+      exactTime,
+    };
+
+    const loanUpdates = {
+      principalAmount: principal,
+      profitAmount,
+      interestAmount: profitAmount,
+      totalRepayment,
+      remainingPrincipal: newRemainingPrincipal,
+      remainingProfit: newRemainingProfit,
+      remainingInterest: newRemainingProfit,
+      balanceRemaining: newBalance,
+      repayments: [...existingRepayments, repaymentEntryForLoan],
+      status: isLoanCleared ? 'CLEARED' : loan.status,
+      updatedAt: Timestamp.now(),
+    };
+    if (isLoanCleared) {
+      loanUpdates.clearedBy = recordedBy;
+      loanUpdates.clearedAt = Timestamp.now();
+      loanUpdates.clearedExactDate = exactDate;
+      loanUpdates.clearedExactTime = exactTime;
+    }
+
+    return {
+      profitPaid,
+      principalPaid,
+      newRemainingProfit,
+      newRemainingPrincipal,
+      newBalance,
+      isLoanCleared,
+      loanUpdates,
+    };
+  }
+
   /**
    * Single Authoritative Treasury Balance Source:
    * `config/global.totalBalance` is authoritative. Falls back to `summary/statistics.availableTreasuryCash`
@@ -304,10 +427,7 @@ class FinancialService {
     try {
       return await db.runTransaction(async (transaction) => {
         // --- ALL READS FIRST (Firestore requires all reads before any writes) ---
-        const receiptLockRef = cleanReceipt ? db.collection('processed_receipts').doc(cleanReceipt) : null;
-        const refLockRef = (cleanRefId && cleanRefId !== cleanReceipt)
-          ? db.collection('processed_receipts').doc(`REF_${cleanRefId}`)
-          : null;
+        const { receiptLockRef, refLockRef } = this._getReceiptLockRefs(cleanReceipt, cleanRefId);
 
         const summaryRef = db.collection('summary').doc('statistics');
         const configRef = db.collection('config').doc('global');
@@ -360,24 +480,14 @@ class FinancialService {
         const { date, exactDate, exactTime } = this.getFormattedDateTime();
 
         // --- ALL WRITES AFTER READS ---
-        if (receiptLockRef) {
-          transaction.set(receiptLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId || cleanReceipt,
-            memberId,
-            amount: numericAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
-        if (refLockRef) {
-          transaction.set(refLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId,
-            memberId,
-            amount: numericAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
+        this._writeReceiptLocks(transaction, {
+          receiptLockRef,
+          refLockRef,
+          cleanReceipt,
+          cleanRefId,
+          extraFields: { memberId },
+          amount: numericAmount,
+        });
 
         transaction.set(summaryRef, currentSummary, { merge: true });
 
@@ -443,7 +553,7 @@ class FinancialService {
           userName: profile.memberName,
           activityType: 'Contribution Payment',
           amount: numericAmount,
-          details: `Contribution of KES ${numericAmount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} confirmed (Receipt: ${finalReceipt})`,
+          details: `Contribution of KES ${this._formatKes(numericAmount)} confirmed (Receipt: ${finalReceipt})`,
           timestamp: nowMs,
           dateStr: exactDate,
           isTreasuryAction: false,
@@ -759,7 +869,7 @@ class FinancialService {
           userName: performedBy,
           activityType: 'Loan Approval',
           amount: principal,
-          details: `Treasurer ${performedBy} approved & disbursed loan of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}`,
+          details: `Treasurer ${performedBy} approved & disbursed loan of KES ${this._formatKes(principal)} for ${targetMemberName}`,
           timestamp: nowMs,
           dateStr: exactDate,
           isTreasuryAction: true,
@@ -769,7 +879,7 @@ class FinancialService {
         transaction.set(notifRef, {
           id: notifRef.id,
           title: 'Loan Approved & Disbursed',
-          message: `Treasurer ${performedBy} approved a loan of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}.`,
+          message: `Treasurer ${performedBy} approved a loan of KES ${this._formatKes(principal)} for ${targetMemberName}.`,
           timestamp: nowMs,
           senderName: performedBy,
           type: 'loan_decision',
@@ -873,7 +983,7 @@ class FinancialService {
           userName: performedBy,
           activityType: 'Loan Denial',
           amount: principal,
-          details: `Treasurer ${performedBy} rejected loan request of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}. Reason: ${reason}`,
+          details: `Treasurer ${performedBy} rejected loan request of KES ${this._formatKes(principal)} for ${targetMemberName}. Reason: ${reason}`,
           timestamp: nowMs,
           dateStr: exactDate,
           isTreasuryAction: true,
@@ -884,7 +994,7 @@ class FinancialService {
         transaction.set(notifRef, {
           id: notifRef.id,
           title: 'Loan Request Rejected',
-          message: `Treasurer ${performedBy} rejected the loan request of KES ${principal.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${targetMemberName}. Reason: ${reason}`,
+          message: `Treasurer ${performedBy} rejected the loan request of KES ${this._formatKes(principal)} for ${targetMemberName}. Reason: ${reason}`,
           timestamp: nowMs,
           senderName: performedBy,
           type: 'loan_decision',
@@ -1148,10 +1258,7 @@ class FinancialService {
     try {
       return await db.runTransaction(async (transaction) => {
         // --- ALL READS FIRST (Firestore requires all reads before any writes) ---
-        const receiptLockRef = cleanReceipt ? db.collection('processed_receipts').doc(cleanReceipt) : null;
-        const refLockRef = (cleanRefId && cleanRefId !== cleanReceipt)
-          ? db.collection('processed_receipts').doc(`REF_${cleanRefId}`)
-          : null;
+        const { receiptLockRef, refLockRef } = this._getReceiptLockRefs(cleanReceipt, cleanRefId);
 
         const loanRef = db.collection('loans').doc(loanId);
         const summaryRef = db.collection('summary').doc('statistics');
@@ -1183,15 +1290,7 @@ class FinancialService {
         }
 
         const breakdown = this.resolveLoanBreakdown(loan);
-        const {
-          principal,
-          profitAmount,
-          totalRepayment: totalRepaymentVal,
-          existingRepayments,
-          currentRemainingPrincipal,
-          currentRemainingProfit,
-          currentBalance,
-        } = breakdown;
+        const { currentBalance } = breakdown;
 
         // Allow up to 1.00 KES tolerance for M-Pesa integer STK rounding on fractional full clearance
         if (repaymentAmount > currentBalance + 1.0) {
@@ -1212,22 +1311,34 @@ class FinancialService {
         } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
         const after = this.roundCurrency(before + repaymentAmount);
 
+        const repaymentRef = db.collection('repayments').doc();
+        const finalReceipt = cleanReceipt || repaymentRef.id;
+        const nowMs = Date.now();
+        const { date, exactDate, exactTime } = this.getFormattedDateTime();
+
         const appliedToLoan = this.roundCurrency(Math.min(currentBalance, repaymentAmount));
-        const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
-        const principalPaid = this.roundCurrency(
-          Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
-        );
-
-        let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
-        let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
-        const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
-
-        const isLoanCleared = rawNewBalance <= 0.01;
-        if (isLoanCleared) {
-          newRemainingProfit = 0;
-          newRemainingPrincipal = 0;
-        }
-        const newBalance = isLoanCleared ? 0 : rawNewBalance;
+        const {
+          profitPaid,
+          principalPaid,
+          newRemainingProfit,
+          newRemainingPrincipal,
+          newBalance,
+          isLoanCleared,
+          loanUpdates,
+        } = this._computeRepaymentAllocation({
+          loan,
+          breakdown,
+          loanId,
+          repaymentId: repaymentRef.id,
+          appliedToLoan,
+          entryAmount: repaymentAmount,
+          paymentMethod,
+          receiptNumber: finalReceipt,
+          recordedBy: targetMemberName,
+          nowMs,
+          exactDate,
+          exactTime,
+        });
 
         const currentOutstanding = Number(currentSummary.outstandingLoans || 0);
         const newOutstanding = this.roundCurrency(Math.max(0, currentOutstanding - appliedToLoan));
@@ -1250,7 +1361,6 @@ class FinancialService {
         const nextNumActiveLoans = isLoanCleared
           ? Math.max(0, Number(currentConfig.numActiveLoans || 1) - 1)
           : Number(currentConfig.numActiveLoans || 0);
-        const nowMs = Date.now();
 
         let profile = memberProfileDoc.exists
           ? memberProfileDoc.data()
@@ -1265,65 +1375,15 @@ class FinancialService {
         profile.lastActivity = Timestamp.now();
         profile.updatedAt = Timestamp.now();
 
-        const repaymentRef = db.collection('repayments').doc();
-        const finalReceipt = cleanReceipt || repaymentRef.id;
-        const { date, exactDate, exactTime } = this.getFormattedDateTime();
-
-        const repaymentEntryForLoan = {
-          repaymentId: repaymentRef.id,
-          loanId,
-          amount: repaymentAmount,
-          principalPortion: principalPaid,
-          profitPortion: profitPaid,
-          paymentMethod,
-          receiptNumber: finalReceipt,
-          transactionId: finalReceipt,
-          source: 'Member',
-          recordedBy: targetMemberName,
-          date: nowMs,
-          exactDate,
-          exactTime,
-        };
-
-        const loanUpdates = {
-          principalAmount: principal,
-          profitAmount,
-          interestAmount: profitAmount,
-          totalRepayment: totalRepaymentVal,
-          remainingPrincipal: newRemainingPrincipal,
-          remainingProfit: newRemainingProfit,
-          remainingInterest: newRemainingProfit,
-          balanceRemaining: newBalance,
-          repayments: [...existingRepayments, repaymentEntryForLoan],
-          status: isLoanCleared ? 'CLEARED' : loan.status,
-          updatedAt: Timestamp.now(),
-        };
-        if (isLoanCleared) {
-          loanUpdates.clearedBy = targetMemberName;
-          loanUpdates.clearedAt = Timestamp.now();
-          loanUpdates.clearedExactDate = exactDate;
-          loanUpdates.clearedExactTime = exactTime;
-        }
-
         // --- ALL WRITES AFTER READS ---
-        if (receiptLockRef) {
-          transaction.set(receiptLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId || cleanReceipt,
-            loanId,
-            amount: repaymentAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
-        if (refLockRef) {
-          transaction.set(refLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId,
-            loanId,
-            amount: repaymentAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
+        this._writeReceiptLocks(transaction, {
+          receiptLockRef,
+          refLockRef,
+          cleanReceipt,
+          cleanRefId,
+          extraFields: { loanId },
+          amount: repaymentAmount,
+        });
 
         transaction.set(summaryRef, currentSummary, { merge: true });
 
@@ -1388,8 +1448,8 @@ class FinancialService {
           activityType: isLoanCleared ? 'Loan Repayment Completion' : 'Loan Repayment',
           amount: repaymentAmount,
           details: isLoanCleared
-            ? `Completed loan repayment of KES ${repaymentAmount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Loan cleared! (Receipt: ${finalReceipt})`
-            : `Paid loan instalment of KES ${repaymentAmount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (Receipt: ${finalReceipt})`,
+            ? `Completed loan repayment of KES ${this._formatKes(repaymentAmount)}. Loan cleared! (Receipt: ${finalReceipt})`
+            : `Paid loan instalment of KES ${this._formatKes(repaymentAmount)} (Receipt: ${finalReceipt})`,
           timestamp: nowMs,
           dateStr: exactDate,
           isTreasuryAction: false,
@@ -1399,7 +1459,7 @@ class FinancialService {
         transaction.set(notifRef, {
           id: notifRef.id,
           title: 'Loan Repayment',
-          message: `${targetMemberName} repaid KES ${repaymentAmount.toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} towards their loan.`,
+          message: `${targetMemberName} repaid KES ${this._formatKes(repaymentAmount)} towards their loan.`,
           timestamp: nowMs,
           senderName: targetMemberName,
           type: 'loan_repayment',
@@ -1528,10 +1588,7 @@ class FinancialService {
 
       return await db.runTransaction(async (transaction) => {
         // --- ALL READS FIRST ---
-        const receiptLockRef = cleanReceipt ? db.collection('processed_receipts').doc(cleanReceipt) : null;
-        const refLockRef = (cleanRefId && cleanRefId !== cleanReceipt)
-          ? db.collection('processed_receipts').doc(`REF_${cleanRefId}`)
-          : null;
+        const { receiptLockRef, refLockRef } = this._getReceiptLockRefs(cleanReceipt, cleanRefId);
         const summaryRef = db.collection('summary').doc('statistics');
         const configRef = db.collection('config').doc('global');
         const memberProfileRef = effectiveMemberId ? db.collection('member_profiles').doc(effectiveMemberId) : null;
@@ -1636,78 +1693,42 @@ class FinancialService {
 
         for (const item of activeLoans) {
           if (remainingCash <= 0.0001) break;
-          const {
-            principal,
-            profitAmount,
-            totalRepayment: totalRepaymentVal,
-            existingRepayments,
-            currentRemainingPrincipal,
-            currentRemainingProfit,
-            currentBalance,
-          } = item.breakdown;
-
-          const appliedToLoan = this.roundCurrency(Math.min(currentBalance, remainingCash));
+          const appliedToLoan = this.roundCurrency(Math.min(item.breakdown.currentBalance, remainingCash));
           if (appliedToLoan <= 0) continue;
 
-          const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
-          const principalPaid = this.roundCurrency(
-            Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
-          );
+          const repaymentDocRef = db.collection('repayments').doc();
+          const {
+            profitPaid,
+            principalPaid,
+            newRemainingProfit,
+            newRemainingPrincipal,
+            newBalance,
+            isLoanCleared,
+            loanUpdates,
+          } = this._computeRepaymentAllocation({
+            loan: item.loan,
+            breakdown: item.breakdown,
+            loanId: item.id,
+            repaymentId: repaymentDocRef.id,
+            appliedToLoan,
+            entryAmount: appliedToLoan,
+            paymentMethod,
+            receiptNumber: primaryBatchReceipt,
+            recordedBy: targetMemberName,
+            nowMs,
+            exactDate,
+            exactTime,
+          });
 
-          let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
-          let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
-          const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
-
-          const isLoanCleared = rawNewBalance <= 0.01;
           if (isLoanCleared) {
-            newRemainingProfit = 0;
-            newRemainingPrincipal = 0;
             clearedCount += 1;
             clearedLoanIds.add(item.id);
           }
-          const newBalance = isLoanCleared ? 0 : rawNewBalance;
 
           remainingCash = this.roundCurrency(Math.max(0, remainingCash - appliedToLoan));
           totalAppliedToLoans = this.roundCurrency(totalAppliedToLoans + appliedToLoan);
           totalProfitPaid = this.roundCurrency(totalProfitPaid + profitPaid);
           totalPrincipalPaid = this.roundCurrency(totalPrincipalPaid + principalPaid);
-
-          const repaymentDocRef = db.collection('repayments').doc();
-          const repaymentEntryForLoan = {
-            repaymentId: repaymentDocRef.id,
-            loanId: item.id,
-            amount: appliedToLoan,
-            principalPortion: principalPaid,
-            profitPortion: profitPaid,
-            paymentMethod,
-            receiptNumber: primaryBatchReceipt,
-            transactionId: primaryBatchReceipt,
-            source: 'Member',
-            recordedBy: targetMemberName,
-            date: nowMs,
-            exactDate,
-            exactTime,
-          };
-
-          const loanUpdates = {
-            principalAmount: principal,
-            profitAmount,
-            interestAmount: profitAmount,
-            totalRepayment: totalRepaymentVal,
-            remainingPrincipal: newRemainingPrincipal,
-            remainingProfit: newRemainingProfit,
-            remainingInterest: newRemainingProfit,
-            balanceRemaining: newBalance,
-            repayments: [...existingRepayments, repaymentEntryForLoan],
-            status: isLoanCleared ? 'CLEARED' : item.loan.status,
-            updatedAt: Timestamp.now(),
-          };
-          if (isLoanCleared) {
-            loanUpdates.clearedBy = targetMemberName;
-            loanUpdates.clearedAt = Timestamp.now();
-            loanUpdates.clearedExactDate = exactDate;
-            loanUpdates.clearedExactTime = exactTime;
-          }
 
           allocations.push({
             loanId: item.id,
@@ -1761,26 +1782,18 @@ class FinancialService {
         profile.updatedAt = Timestamp.now();
 
         // --- ALL WRITES AFTER READS ---
-        if (receiptLockRef) {
-          transaction.set(receiptLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId || cleanReceipt,
+        const lockLoanIds = allocations.map((a) => a.loanId);
+        this._writeReceiptLocks(transaction, {
+          receiptLockRef,
+          refLockRef,
+          cleanReceipt,
+          cleanRefId,
+          extraFields: {
             loanId: allocations.length > 1 ? 'POOLED' : allocations[0].loanId,
-            loanIds: allocations.map((a) => a.loanId),
-            amount: repaymentAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
-        if (refLockRef) {
-          transaction.set(refLockRef, {
-            receiptNumber: cleanReceipt,
-            referenceId: cleanRefId,
-            loanId: allocations.length > 1 ? 'POOLED' : allocations[0].loanId,
-            loanIds: allocations.map((a) => a.loanId),
-            amount: repaymentAmount,
-            processedAt: Timestamp.now(),
-          });
-        }
+            loanIds: lockLoanIds,
+          },
+          amount: repaymentAmount,
+        });
 
         transaction.set(summaryRef, currentSummary, { merge: true });
 
@@ -1854,10 +1867,7 @@ class FinancialService {
         });
 
         const allCleared = nextRemainingLoan === null;
-        const formattedPaid = repaymentAmount.toLocaleString('en-KE', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        });
+        const formattedPaid = this._formatKes(repaymentAmount);
         const activityRef = db.collection('activities').doc();
         transaction.set(activityRef, {
           id: activityRef.id,

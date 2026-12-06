@@ -531,11 +531,6 @@ class DashboardViewModel(
         paymentTxListenerRegistration = null
     }
 
-    fun cancelWaitingForContribution() {
-        stopContributionTracking()
-        _contributionPaymentState.value = ContributionPaymentState.Input
-    }
-
     fun retryContributionPayment() {
         stopContributionTracking()
         _contributionPaymentState.value = ContributionPaymentState.Input
@@ -896,13 +891,6 @@ class DashboardViewModel(
                 onFailure("Failed to retrieve loans: ${e.localizedMessage}")
             }
         }
-    }
-
-    fun checkActiveLoan(onSuccess: (com.example.models.Loan?) -> Unit, onFailure: (String) -> Unit) {
-        checkActiveLoans(
-            onSuccess = { loans -> onSuccess(loans.firstOrNull()) },
-            onFailure = onFailure
-        )
     }
 
     fun startRepaymentPayment(

@@ -105,6 +105,18 @@ class MpesaService {
     const txAmount = Number(amount || txData?.amount || 0);
     const txType = (txData?.transactionType || 'CONTRIBUTION').toUpperCase();
 
+    const markFinancialRecorded = async () => {
+      if (txDocRef) {
+        await txDocRef.update({
+          isFinancialRecorded: true,
+          updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
+        });
+      } else if (txData) {
+        const existing = inMemoryTransactions.get(txData.transactionId) || txData;
+        inMemoryTransactions.set(txData.transactionId, { ...existing, isFinancialRecorded: true });
+      }
+    };
+
     try {
       if (txType === 'REPAYMENT') {
         logger.info(`${logPrefix} [FINANCIAL CORE] Recording Pooled FIFO Loan Repayment (Primary Loan: ${txData?.loanId || 'POOLED'}) for ${memberName}, Amount: Ksh ${txAmount}`);
@@ -134,27 +146,11 @@ class MpesaService {
         });
       }
 
-      if (txDocRef) {
-        await txDocRef.update({
-          isFinancialRecorded: true,
-          updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-        });
-      } else if (txData) {
-        const existing = inMemoryTransactions.get(txData.transactionId) || txData;
-        inMemoryTransactions.set(txData.transactionId, { ...existing, isFinancialRecorded: true });
-      }
+      await markFinancialRecorded();
     } catch (err) {
       if (err.message && err.message.toLowerCase().includes('duplicate')) {
         logger.warn(`${logPrefix} [IDEMPOTENCY] Financial record already exists (${err.message}). Marking transaction as recorded.`);
-        if (txDocRef) {
-          await txDocRef.update({
-            isFinancialRecorded: true,
-            updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-          });
-        } else if (txData) {
-          const existing = inMemoryTransactions.get(txData.transactionId) || txData;
-          inMemoryTransactions.set(txData.transactionId, { ...existing, isFinancialRecorded: true });
-        }
+        await markFinancialRecorded();
         return;
       }
       throw err;
@@ -821,7 +817,7 @@ class MpesaService {
         }
       }
     } else {
-      for (const [id, record] of inMemoryTransactions.entries()) {
+      for (const record of inMemoryTransactions.values()) {
         if (record.ConversationID === conversationId || record.OriginatorConversationID === originatorConversationId) {
           txData = record;
           break;

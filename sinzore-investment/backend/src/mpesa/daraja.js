@@ -149,8 +149,6 @@ class DarajaClient {
     let cleaned = phone.toString().replace(/[^0-9]/g, '');
     if (cleaned.startsWith('0')) {
       cleaned = '254' + cleaned.substring(1);
-    } else if (cleaned.startsWith('+254')) {
-      cleaned = cleaned.substring(1);
     } else if (!cleaned.startsWith('254') && cleaned.length === 9) {
       cleaned = '254' + cleaned;
     }
@@ -158,10 +156,9 @@ class DarajaClient {
   }
 
   /**
-   * Initiates STK Push request to customer phone
+   * Validates Kenyan M-Pesa phone number and integer-rounded positive KES amount
    */
-  async initiateStkPush({ phoneNumber, amount, accountReference, transactionDesc, callbackUrl, correlationId = '' }) {
-    const logPrefix = correlationId ? `[${correlationId}] ` : '';
+  _validatePhoneAndAmount(phoneNumber, amount, label) {
     const formattedPhone = this.formatPhoneNumber(phoneNumber);
     if (!/^254[17]\d{8}$/.test(formattedPhone)) {
       throw new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
@@ -169,18 +166,56 @@ class DarajaClient {
 
     const rawAmount = Number(amount);
     if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
-      throw new Error('STK Push amount must be a positive number of at least KES 1');
+      throw new Error(`${label} amount must be a positive number of at least KES 1`);
     }
     const roundedAmount = Math.ceil(rawAmount);
     if (roundedAmount < 1) {
-      throw new Error('STK Push amount must be at least KES 1');
+      throw new Error(`${label} amount must be at least KES 1`);
     }
+    return { formattedPhone, roundedAmount };
+  }
+
+  /**
+   * Executes an authenticated Daraja POST request with single-retry on HTTP 401
+   */
+  async _postWithTokenRetry(url, buildPayload, correlationId, actionLabel, timeout = 20000) {
+    const logPrefix = correlationId ? `[${correlationId}] ` : '';
+    const send = async (forceRefresh) => {
+      const accessToken = await this.getAccessToken(correlationId, forceRefresh);
+      const payload = buildPayload();
+      return axios.post(url, payload, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        httpsAgent: safaricomHttpsAgent,
+        timeout,
+      });
+    };
+
+    try {
+      return await send(false);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        logger.warn(`${logPrefix}[${actionLabel}] Received 401, refreshing OAuth token and retrying once`);
+        this.accessToken = null;
+        return send(true);
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Initiates STK Push request to customer phone
+   */
+  async initiateStkPush({ phoneNumber, amount, accountReference, transactionDesc, callbackUrl, correlationId = '' }) {
+    const logPrefix = correlationId ? `[${correlationId}] ` : '';
+    const { formattedPhone, roundedAmount } = this._validatePhoneAndAmount(phoneNumber, amount, 'STK Push');
 
     const resolvedCallbackUrl = (callbackUrl || this.callbackUrl || '').trim();
     if (!resolvedCallbackUrl) {
       throw new Error('Daraja Callback URL (MP_CALLBACK_URL) is not configured');
     }
-
     if (!this.shortcode) {
       throw new Error('Daraja Business Short Code (MP_SHORTCODE) is not configured');
     }
@@ -191,56 +226,32 @@ class DarajaClient {
       throw new Error(`Invalid Daraja MP_TRANSACTION_TYPE configured: ${resolvedTransactionType}`);
     }
 
-    const executeRequest = async (forceTokenRefresh = false) => {
-      const accessToken = await this.getAccessToken(correlationId, forceTokenRefresh);
-      const timestamp = this.getDarajaTimestamp();
-      const password = this.generateStkPassword(timestamp);
-
-      const payload = {
-        BusinessShortCode: this.shortcode,
-        Password: password,
-        Timestamp: timestamp,
-        TransactionType: resolvedTransactionType,
-        Amount: roundedAmount,
-        PartyA: formattedPhone,
-        PartyB: resolvedPartyB,
-        PhoneNumber: formattedPhone,
-        CallBackURL: resolvedCallbackUrl,
-        AccountReference: String(accountReference || 'SinzoreFund').slice(0, 12),
-        TransactionDesc: String(transactionDesc || 'Contribution').slice(0, 13),
-      };
-
-      logger.info(
-        `${logPrefix}[DARAJA STK PUSH] Sending STK Push via ${this.endpoints.stkPush} for ${formattedPhone}, Amount: Ksh ${roundedAmount}, BusinessShortCode=${this.shortcode}, PartyB=${resolvedPartyB}, TransactionType=${resolvedTransactionType}, CallBackURL=${resolvedCallbackUrl}`
-      );
-
-      return axios.post(
-        this.endpoints.stkPush,
-        payload,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          httpsAgent: safaricomHttpsAgent,
-          timeout: 20000,
-        }
-      );
-    };
-
     try {
-      let response;
-      try {
-        response = await executeRequest(false);
-      } catch (err) {
-        if (err.response?.status === 401) {
-          logger.warn(`${logPrefix}[DARAJA STK PUSH] Received 401, refreshing OAuth token and retrying once`);
-          this.accessToken = null;
-          response = await executeRequest(true);
-        } else {
-          throw err;
-        }
-      }
+      const response = await this._postWithTokenRetry(
+        this.endpoints.stkPush,
+        () => {
+          const timestamp = this.getDarajaTimestamp();
+          logger.info(
+            `${logPrefix}[DARAJA STK PUSH] Sending STK Push via ${this.endpoints.stkPush} for ${formattedPhone}, Amount: Ksh ${roundedAmount}, BusinessShortCode=${this.shortcode}, PartyB=${resolvedPartyB}, TransactionType=${resolvedTransactionType}, CallBackURL=${resolvedCallbackUrl}`
+          );
+          return {
+            BusinessShortCode: this.shortcode,
+            Password: this.generateStkPassword(timestamp),
+            Timestamp: timestamp,
+            TransactionType: resolvedTransactionType,
+            Amount: roundedAmount,
+            PartyA: formattedPhone,
+            PartyB: resolvedPartyB,
+            PhoneNumber: formattedPhone,
+            CallBackURL: resolvedCallbackUrl,
+            AccountReference: String(accountReference || 'SinzoreFund').slice(0, 12),
+            TransactionDesc: String(transactionDesc || 'Contribution').slice(0, 13),
+          };
+        },
+        correlationId,
+        'DARAJA STK PUSH',
+        20000
+      );
 
       const data = response.data || {};
       if (String(data.ResponseCode) !== '0') {
@@ -265,47 +276,23 @@ class DarajaClient {
       throw new Error('CheckoutRequestID is required to query STK Push status');
     }
 
-    const executeQuery = async (forceTokenRefresh = false) => {
-      const accessToken = await this.getAccessToken(correlationId, forceTokenRefresh);
-      const timestamp = this.getDarajaTimestamp();
-      const password = this.generateStkPassword(timestamp);
-
-      const payload = {
-        BusinessShortCode: this.shortcode,
-        Password: password,
-        Timestamp: timestamp,
-        CheckoutRequestID: checkoutRequestId,
-      };
-
-      logger.info(`${logPrefix}[DARAJA STK QUERY] Querying status at ${this.endpoints.stkPushQuery} for CheckoutRequestID: ${checkoutRequestId}, BusinessShortCode=${this.shortcode}`);
-
-      return axios.post(
-        this.endpoints.stkPushQuery,
-        payload,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          httpsAgent: safaricomHttpsAgent,
-          timeout: 15000,
-        }
-      );
-    };
-
     try {
-      let response;
-      try {
-        response = await executeQuery(false);
-      } catch (err) {
-        if (err.response?.status === 401) {
-          logger.warn(`${logPrefix}[DARAJA STK QUERY] Received 401, refreshing OAuth token and retrying once`);
-          this.accessToken = null;
-          response = await executeQuery(true);
-        } else {
-          throw err;
-        }
-      }
+      const response = await this._postWithTokenRetry(
+        this.endpoints.stkPushQuery,
+        () => {
+          const timestamp = this.getDarajaTimestamp();
+          logger.info(`${logPrefix}[DARAJA STK QUERY] Querying status at ${this.endpoints.stkPushQuery} for CheckoutRequestID: ${checkoutRequestId}, BusinessShortCode=${this.shortcode}`);
+          return {
+            BusinessShortCode: this.shortcode,
+            Password: this.generateStkPassword(timestamp),
+            Timestamp: timestamp,
+            CheckoutRequestID: checkoutRequestId,
+          };
+        },
+        correlationId,
+        'DARAJA STK QUERY',
+        15000
+      );
 
       return response.data;
     } catch (error) {
@@ -334,64 +321,30 @@ class DarajaClient {
    */
   async disburseB2cLoan({ phoneNumber, amount, remarks, callbackUrl, correlationId = '' }) {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
-    const formattedPhone = this.formatPhoneNumber(phoneNumber);
-    if (!/^254[17]\d{8}$/.test(formattedPhone)) {
-      throw new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
-    }
-
-    const rawAmount = Number(amount);
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
-      throw new Error('B2C disbursement amount must be a positive number of at least KES 1');
-    }
-    const roundedAmount = Math.ceil(rawAmount);
-    if (roundedAmount < 1) {
-      throw new Error('B2C disbursement amount must be at least KES 1');
-    }
-
-    const executeB2c = async (forceTokenRefresh = false) => {
-      const accessToken = await this.getAccessToken(correlationId, forceTokenRefresh);
-      const payload = {
-        InitiatorName: env.mpesa.initiatorName,
-        SecurityCredential: env.mpesa.securityCredential,
-        CommandID: 'BusinessPayment',
-        Amount: roundedAmount,
-        PartyA: this.shortcode,
-        PartyB: formattedPhone,
-        Remarks: remarks || 'Loan Disbursement',
-        QueueTimeOutURL: callbackUrl || this.callbackUrl,
-        ResultURL: callbackUrl || this.callbackUrl,
-        Occasion: 'LoanDisbursal',
-      };
-
-      logger.info(`${logPrefix}[DARAJA B2C] Initiating B2C disbursal for ${formattedPhone}, Amount: Ksh ${roundedAmount}`);
-
-      return axios.post(
-        this.endpoints.b2c,
-        payload,
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          httpsAgent: safaricomHttpsAgent,
-          timeout: 20000,
-        }
-      );
-    };
+    const { formattedPhone, roundedAmount } = this._validatePhoneAndAmount(phoneNumber, amount, 'B2C disbursement');
 
     try {
-      let response;
-      try {
-        response = await executeB2c(false);
-      } catch (err) {
-        if (err.response?.status === 401) {
-          logger.warn(`${logPrefix}[DARAJA B2C] Received 401, refreshing OAuth token and retrying once`);
-          this.accessToken = null;
-          response = await executeB2c(true);
-        } else {
-          throw err;
-        }
-      }
+      const response = await this._postWithTokenRetry(
+        this.endpoints.b2c,
+        () => {
+          logger.info(`${logPrefix}[DARAJA B2C] Initiating B2C disbursal for ${formattedPhone}, Amount: Ksh ${roundedAmount}`);
+          return {
+            InitiatorName: env.mpesa.initiatorName,
+            SecurityCredential: env.mpesa.securityCredential,
+            CommandID: 'BusinessPayment',
+            Amount: roundedAmount,
+            PartyA: this.shortcode,
+            PartyB: formattedPhone,
+            Remarks: remarks || 'Loan Disbursement',
+            QueueTimeOutURL: callbackUrl || this.callbackUrl,
+            ResultURL: callbackUrl || this.callbackUrl,
+            Occasion: 'LoanDisbursal',
+          };
+        },
+        correlationId,
+        'DARAJA B2C',
+        20000
+      );
 
       logger.info(`${logPrefix}[DARAJA B2C SUCCESS] ConversationID=${response.data?.ConversationID}`);
       return response.data;

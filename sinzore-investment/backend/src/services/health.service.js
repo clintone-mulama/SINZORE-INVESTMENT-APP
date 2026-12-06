@@ -43,7 +43,7 @@ class HealthService {
           .where('Status', '==', 'FAILED')
           .get();
         failedPaymentsCount = failedSnap.size;
-      } catch (err) {
+      } catch {
         failedPaymentsCount = 0;
       }
     }
@@ -59,7 +59,6 @@ class HealthService {
     // 5. Fetch Health Check Records from Firestore
     let lastBackup = null;
     let lastReconciliation = null;
-    let lastStatsVerification = null;
     let lastTreasuryVerification = null;
 
     if (initialized && db) {
@@ -72,7 +71,7 @@ class HealthService {
           lastTreasuryVerification = treasuryDoc.data().lastCheckTimestamp;
           lastReconciliation = treasuryDoc.data().lastCheckTimestamp;
         }
-      } catch (err) {
+      } catch {
         // ignore
       }
     }
@@ -95,7 +94,7 @@ class HealthService {
       failedPayments: failedPaymentsCount,
       lastBackup,
       lastReconciliation,
-      lastStatisticsVerification: lastStatsVerification || timestamp,
+      lastStatisticsVerification: timestamp,
       lastTreasuryVerification,
       systemUptimeSeconds: uptimeSeconds,
       lastHealthCheck: timestamp,

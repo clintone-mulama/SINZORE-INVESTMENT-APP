@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,16 +29,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassProgressBar
 import com.example.common.components.CurrencyFormatter
-import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
-import com.example.common.components.GlassStatusBadge
-import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.glassOutlinedTextFieldColors
-import com.example.common.components.sculptedPillSlab
 import com.example.models.Loan
 import com.example.models.User
 import com.example.ui.theme.FintechBlue
@@ -48,7 +43,6 @@ import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
-import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.OnFintechBlueContainer
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
@@ -768,25 +762,6 @@ fun ApproveLoanConfirmDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun MetadataRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = SecondaryText
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-            color = PrimaryText
-        )
     }
 }
 

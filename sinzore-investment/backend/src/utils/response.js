@@ -26,26 +26,7 @@ function errorResponse(res, message = 'An error occurred', statusCode = 500, err
   });
 }
 
-/**
- * Send a paginated response
- */
-function paginatedResponse(res, items = [], page = 1, limit = 20, total = 0, message = 'Success') {
-  return res.status(200).json({
-    success: true,
-    message,
-    data: items,
-    pagination: {
-      page: Number(page),
-      limit: Number(limit),
-      total: Number(total),
-      totalPages: Math.ceil(total / limit) || 1,
-    },
-    timestamp: new Date().toISOString(),
-  });
-}
-
 module.exports = {
   successResponse,
   errorResponse,
-  paginatedResponse,
 };

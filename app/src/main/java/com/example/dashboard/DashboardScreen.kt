@@ -13,11 +13,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +57,6 @@ import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
-import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.OnFintechBlueContainer
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
@@ -71,7 +67,6 @@ import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
-import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -907,15 +902,7 @@ fun DashboardSuccessState(
                 },
                 onSubmit = { amount, phone ->
                     stkAmount = amount
-                    val formattedPhone = when {
-                        phone.startsWith("+254") -> phone.substring(1)
-                        phone.startsWith("07") -> "254" + phone.substring(1)
-                        phone.startsWith("01") -> "254" + phone.substring(1)
-                        phone.startsWith("7") -> "254$phone"
-                        phone.startsWith("1") -> "254$phone"
-                        else -> phone
-                    }
-                    stkPhone = formattedPhone
+                    stkPhone = com.example.payments.DarajaService.normalizePhoneNumber(phone)
                     viewModel.startContributionPayment(
                         amount = stkAmount,
                         phoneNumber = stkPhone
@@ -943,19 +930,10 @@ fun DashboardSuccessState(
                     onReturnHome()
                 },
                 onSubmit = { amount, phone ->
-                    // Format telephone string to standard 254XXXXXXXXX
-                    val formattedPhone = when {
-                        phone.startsWith("+254") -> phone.substring(1)
-                        phone.startsWith("07") -> "254" + phone.substring(1)
-                        phone.startsWith("01") -> "254" + phone.substring(1)
-                        phone.startsWith("7") -> "254$phone"
-                        phone.startsWith("1") -> "254$phone"
-                        else -> phone
-                    }
                     viewModel.startRepaymentPayment(
                         loans = activeLoansToRepay,
                         amount = amount,
-                        phoneNumber = formattedPhone
+                        phoneNumber = com.example.payments.DarajaService.normalizePhoneNumber(phone)
                     )
                 }
             )
@@ -1186,60 +1164,6 @@ fun ActionTile(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("tile_title_${item.destination}")
             )
-        }
-    }
-}
-
-/**
- * Placeholder UI screen for bottom tabs.
- */
-@Composable
-fun PlaceholderTabScreen(
-    title: String,
-    subtitle: String
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.TrendingUp,
-                contentDescription = "Coming Soon Logo",
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                modifier = Modifier.size(72.dp)
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = "COMING SOON",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
         }
     }
 }
@@ -2586,164 +2510,6 @@ fun MakeContributionDialog(
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun StkPushSimulationDialog(
-    amount: Double,
-    phone: String,
-    onPinSubmitted: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var isSendingPush by remember { mutableStateOf(true) }
-    var pinText by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1500)
-        isSendingPush = false
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp)
-            .testTag("stk_push_simulation_dialog"),
-        content = {
-            GlassModalCard(modifier = Modifier.fillMaxWidth()) {
-                if (isSendingPush) {
-                    Column(
-                        modifier = Modifier.padding(32.dp).fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = FintechBlue,
-                            modifier = Modifier.size(48.dp).testTag("stk_sending_indicator")
-                        )
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Text(
-                            text = "Sending STK Push...",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Initiating payment sequence on +$phone",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SecondaryText,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.padding(24.dp).fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "M-Pesa STK Push Simulation",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = FintechBlue,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = "Enter your 4-digit M-Pesa PIN to authorize contribution of Ksh ${String.format("%,.2f", amount)}",
-                            style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = SecondaryText,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(4) { index ->
-                                val hasDigit = index < pinText.length
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(if (hasDigit) FintechBlue else SurfaceContainerHighest)
-                                        .border(1.dp, FintechBlue, CircleShape)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                        ) {
-                            val rows = listOf(
-                                listOf("1", "2", "3"),
-                                listOf("4", "5", "6"),
-                                listOf("7", "8", "9"),
-                                listOf("⌫", "0", "OK")
-                            )
-
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowItems.forEach { key ->
-                                        GlassSlabCard(
-                                            onClick = {
-                                                if (key == "⌫") {
-                                                    if (pinText.isNotEmpty()) pinText = pinText.dropLast(1)
-                                                } else if (key == "OK") {
-                                                    if (pinText.length == 4) {
-                                                        onPinSubmitted(pinText)
-                                                    }
-                                                } else {
-                                                    if (pinText.length < 4) pinText += key
-                                                }
-                                            },
-                                            containerColor = if (key == "OK") FintechBlue else SurfaceContainer,
-                                            pressedContainerColor = if (key == "OK") Color(0xFF6BB4FF) else SurfaceContainerHigh,
-                                            borderColor = if (key == "OK") FintechBlue else GlassBorder,
-                                            cornerRadius = 12.dp,
-                                            elevation = 2.dp,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(54.dp)
-                                                .testTag("keypad_key_$key")
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier.fillMaxSize()
-                                            ) {
-                                                Text(
-                                                    text = key,
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                                                    color = if (key == "OK") OnFintechBlue else PrimaryText
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        TextButton(onClick = onDismiss) {
-                            Text("Cancel Transaction", color = SoftCoral)
                         }
                     }
                 }

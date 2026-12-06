@@ -1,4 +1,4 @@
-const { db, initialized, FieldValue, Timestamp } = require('../firebase/admin');
+const { db, initialized, Timestamp } = require('../firebase/admin');
 const logger = require('../utils/logger');
 
 class FirebaseService {

@@ -1,4 +1,4 @@
-const { successResponse, errorResponse } = require('../utils/response');
+const { successResponse } = require('../utils/response');
 const firebaseService = require('../services/firebase.service');
 const financialService = require('../services/financial.service');
 const { db, initialized } = require('../firebase/admin');

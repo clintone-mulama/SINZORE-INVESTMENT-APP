@@ -51,7 +51,6 @@ import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
 import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerLow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
