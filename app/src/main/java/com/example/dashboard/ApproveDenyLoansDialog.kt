@@ -1,10 +1,10 @@
 package com.example.dashboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -21,20 +21,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.common.components.AnimatedGlassDialog
-import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.DangerButton
 import com.example.common.components.GlassModalCard
-import com.example.common.components.GlassPrimaryPillButton
-import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
+import com.example.common.components.PrimaryButton
+import com.example.common.components.SecondaryButton
+import com.example.common.components.StatusIndicator
+import com.example.common.components.StatusTone
 import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.models.Loan
-import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.SecondaryText
-import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.InstitutionalBlue
+import com.example.ui.theme.InstitutionalBlueTintBg
+import com.example.ui.theme.InstitutionalBorderSubtle
+import com.example.ui.theme.InstitutionalCardPrimary
+import com.example.ui.theme.InstitutionalCoral
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalRadius
+import com.example.ui.theme.InstitutionalTextMuted
+import com.example.ui.theme.InstitutionalTextPrimary
+import com.example.ui.theme.InstitutionalTextSecondary
 import com.example.ui.theme.tabular
 
 @Composable
@@ -72,28 +77,40 @@ fun ApproveDenyLoansDialog(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(CircleShape)
-                            .background(FintechBlueContainer)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(InstitutionalBlueTintBg)
+                            .border(1.dp, InstitutionalBlue.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                     ) {
                         Icon(
                             imageVector = Icons.Default.FactCheck,
                             contentDescription = null,
-                            tint = FintechBlue,
+                            tint = InstitutionalBlue,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Pending Loan Approvals",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryText
-                    )
+                    Column {
+                        Text(
+                            text = "Pending Loan Approvals",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = InstitutionalTextPrimary
+                        )
+                        Text(
+                            text = "${pendingLoans.size} awaiting treasury authorization",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InstitutionalTextSecondary
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = SecondaryText)
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = InstitutionalTextSecondary
+                    )
                 }
             }
 
@@ -103,18 +120,25 @@ fun ApproveDenyLoansDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 36.dp),
+                        .padding(vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = "No Pending Requests",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryText,
+                        color = InstitutionalTextPrimary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    GlassPrimaryPillButton(
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "All submitted loan applications have been reviewed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InstitutionalTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    PrimaryButton(
                         text = "Done",
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth(0.6f)
@@ -125,7 +149,7 @@ fun ApproveDenyLoansDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(pendingLoans) { loan ->
                         PendingLoanItemRow(
@@ -145,7 +169,7 @@ fun ApproveDenyLoansDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                GlassSecondaryPillButton(
+                SecondaryButton(
                     text = "Close",
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth()
@@ -178,14 +202,18 @@ fun ApproveDenyLoansDialog(
                         Text(
                             text = "Reject Loan Request",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText
+                            color = InstitutionalTextPrimary
                         )
                         IconButton(
                             onClick = { loanToDeny = null },
                             enabled = !isDenyingSubmitting,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close dialog",
+                                tint = InstitutionalTextSecondary
+                            )
                         }
                     }
 
@@ -194,7 +222,7 @@ fun ApproveDenyLoansDialog(
                     Text(
                         text = "Reject KES ${String.format("%,.2f", currentLoanToDeny.effectiveAmount)} request for ${currentLoanToDeny.effectiveApplicantName}?",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
-                        color = SecondaryText,
+                        color = InstitutionalTextSecondary,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -215,14 +243,14 @@ fun ApproveDenyLoansDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("denial_reason_input"),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(InstitutionalRadius.input)
                     )
 
                     if (denialError != null) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = denialError ?: "",
-                            color = SoftCoral,
+                            color = InstitutionalCoral,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -234,14 +262,14 @@ fun ApproveDenyLoansDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        GlassSecondaryPillButton(
+                        SecondaryButton(
                             text = "Cancel",
                             onClick = { loanToDeny = null },
                             enabled = !isDenyingSubmitting,
                             modifier = Modifier.weight(1f)
                         )
 
-                        GlassDangerPillButton(
+                        DangerButton(
                             text = "Confirm Reject",
                             onClick = {
                                 if (denialReason.trim().isEmpty()) {
@@ -298,7 +326,7 @@ fun ApproveDenyLoansDialog(
                         Text(
                             text = "Confirm Approval & Disbursement",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText,
+                            color = InstitutionalTextPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(
@@ -306,7 +334,11 @@ fun ApproveDenyLoansDialog(
                             enabled = !isApprovingSubmitting,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close dialog",
+                                tint = InstitutionalTextSecondary
+                            )
                         }
                     }
 
@@ -315,7 +347,7 @@ fun ApproveDenyLoansDialog(
                     Text(
                         text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
-                        color = SecondaryText,
+                        color = InstitutionalTextSecondary,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -323,7 +355,7 @@ fun ApproveDenyLoansDialog(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = approveError ?: "",
-                            color = SoftCoral,
+                            color = InstitutionalCoral,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -335,17 +367,17 @@ fun ApproveDenyLoansDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        GlassSecondaryPillButton(
+                        SecondaryButton(
                             text = "Cancel",
                             onClick = { loanToApprove = null },
                             enabled = !isApprovingSubmitting,
                             modifier = Modifier.weight(1f)
                         )
 
-                        GlassPrimaryPillButton(
+                        PrimaryButton(
                             text = "Confirm",
                             onClick = {
-                                if (isApprovingSubmitting) return@GlassPrimaryPillButton
+                                if (isApprovingSubmitting) return@PrimaryButton
                                 isApprovingSubmitting = true
                                 approveError = null
                                 viewModel.approvePendingLoan(
@@ -380,7 +412,8 @@ fun PendingLoanItemRow(
     onDeny: () -> Unit
 ) {
     GlassSlabCard(
-        containerColor = SurfaceContainer,
+        containerColor = InstitutionalCardPrimary,
+        borderColor = InstitutionalBorderSubtle,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pending_loan_item_${loan.id}")
@@ -396,31 +429,34 @@ fun PendingLoanItemRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = loan.effectiveApplicantName,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryText
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = InstitutionalTextPrimary
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Requested Amount",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MutedText
-                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    StatusIndicator(text = "PENDING", tone = StatusTone.GOLD)
                 }
 
-                Text(
-                    text = "KES ${String.format("%,.2f", loan.effectiveAmount)}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                    color = FintechBlue
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "KES ${String.format("%,.2f", loan.effectiveAmount)}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                        color = InstitutionalGold
+                    )
+                    Text(
+                        text = "Repayable: KES ${String.format("%,.2f", loan.effectiveTotalRepayment)}",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = InstitutionalTextMuted
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GlassDangerPillButton(
+                DangerButton(
                     text = "Deny",
                     onClick = onDeny,
                     modifier = Modifier
@@ -428,7 +464,7 @@ fun PendingLoanItemRow(
                         .testTag("deny_loan_action_${loan.id}")
                 )
 
-                GlassPrimaryPillButton(
+                PrimaryButton(
                     text = "Approve",
                     onClick = onApprove,
                     modifier = Modifier

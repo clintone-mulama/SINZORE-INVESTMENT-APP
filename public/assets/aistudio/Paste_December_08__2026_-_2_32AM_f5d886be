@@ -1,0 +1,1143 @@
+# MASTER IMPLEMENTATION PROMPT
+# COMPLETE PREMIUM INSTITUTIONAL BANKING UI/UX REDESIGN
+
+## PROJECT: EXISTING FINANCIAL MANAGEMENT AND INVESTMENT APPLICATION
+
+### PRIMARY OBJECTIVE
+
+I want you to completely redesign the user interface and user experience of my existing Android application.
+
+I have attached a visual reference image showing the exact design direction I want.
+
+**The attached image is the primary visual specification. The homepage/dashboard must be implemented as a very close reproduction of that reference image.**
+
+This is not a request for a minor theme adjustment, a few colour changes, or a generic modern fintech redesign.
+
+I want a comprehensive transformation into a sophisticated, premium, institutional-grade financial application.
+
+The finished application should look and feel like the official mobile banking application of an established financial institution.
+
+Think of the design standards associated with:
+- International banking institutions.
+- Corporate treasury management systems.
+- Premium private banking applications.
+- Institutional financial management platforms.
+- Sophisticated investment management applications.
+
+The interface must communicate financial authority, trust, stability, professionalism, and technological sophistication.
+
+However, it must remain modern, intuitive, attractive, and easy to navigate.
+
+The visual reference should be followed closely rather than treated as loose inspiration.
+
+---
+
+# 1. MOST IMPORTANT DESIGN REQUIREMENT: FOLLOW THE ATTACHED IMAGE
+
+Study the attached image carefully before implementing anything.
+
+Pay particular attention to its:
+
+- Overall composition.
+- Dark institutional background.
+- Classical banking architecture with pillars.
+- Architectural image positioning.
+- Treasury balance card.
+- Gold accent on the treasury card.
+- Financial summary card arrangement.
+- Professional financial icons.
+- Quick action card design.
+- Typography.
+- Border treatments.
+- Card proportions.
+- Spacing.
+- Bottom navigation.
+
+I particularly like the combination of the classical banking building, dark surfaces, blue highlights, gold financial accents, and professional icons.
+
+These elements must be preserved.
+
+Do not replace this design with a generic dark fintech dashboard.
+
+Do not introduce unnecessary creative interpretations that move the implementation away from the reference.
+
+The objective is to reproduce the design, not invent a different one.
+
+---
+
+# 2. OVERALL DESIGN IDENTITY
+
+Establish a visual identity that can be described as:
+
+PREMIUM INSTITUTIONAL BANKING — DARK ARCHITECTURAL FINANCIAL DESIGN.
+
+The interface should be sophisticated without being flashy.
+
+It should feel expensive, reliable, established, and professionally engineered.
+
+The design should combine:
+
+1. Dark architectural photography.
+2. Deep charcoal and navy surfaces.
+3. Carefully controlled blue accents.
+4. Selective gold financial highlights.
+5. Professional financial iconography.
+6. Strong typography hierarchy.
+7. Precisely aligned cards.
+8. Restrained borders and shadows.
+9. Consistent spacing.
+10. Clean and predictable navigation.
+
+Avoid visual clutter.
+
+Every design element should have a purpose.
+
+---
+
+# 3. GLOBAL COLOUR SYSTEM
+
+Establish a centralized colour system that applies to every screen.
+
+Use the following as the starting palette.
+
+### Primary backgrounds
+
+- Main background: #05080D
+- Secondary background: #080D15
+- Elevated background: #0C1420
+
+### Card surfaces
+
+- Primary card: #0D1725
+- Secondary card: #111A27
+- Alternative card: #151C28
+
+### Primary blue
+
+- Bright blue: #269EFF
+- Secondary blue: #1687E8
+- Deep blue: #10365B
+
+### Gold
+
+- Primary gold: #F4B343
+- Secondary gold: #E9A53A
+- Muted gold: #9D7133
+
+### Supporting colours
+
+- Teal: #16C79A
+- Purple: #9670E8
+- Neutral grey: #8C99AA
+
+### Text
+
+- Primary text: #F3F5F9
+- Secondary text: #A8B3C2
+- Muted text: #778395
+
+### Borders
+
+Use subtle blue-grey and charcoal borders.
+
+Use blue borders for primary interactive elements and selected states.
+
+Use restrained gold accents for important financial elements.
+
+### Colour discipline
+
+Blue is the primary application identity.
+
+Gold represents important financial information and selected financial actions.
+
+Teal and green represent positive states and successful transactions.
+
+Purple can distinguish secondary categories and selected financial indicators.
+
+Grey represents inactive, secondary, or neutral information.
+
+Do not randomly assign colours to elements.
+
+Maintain consistent colour meanings throughout the application.
+
+---
+
+# 4. ABSOLUTELY NO GENERIC AI DESIGN EFFECTS
+
+I want a senior product designer's approach, not a typical AI-generated fintech template.
+
+DO NOT USE:
+
+- Gradient backgrounds.
+- Neon effects.
+- Excessive glowing borders.
+- Excessive glassmorphism.
+- Random transparent floating elements.
+- Oversized decorative circles.
+- Unnecessary abstract shapes.
+- Excessive animations.
+- Cartoon illustrations.
+- Excessive colourful backgrounds.
+- Unnecessary floating action buttons.
+- Random decorative elements.
+- Excessive pill-shaped containers.
+
+Use solid surfaces, precise borders, restrained shadows, and professional imagery.
+
+The interface should look deliberately designed and engineered.
+
+Subtle surface variations are acceptable, but avoid gradient-based styling.
+
+---
+
+# 5. SIGNATURE ARCHITECTURAL BANKING BACKGROUND
+
+THIS IS ONE OF THE MOST IMPORTANT DESIGN FEATURES.
+
+I particularly love the classical banking building with pillars visible in the attached reference.
+
+I want that architectural imagery to become a recognizable signature of the application.
+
+### Required imagery
+
+Use a sophisticated, dark, monochromatic architectural photograph depicting a prestigious financial institution.
+
+The preferred architectural elements are:
+
+- Classical banking buildings.
+- Grand institutional columns.
+- Classical pillars.
+- Monumental financial institution facades.
+- Classical pediments.
+- Prestigious corporate architecture.
+
+The image should resemble the classical bank building shown in the reference.
+
+Do not substitute it with:
+- Random skyscrapers.
+- Generic office buildings.
+- Abstract geometric illustrations.
+- Futuristic cityscapes.
+- Cartoon bank illustrations.
+
+### Homepage implementation
+
+Place the architectural image in the upper background region of the dashboard.
+
+It should be positioned behind the welcome header and profile area.
+
+The building should remain recognizable, particularly its pillars and architectural structure.
+
+Use a dark monochromatic treatment so that the image integrates naturally into the dark interface.
+
+Apply a carefully controlled solid dark overlay to preserve readability.
+
+The image should blend into the surrounding dark background without using an obvious gradient effect.
+
+The background must never reduce the readability of text or interactive elements.
+
+### Treasury card watermark
+
+Preserve the subtle institutional bank icon/watermark on the right side of the main treasury balance card.
+
+This should complement the architectural background rather than compete with it.
+
+### Other screens
+
+The homepage should carry the strongest architectural imagery.
+
+Other pages may use a subtle cropped architectural image or a restrained institutional watermark where appropriate.
+
+However, do not put large photographs behind every page.
+
+Secondary screens should prioritize information clarity.
+
+### Technical implementation
+
+Use a locally bundled image asset.
+
+Do not depend on external image URLs at runtime.
+
+Use an appropriate high-resolution image with suitable cropping for different Android screen sizes.
+
+Make sure the background is properly positioned and does not stretch, distort, or obscure the interface.
+
+---
+
+# 6. ICONOGRAPHY — PRESERVE THE PROFESSIONAL ICON STYLE
+
+The icons in the attached reference are extremely important.
+
+I specifically prefer their professional financial appearance.
+
+Do not replace them with generic minimalist outline icons.
+
+Do not use emojis.
+
+Do not mix unrelated icon styles.
+
+Use a consistent family of sophisticated financial icons.
+
+### Preferred icon characteristics
+
+- Refined financial iconography.
+- Professional dimensional appearance.
+- Strong, recognizable silhouettes.
+- Controlled blue and gold colouring.
+- Consistent visual weight.
+- Carefully balanced proportions.
+- Clean edges.
+- Appropriate sizing.
+- Restrained depth and shading where supported.
+
+The icons should look like professionally designed financial application icons.
+
+### Specific icon assignments
+
+Use suitable equivalents of the following:
+
+| Function | Preferred icon |
+|---|---|
+| Treasury balance | Classical bank/landmark |
+| Total expected balance | Stacked coins |
+| Active loans | Upward financial trend |
+| Active loan count | Group of people |
+| Pending loans | Clock |
+| Make Contribution | Hand holding a coin with a plus symbol |
+| Apply Loan | Financial document or money document |
+| Repay Loan | Professional repayment/wallet transaction symbol |
+| Contributions | Financial growth chart |
+| Loans | Classical institutional bank |
+| My Activities | Circular history/clock arrow |
+| Notifications | Professional bell |
+| Reports | Analytics chart |
+| Profile | User silhouette |
+
+The icon designs should remain visually consistent throughout the application.
+
+Use blue as the primary icon colour and gold for selected financial actions.
+
+Avoid overly thin icons that disappear against dark surfaces.
+
+### Icon implementation
+
+Use a consistent icon library or properly integrated custom vector assets.
+
+Where the exact appearance of the reference icons cannot be achieved using the existing icon library, create or use suitable custom vector assets.
+
+Do not use arbitrary Unicode characters as substitutes for icons.
+
+---
+
+# 7. HOMEPAGE / DASHBOARD — EXACT DESIGN RECREATION
+
+This is the highest-priority screen.
+
+The homepage must closely reproduce the attached reference.
+
+Preserve the overall layout and visual proportions.
+
+## 7.1 Welcome header
+
+At the top, implement the following structure:
+
+Welcome back,
+
+[Actual authenticated user's name]
+
+[Role badge] | Last sync: [Actual synchronization time]
+
+Include a circular profile avatar on the right.
+
+### Appearance
+
+- White or near-white primary name.
+- Muted secondary welcome text.
+- Blue outlined role badge.
+- Muted synchronization text.
+- Small green synchronization indicator where appropriate.
+- Circular avatar with a restrained blue border.
+- Initials or actual profile photograph.
+
+The architectural banking image should appear behind this area.
+
+Use actual authenticated user information.
+
+Do not hardcode the example name or synchronization time.
+
+Support different user roles.
+
+## 7.2 Main treasury balance card
+
+Reproduce the large horizontal treasury card from the reference.
+
+Label:
+
+CURRENT TREASURY BALANCE
+
+Value:
+
+Actual available treasury balance.
+
+### Design
+
+- Prominent horizontal card.
+- Dark navy surface.
+- Thin professional border.
+- Gold vertical accent on the left.
+- Professional blue bank icon.
+- Large financial amount.
+- Subtle institutional bank watermark on the right.
+- Carefully balanced internal spacing.
+
+The balance must be the most prominent numerical element on the screen.
+
+Use actual backend data.
+
+Format currency correctly in Kenyan Shillings.
+
+Ensure that large values fit without clipping or overflowing.
+
+Do not hardcode the reference value.
+
+## 7.3 Financial summary cards
+
+Directly below the treasury card, reproduce the two-column, two-row card arrangement.
+
+Four cards:
+
+CARD 1:
+
+Total Expected Balance
+
+[Actual amount]
+
+CARD 2:
+
+Active Loans
+
+[Actual amount]
+
+CARD 3:
+
+Number of Active Loans
+
+[Actual count]
+
+CARD 4:
+
+Number of Pending Loans
+
+[Actual count]
+
+### Appearance
+
+Each card should have:
+
+- Dark navy surface.
+- Fine subtle border.
+- Professional financial icon on the left.
+- Descriptive label.
+- Prominent numerical value.
+- Appropriate accent colour.
+
+Follow the reference image's visual arrangement.
+
+Use appropriate text sizing so that longer labels remain readable.
+
+Do not introduce additional dashboard cards that unnecessarily change the reference composition.
+
+If the existing application contains additional important metrics, integrate them in an appropriate secondary section without disturbing the primary layout.
+
+## 7.4 Quick Actions
+
+Section heading:
+
+QUICK ACTIONS
+
+Reproduce the section divider and small vertical gold accent.
+
+Use a two-column grid with three rows.
+
+The six actions are:
+
+1. Make Contribution
+2. Apply Loan
+3. Repay Loan
+4. Contributions
+5. Loans
+6. My Activities
+
+### Card appearance
+
+Each card should have:
+
+- Dark charcoal/navy surface.
+- Fine border.
+- Professional financial icon on the left.
+- Action label.
+- Small circular navigation chevron on the right.
+- Consistent internal padding.
+- Appropriate spacing.
+- Restrained blue or gold accent colouring.
+
+Preserve the reference's card proportions and general dimensions.
+
+The icons should be visually prominent without overpowering the labels.
+
+Every card must remain a fully functional navigation element.
+
+Connect each card to its existing destination.
+
+Do not implement decorative buttons that do nothing.
+
+## 7.5 Bottom navigation
+
+Reproduce the bottom navigation shown in the reference.
+
+Four destinations:
+
+- Dashboard
+- Notifications
+- Reports
+- Profile
+
+### Appearance
+
+- Dark elevated navigation container.
+- Refined rounded outer shape.
+- Four equally distributed navigation items.
+- Professional icons.
+- Compact labels.
+- Blue selected state.
+- Muted grey inactive state.
+- Subtle blue indicator underneath the selected destination.
+
+The navigation must remain fixed at the bottom.
+
+It must not cover scrollable content.
+
+Respect Android system navigation insets.
+
+Preserve existing navigation functionality.
+
+---
+
+# 8. REDESIGN THE REST OF THE APPLICATION
+
+The dashboard is the visual reference.
+
+However, the other screens must not all become copies of the dashboard.
+
+They should follow the same design system while using layouts appropriate to their functions.
+
+Think of a complete financial application designed by one experienced product design team.
+
+Every page should feel like part of the same banking product.
+
+Maintain:
+
+- The dark institutional background.
+- The same architectural design identity where appropriate.
+- The same professional icon family.
+- The same typography.
+- The same card styling.
+- The same border treatment.
+- The same colour meanings.
+- The same spacing standards.
+- The same interaction principles.
+
+Below are the individual screen requirements.
+
+## 8.1 Contributions screen
+
+Create a professional contribution management interface.
+
+At the top:
+
+- Contributions heading.
+- Short descriptive subtitle.
+- Relevant contribution summary.
+
+Display relevant financial metrics supported by the existing backend.
+
+Examples:
+
+- Total contributions.
+- Monthly contributions.
+- Number of transactions.
+- Most recent contribution.
+
+Below the summary, display a professional contribution history.
+
+Each transaction should show:
+
+- Contribution amount.
+- Transaction date.
+- Transaction reference.
+- Payment method where available.
+- Transaction status.
+
+Use clearly differentiated completed, pending, and failed states.
+
+Include an accessible Make Contribution action.
+
+The transaction list should look like a professional banking statement.
+
+## 8.2 Make Contribution screen
+
+This screen should resemble a secure financial transaction interface.
+
+Include:
+
+- Clear page title.
+- Contribution amount field.
+- Currency indication.
+- Existing payment method selection.
+- Required payment details.
+- Transaction summary.
+- Confirmation area.
+- Primary submission button.
+
+Use professionally styled input fields.
+
+Make the amount field particularly clear.
+
+Provide appropriate loading, processing, success, and failure states.
+
+Preserve the existing payment integration and transaction logic.
+
+## 8.3 Loans screen
+
+Create a sophisticated loan management interface.
+
+At the top, show relevant loan statistics.
+
+Organize loan records into appropriate categories:
+
+- Active loans.
+- Pending applications.
+- Completed loans.
+- Rejected applications, where applicable.
+
+Each loan card should communicate:
+
+- Loan amount.
+- Outstanding balance.
+- Repayment progress.
+- Application status.
+- Relevant dates.
+- Available actions.
+
+Use professional financial icons and restrained status indicators.
+
+Use progress bars where meaningful.
+
+Do not make the cards look like promotional advertisements.
+
+## 8.4 Apply Loan screen
+
+Create a formal financial application interface.
+
+Organize the form into logical sections.
+
+For example:
+
+- Loan information.
+- Requested amount.
+- Repayment period.
+- Relevant eligibility information.
+- Additional required information.
+- Application summary.
+- Submission and confirmation.
+
+Use clear input labels and descriptions.
+
+Maintain proper spacing.
+
+Make the interface feel like a formal application submitted to a financial institution.
+
+Use the existing application fields and validation rules.
+
+Do not invent new eligibility rules or application requirements.
+
+## 8.5 Repay Loan screen
+
+Design a secure repayment interface.
+
+Display:
+
+- Relevant active loan.
+- Original loan amount where available.
+- Outstanding balance.
+- Repayment amount input.
+- Available payment method.
+- Transaction summary.
+- Confirmation action.
+
+Clearly identify the loan being repaid.
+
+Make the outstanding balance easy to distinguish from the repayment amount.
+
+Preserve existing repayment functionality.
+
+## 8.6 My Activities screen
+
+Create a professional activity and transaction history.
+
+Use a chronological transaction list.
+
+Each entry should display:
+
+- Activity description.
+- Transaction type.
+- Amount where applicable.
+- Date and time.
+- Status.
+- Transaction reference.
+
+Use restrained status indicators.
+
+Present existing search and filtering functionality professionally.
+
+## 8.7 Notifications screen
+
+Create a professional notification centre.
+
+Use structured notification cards or rows.
+
+Each notification should contain:
+
+- Appropriate professional icon.
+- Notification title.
+- Short description.
+- Timestamp.
+- Read/unread indicator.
+
+Unread notifications should be clearly identifiable without introducing unnecessary bright colours.
+
+Preserve existing notification actions.
+
+## 8.8 Reports screen
+
+Make this screen resemble an institutional financial reporting interface.
+
+Include relevant:
+
+- Financial summaries.
+- Contribution reports.
+- Loan reports.
+- Transaction statistics.
+- Date-range filters.
+- Financial breakdowns.
+- Charts and visualizations.
+
+Use actual backend data.
+
+Charts should use a restrained blue, gold, teal, and neutral colour scheme.
+
+Keep chart labels readable.
+
+Avoid unnecessary visual decoration.
+
+## 8.9 Profile screen
+
+Create a refined account management interface.
+
+Include:
+
+- Profile photograph or initials.
+- User name.
+- Account role.
+- Existing personal information.
+- Contact information where available.
+- Account settings.
+- Existing security settings.
+- Logout action.
+
+Use clearly separated sections.
+
+Make it feel like a professional banking account management page.
+
+## 8.10 Administrator screens
+
+If the application has administrator-specific functionality, redesign those screens using the same institutional design system.
+
+Administrative interfaces should prioritize information clarity.
+
+Use:
+
+- Professional financial summary cards.
+- Structured data lists.
+- Management tables where appropriate.
+- Clear status indicators.
+- Appropriate administrative actions.
+- Well-organized sections.
+
+Preserve all role-based permissions.
+
+Do not accidentally expose administrative functionality to ordinary members.
+
+---
+
+# 9. FORM DESIGN AND INPUT FIELDS
+
+Use a unified form design system throughout the application.
+
+Input fields should have:
+
+- Dark, solid surfaces.
+- Subtle borders.
+- Clearly visible labels.
+- Appropriate placeholder text.
+- Professional focus states.
+- Consistent corner radii.
+- Proper validation messages.
+
+Primary buttons should use the application's blue identity.
+
+Gold may be used for selected financial actions.
+
+Buttons must have appropriate touch sizes.
+
+Avoid excessively rounded buttons.
+
+Maintain consistent field heights and spacing.
+
+---
+
+# 10. LOADING, EMPTY, ERROR AND SUCCESS STATES
+
+Every screen should handle different application states professionally.
+
+### Loading
+
+Use restrained progress indicators.
+
+Do not display unnecessary decorative loading animations.
+
+### Empty states
+
+Use an appropriate professional icon and a concise explanation.
+
+For example, an empty contribution history should communicate that no contributions are currently available.
+
+### Error states
+
+Use clear error messages and appropriate retry actions.
+
+### Success states
+
+Use restrained teal or green indicators.
+
+Make successful transactions easy to identify.
+
+These states must use actual application logic.
+
+Do not simulate successful transactions.
+
+---
+
+# 11. ANIMATIONS AND INTERACTIONS
+
+Keep animations subtle.
+
+Use:
+
+- Restrained button press feedback.
+- Smooth page transitions.
+- Subtle loading animations.
+- Properly animated progress indicators.
+- Clean bottom-sheet transitions.
+- Small interaction feedback.
+
+Avoid flashy animations, bouncing effects, glowing elements, and unnecessary movement.
+
+The interface should feel fast, stable, and responsive.
+
+---
+
+# 12. RESPONSIVE ANDROID IMPLEMENTATION
+
+The design must work across different Android screen sizes.
+
+Pay attention to:
+
+- Different device dimensions.
+- Screen density.
+- Status bar insets.
+- Navigation bar insets.
+- Keyboard visibility.
+- Scrolling.
+- Bottom navigation.
+- Input field positioning.
+- Text overflow.
+- Touch target sizes.
+
+Do not reproduce the reference using fixed screen coordinates.
+
+Translate its visual proportions into responsive layouts.
+
+The application should look professional on both smaller and larger Android devices.
+
+---
+
+# 13. CODE QUALITY AND REUSABLE COMPONENTS
+
+Implement the design as a consistent, reusable design system.
+
+Do not independently hardcode every screen's styling.
+
+Create reusable components where appropriate.
+
+Examples:
+
+- AppBackground
+- ArchitecturalBackground
+- InstitutionalHeader
+- ProfileAvatar
+- TreasuryBalanceCard
+- FinancialSummaryCard
+- QuickActionCard
+- ProfessionalFinancialIcon
+- SectionHeader
+- TransactionItem
+- LoanSummaryCard
+- StatusIndicator
+- FinancialInputField
+- PrimaryButton
+- SecondaryButton
+- LoadingState
+- EmptyState
+- ErrorState
+- BottomNavigation
+
+Centralize:
+
+- Colours.
+- Typography.
+- Spacing.
+- Card radii.
+- Borders.
+- Elevation.
+- Icon sizes.
+- Common component dimensions.
+
+Maintain consistency throughout the codebase.
+
+Follow the existing project's framework, programming language, architecture, and conventions.
+
+Do not introduce unnecessary dependencies.
+
+---
+
+# 14. EXISTING APPLICATION FUNCTIONALITY MUST REMAIN INTACT
+
+THIS IS A CRITICAL REQUIREMENT.
+
+I am requesting a UI/UX redesign, not a replacement application.
+
+Before editing anything, inspect the complete existing project.
+
+Understand:
+
+1. Project structure.
+2. Existing screens.
+3. Navigation architecture.
+4. State management.
+5. Authentication.
+6. User roles and permissions.
+7. API integrations.
+8. Backend data structures.
+9. Payment integrations.
+10. Database interactions.
+11. Existing form validation.
+12. Existing business logic.
+
+Then implement the redesign around the existing application.
+
+### STRICT PRESERVATION RULES
+
+DO NOT:
+
+- Replace real backend values with sample data.
+- Hardcode user names.
+- Hardcode financial balances.
+- Remove existing features.
+- Remove existing navigation destinations.
+- Replace working buttons with decorative components.
+- Break authentication.
+- Change role permissions.
+- Rewrite API endpoints unnecessarily.
+- Change database schemas unnecessarily.
+- Break payment integrations.
+- Break transaction processing.
+- Remove existing validation.
+- Introduce duplicate functionality.
+- Replace working backend logic with mock data.
+
+Every existing feature must continue functioning.
+
+Where a screen requires significant visual restructuring, preserve its underlying functionality.
+
+If a design decision conflicts with an existing functional requirement, functionality takes priority.
+
+---
+
+# 15. IMPLEMENTATION WORKFLOW
+
+Execute the redesign systematically.
+
+## PHASE 1: INSPECT THE PROJECT
+
+Inspect the existing application before editing.
+
+Identify all screens, features, components, navigation destinations, and integrations.
+
+Understand the architecture.
+
+Do not immediately delete or replace existing files.
+
+## PHASE 2: ESTABLISH THE DESIGN SYSTEM
+
+Implement the global theme.
+
+Establish the colours, typography, spacing, cards, iconography, and architectural background.
+
+Create reusable components.
+
+## PHASE 3: REBUILD THE HOMEPAGE
+
+Prioritize the homepage.
+
+Reproduce the attached reference as closely as possible.
+
+Pay particular attention to:
+
+- Classical bank architecture with pillars.
+- Dark upper background.
+- Welcome header.
+- Profile avatar.
+- Gold-accented treasury card.
+- Professional financial icons.
+- Four financial summary cards.
+- Six quick action cards.
+- Bottom navigation.
+
+Do not settle for a loosely inspired approximation.
+
+The homepage must retain the composition and visual identity of the reference.
+
+## PHASE 4: REDESIGN SECONDARY SCREENS
+
+Redesign every other existing screen using the same design system.
+
+Use layouts appropriate to each screen's purpose.
+
+Do not force every page into the dashboard layout.
+
+## PHASE 5: FUNCTIONAL TESTING
+
+Verify:
+
+- All navigation destinations.
+- All buttons.
+- All forms.
+- All transaction flows.
+- Backend data retrieval.
+- Authentication.
+- User roles.
+- Payment functionality.
+- Loading states.
+- Error handling.
+
+Ensure that the redesign has not broken existing functionality.
+
+## PHASE 6: VISUAL QUALITY ASSURANCE
+
+Compare the implemented homepage against the supplied reference.
+
+Correct discrepancies involving:
+
+- Architectural image positioning.
+- Card proportions.
+- Icon designs.
+- Typography.
+- Spacing.
+- Borders.
+- Colour balance.
+- Alignment.
+- Bottom navigation.
+- Screen responsiveness.
+
+Inspect the secondary screens for consistency.
+
+Do not stop after the first visual implementation if significant discrepancies remain.
+
+---
+
+# 16. FINAL ACCEPTANCE CRITERIA
+
+The project is complete only when the following conditions are satisfied.
+
+### HOMEPAGE
+
+- Closely matches the attached reference image.
+- Uses the classical banking building with pillars.
+- Preserves the dark institutional identity.
+- Uses professional financial icons.
+- Has the gold-accented treasury card.
+- Has the correct four-card financial summary arrangement.
+- Has the six-action quick access grid.
+- Has the professional bottom navigation.
+
+### OTHER SCREENS
+
+- Share the same visual identity.
+- Have appropriate screen-specific layouts.
+- Use consistent professional iconography.
+- Maintain consistent typography and spacing.
+- Are clean, readable, and responsive.
+
+### FUNCTIONALITY
+
+- All existing features still work.
+- Actual backend data is displayed.
+- Authentication remains intact.
+- Navigation remains intact.
+- Payment and transaction logic remain intact.
+- Role-based access remains intact.
+
+### CODE QUALITY
+
+- Reusable components are implemented.
+- Styling is centralized.
+- No unnecessary dependencies are introduced.
+- No unnecessary backend changes are made.
+- The application builds successfully.
+
+---
+
+# FINAL DIRECTIVE
+
+I want the result to look like a premium financial institution's official mobile banking application.
+
+The attached screenshot is the visual target.
+
+The homepage must be a close reproduction, not a different interpretation.
+
+The classical bank building with pillars is an important part of the visual identity. Preserve it.
+
+The professional financial icons are also important. Preserve their style and use appropriate equivalents consistently throughout the application.
+
+Do not introduce generic AI-generated visual effects.
+
+Do not compromise readability for aesthetics.
+
+Do not compromise existing functionality for visual changes.
+
+Most importantly, do not simply generate a mockup or provide a design proposal.
+
+**IMPLEMENT THE REDESIGN DIRECTLY IN MY EXISTING APPLICATION.**
+
+I expect a complete, cohesive, responsive, production-quality transformation that looks professionally designed by an experienced financial technology product team.

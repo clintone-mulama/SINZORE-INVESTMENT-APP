@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="420dp"
+    android:height="240dp"
+    android:viewportWidth="420"
+    android:viewportHeight="240">
+
+    <!-- Deep moody sky plane -->
+    <path
+        android:fillColor="#05080D"
+        android:pathData="M0,0 L420,0 L420,240 L0,240 Z" />
+
+    <!-- Subtle overcast sky cloud layers (monochromatic dark slate) -->
+    <path
+        android:fillColor="#0B111A"
+        android:pathData="M0,0 L420,0 L420,165 Q330,130 220,150 Q110,170 0,135 Z" />
+    <path
+        android:fillColor="#111A26"
+        android:pathData="M140,0 L420,0 L420,115 Q340,85 265,105 Q190,120 140,65 Z" />
+    <path
+        android:fillColor="#172231"
+        android:pathData="M210,0 L355,0 Q310,48 250,42 Q220,38 210,0 Z" />
+
+    <!-- Right side annex colonnade wing in deep background -->
+    <path
+        android:fillColor="#0B131E"
+        android:pathData="M335,70 L420,96 L420,210 L335,195 Z" />
+    <path
+        android:fillColor="#131E2D"
+        android:pathData="M342,84 L356,88 L356,192 L342,188 Z" />
+    <path
+        android:fillColor="#131E2D"
+        android:pathData="M368,92 L382,96 L382,198 L368,194 Z" />
+    <path
+        android:fillColor="#131E2D"
+        android:pathData="M394,100 L408,104 L408,205 L394,200 Z" />
+
+    <!-- Main Classical Bank Building Facade (perspective right-center hero) -->
+    <!-- Recessed dark portico wall behind columns -->
+    <path
+        android:fillColor="#080E17"
+        android:pathData="M188,68 L412,118 L412,226 L188,208 Z" />
+
+    <!-- Recessed arched classical windows / portals between pillars -->
+    <path
+        android:fillColor="#0D1724"
+        android:pathData="M204,112 L222,115 L222,175 L204,173 Z" />
+    <path
+        android:fillColor="#0D1724"
+        android:pathData="M242,118 L262,122 L262,182 L242,179 Z" />
+    <path
+        android:fillColor="#0D1724"
+        android:pathData="M284,126 L306,130 L306,190 L284,186 Z" />
+    <path
+        android:fillColor="#0D1724"
+        android:pathData="M330,134 L354,139 L354,199 L330,194 Z" />
+    <path
+        android:fillColor="#0D1724"
+        android:pathData="M378,144 L400,149 L400,208 L378,203 Z" />
+
+    <!-- Classical Pediment Triangle (Monumental Roof) -->
+    <!-- Outer cornice roof edge -->
+    <path
+        android:fillColor="#263447"
+        android:pathData="M158,34 L292,0 L420,104 L420,115 L292,11 L158,43 Z" />
+    <!-- Inner tympanum slate stone triangle -->
+    <path
+        android:fillColor="#162130"
+        android:pathData="M178,42 L292,11 L410,105 L178,56 Z" />
+    <!-- Tympanum recessed shadow band -->
+    <path
+        android:fillColor="#0F1824"
+        android:pathData="M198,46 L292,20 L392,98 L198,55 Z" />
+    <!-- Tympanum relief architectural highlight -->
+    <path
+        android:fillColor="#1E2C3E"
+        android:pathData="M255,44 L292,30 L328,58 L255,48 Z" />
+
+    <!-- Horizontal Entablature / Frieze / Architrave below Pediment -->
+    <path
+        android:fillColor="#223042"
+        android:pathData="M164,45 L418,107 L418,118 L164,58 Z" />
+    <path
+        android:fillColor="#131C29"
+        android:pathData="M168,58 L416,118 L416,129 L168,72 Z" />
+    <path
+        android:fillColor="#1D2939"
+        android:pathData="M172,72 L414,129 L414,136 L172,80 Z" />
+
+    <!-- Grand Classical Pillar 1 (Leftmost, smaller due to perspective) -->
+    <path
+        android:fillColor="#1F2B3C"
+        android:pathData="M180,82 L195,85 L193,204 L178,201 Z" />
+    <path
+        android:fillColor="#2A394D"
+        android:pathData="M180,82 L186,83 L184,202 L178,201 Z" />
+    <!-- Fluting lines -->
+    <path
+        android:fillColor="#121A26"
+        android:pathData="M188,88 L190,88.5 L188,200 L186,199.5 Z" />
+    <!-- Capital 1 -->
+    <path
+        android:fillColor="#2B3A4E"
+        android:pathData="M176,80 L199,85 L197,91 L178,86 Z" />
+
+    <!-- Grand Classical Pillar 2 -->
+    <path
+        android:fillColor="#223043"
+        android:pathData="M216,89 L235,93 L232,209 L214,205 Z" />
+    <path
+        android:fillColor="#2F3F54"
+        android:pathData="M216,89 L223,90.5 L221,206.5 L214,205 Z" />
+    <path
+        android:fillColor="#131C28"
+        android:pathData="M226,95 L228.5,95.5 L226,206 L223.5,205.5 Z" />
+    <path
+        android:fillColor="#131C28"
+        android:pathData="M231,96 L233,96.5 L230.5,207 L228.5,206.5 Z" />
+    <!-- Capital 2 -->
+    <path
+        android:fillColor="#304156"
+        android:pathData="M211,86 L239,92 L237,99 L213,93 Z" />
+
+    <!-- Grand Classical Pillar 3 -->
+    <path
+        android:fillColor="#253448"
+        android:pathData="M256,97 L278,102 L275,216 L254,211 Z" />
+    <path
+        android:fillColor="#34465C"
+        android:pathData="M256,97 L264,99 L262,213 L254,211 Z" />
+    <path
+        android:fillColor="#151F2D"
+        android:pathData="M267,104 L270,104.5 L267.5,213 L264.5,212.5 Z" />
+    <path
+        android:fillColor="#151F2D"
+        android:pathData="M273,105.5 L275.5,106 L273,214 L270.5,213.5 Z" />
+    <!-- Capital 3 -->
+    <path
+        android:fillColor="#36485E"
+        android:pathData="M250,93 L283,100 L280,109 L253,102 Z" />
+
+    <!-- Grand Classical Pillar 4 -->
+    <path
+        android:fillColor="#27374C"
+        android:pathData="M300,106 L325,112 L322,224 L298,218 Z" />
+    <path
+        android:fillColor="#384B63"
+        android:pathData="M300,106 L309,108 L307,220 L298,218 Z" />
+    <path
+        android:fillColor="#151F2E"
+        android:pathData="M312,113 L315.5,114 L313,221 L309.5,220 Z" />
+    <path
+        android:fillColor="#151F2E"
+        android:pathData="M319,115 L322,115.5 L319.5,222 L316.5,221.5 Z" />
+    <!-- Capital 4 -->
+    <path
+        android:fillColor="#394C64"
+        android:pathData="M294,102 L331,110 L328,120 L297,112 Z" />
+
+    <!-- Grand Classical Pillar 5 -->
+    <path
+        android:fillColor="#243347"
+        android:pathData="M348,117 L375,123 L372,232 L346,225 Z" />
+    <path
+        android:fillColor="#33455C"
+        android:pathData="M348,117 L358,119 L355,228 L346,225 Z" />
+    <path
+        android:fillColor="#131D2B"
+        android:pathData="M361,124 L365,125 L362,229 L358,228 Z" />
+    <!-- Capital 5 -->
+    <path
+        android:fillColor="#34465D"
+        android:pathData="M342,112 L381,121 L378,131 L345,123 Z" />
+
+    <!-- Grand Classical Pillar 6 (Rightmost foreground) -->
+    <path
+        android:fillColor="#1E2B3D"
+        android:pathData="M398,128 L420,133 L420,238 L395,232 Z" />
+    <path
+        android:fillColor="#2B3B50"
+        android:pathData="M398,128 L408,130 L405,234 L395,232 Z" />
+    <!-- Capital 6 -->
+    <path
+        android:fillColor="#2D3E54"
+        android:pathData="M392,123 L420,130 L420,141 L395,134 Z" />
+
+    <!-- Classical Stylobate / Stepped Foundation Plinth -->
+    <path
+        android:fillColor="#101823"
+        android:pathData="M160,196 L420,224 L420,240 L160,240 Z" />
+
+</vector>

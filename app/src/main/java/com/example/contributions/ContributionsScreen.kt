@@ -1,11 +1,6 @@
 package com.example.contributions
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,23 +22,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Savings
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,48 +46,62 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.common.components.CompactGlassSearchBar
-import com.example.common.components.GlassPrimaryPillButton
-import com.example.common.components.GlassSecondaryPillButton
-import com.example.common.components.GlassSlabCard
-import com.example.common.components.tactilePopAnimation
+import com.example.common.components.CurrencyFormatter
+import com.example.common.components.EmptyState
+import com.example.common.components.ErrorState
+import com.example.common.components.FinancialIconType
+import com.example.common.components.FinancialSummaryCard
+import com.example.common.components.InstitutionalTopAppBar
+import com.example.common.components.PrimaryButton
+import com.example.common.components.SecondaryButton
+import com.example.common.components.StatusTone
+import com.example.common.components.TransactionItem
+import com.example.dashboard.DashboardUiState
+import com.example.dashboard.DashboardViewModel
+import com.example.dashboard.MakeContributionDialog
 import com.example.models.Contribution
-import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.MidnightBackground
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.OnFintechBlue
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.SecondaryText
-import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerLow
-import com.example.ui.theme.tabular
+import com.example.payments.DarajaService
+import com.example.ui.theme.InstitutionalBgMain
+import com.example.ui.theme.InstitutionalBlue
+import com.example.ui.theme.InstitutionalBlueTintBg
+import com.example.ui.theme.InstitutionalBorderSubtle
+import com.example.ui.theme.InstitutionalCardPrimary
+import com.example.ui.theme.InstitutionalRadius
+import com.example.ui.theme.InstitutionalTeal
+import com.example.ui.theme.InstitutionalTextPrimary
+import com.example.ui.theme.InstitutionalTextSecondary
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContributionsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ContributionsViewModel = viewModel()
+    viewModel: ContributionsViewModel = viewModel(),
+    dashboardViewModel: DashboardViewModel? = null
 ) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+
+    val dashboardUiStateState = dashboardViewModel?.uiState?.collectAsState()
+    val dashboardUser = (dashboardUiStateState?.value as? DashboardUiState.Success)?.user
+    val paymentStateFlow = dashboardViewModel?.contributionPaymentState?.collectAsState()
+    var showMakeContributionDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -119,40 +125,15 @@ fun ContributionsScreen(
     }
 
     Scaffold(
-        containerColor = MidnightBackground,
+        containerColor = InstitutionalBgMain,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Savings & Capital",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp
-                            ),
-                            color = PrimaryText
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.testTag("contributions_back_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Go Back",
-                                tint = PrimaryText
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SurfaceContainerLow,
-                        titleContentColor = PrimaryText,
-                        navigationIconContentColor = PrimaryText
-                    )
-                )
-                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
-            }
+            InstitutionalTopAppBar(
+                title = "Savings & Capital",
+                subtitle = "Member contributions & capital ledger",
+                onBack = onBack,
+                backTestTag = "contributions_back_button"
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.testTag("contributions_screen_root")
@@ -160,7 +141,7 @@ fun ContributionsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightBackground)
+                .background(InstitutionalBgMain)
                 .padding(innerPadding)
         ) {
             when (val state = uiState) {
@@ -171,66 +152,68 @@ fun ContributionsScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         CircularProgressIndicator(
-                            color = FintechBlue,
-                            modifier = Modifier.testTag("loading_indicator")
+                            color = InstitutionalBlue,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("loading_indicator")
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Loading...",
+                            text = "Loading contributions...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SecondaryText
+                            color = InstitutionalTextSecondary
                         )
                     }
                 }
                 is ContributionsUiState.Error -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        GlassSlabCard(
-                            containerColor = SurfaceContainer,
-                            borderColor = SoftCoral.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Error",
-                                    tint = SoftCoral,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = state.message,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = PrimaryText,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(20.dp))
-                                GlassPrimaryPillButton(
-                                    text = "Retry Connection",
-                                    onClick = { viewModel.retry() },
-                                    modifier = Modifier.testTag("retry_button")
-                                )
-                            }
-                        }
+                        ErrorState(
+                            message = state.message,
+                            onRetry = { viewModel.retry() },
+                            retryTestTag = "retry_button"
+                        )
                     }
                 }
                 is ContributionsUiState.Success -> {
                     ContributionsLogList(
                         contributions = state.contributions,
+                        canMakeContribution = dashboardViewModel != null && dashboardUser != null,
+                        onMakeContributionClick = { showMakeContributionDialog = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
         }
+    }
+
+    if (showMakeContributionDialog && dashboardViewModel != null && dashboardUser != null && paymentStateFlow != null) {
+        MakeContributionDialog(
+            user = dashboardUser,
+            paymentState = paymentStateFlow.value,
+            onDismiss = {
+                dashboardViewModel.resetContributionPaymentState()
+                showMakeContributionDialog = false
+            },
+            onRetry = {
+                dashboardViewModel.retryContributionPayment()
+            },
+            onSuccessComplete = {
+                dashboardViewModel.resetContributionPaymentState()
+                dashboardViewModel.refreshTreasuryState()
+                showMakeContributionDialog = false
+                Toast.makeText(context, "Contribution recorded successfully!", Toast.LENGTH_SHORT).show()
+            },
+            onSubmit = { amount, phone ->
+                dashboardViewModel.startContributionPayment(
+                    amount = amount,
+                    phoneNumber = DarajaService.normalizePhoneNumber(phone)
+                )
+            }
+        )
     }
 }
 
@@ -247,13 +230,12 @@ private fun extractInitials(name: String): String {
     }
 }
 
-/**
- * Clean, continuous M-Pesa statement-style feed on the dark obsidian surface.
- */
 @Composable
 fun ContributionsLogList(
     contributions: List<Contribution>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canMakeContribution: Boolean = false,
+    onMakeContributionClick: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedMonthKey by remember { mutableStateOf("ALL") }
@@ -264,9 +246,23 @@ fun ContributionsLogList(
 
     val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
     val monthKeyFormatter = remember { SimpleDateFormat("yyyy-MM", Locale.US) }
+    val currentMonthKey = remember { monthKeyFormatter.format(Date()) }
     val sameYearMonthLabelFormatter = remember { SimpleDateFormat("MMMM", Locale.getDefault()) }
     val otherYearMonthLabelFormatter = remember { SimpleDateFormat("MMM yyyy", Locale.getDefault()) }
     val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
+
+    val totalContributions = remember(sortedContributions) {
+        sortedContributions.sumOf { it.amount }
+    }
+    val thisMonthTotal = remember(sortedContributions, currentMonthKey) {
+        sortedContributions
+            .filter {
+                val ts = it.effectiveTimeMs()
+                ts > 0L && monthKeyFormatter.format(Date(ts)) == currentMonthKey
+            }
+            .sumOf { it.amount }
+    }
+    val latestContribution = sortedContributions.firstOrNull()
 
     val monthFilters = remember(sortedContributions) {
         val seen = linkedMapOf<String, String>()
@@ -321,18 +317,83 @@ fun ContributionsLogList(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MidnightBackground)
+            .background(InstitutionalBgMain)
     ) {
-        // Compact Search Bar
+        // Compact Summary Metrics Strip + Make Contribution CTA
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FinancialSummaryCard(
+                    label = "Total Contributions",
+                    value = CurrencyFormatter.formatToCurrency(totalContributions),
+                    iconType = FinancialIconType.COINS,
+                    valueColor = InstitutionalBlue,
+                    modifier = Modifier.weight(1f),
+                    testTag = "contributions_total_card"
+                )
+                FinancialSummaryCard(
+                    label = "This Month",
+                    value = CurrencyFormatter.formatToCurrency(thisMonthTotal),
+                    iconType = FinancialIconType.GROWTH_CHART,
+                    valueColor = InstitutionalTeal,
+                    modifier = Modifier.weight(1f),
+                    testTag = "contributions_month_card"
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FinancialSummaryCard(
+                    label = "Transactions",
+                    value = "${sortedContributions.size} deposits",
+                    iconType = FinancialIconType.HISTORY,
+                    modifier = Modifier.weight(1f),
+                    testTag = "contributions_count_card"
+                )
+                FinancialSummaryCard(
+                    label = "Most Recent",
+                    value = latestContribution?.let { CurrencyFormatter.formatToCurrency(it.amount) } ?: "KSh 0.00",
+                    iconType = FinancialIconType.HAND_COIN,
+                    modifier = Modifier.weight(1f),
+                    testTag = "contributions_latest_card"
+                )
+            }
+
+            if (canMakeContribution) {
+                PrimaryButton(
+                    text = "Make Contribution",
+                    onClick = onMakeContributionClick,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("contributions_make_contribution_button")
+                )
+            }
+        }
+
         CompactGlassSearchBar(
             query = searchQuery,
             onQueryChange = { searchQuery = it },
-            placeholder = "Search",
+            placeholder = "Search member, method, or reference...",
             testTag = "contributions_search_input",
-            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
         )
 
-        // Horizontal Filter Pills
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -344,28 +405,28 @@ fun ContributionsLogList(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .tactilePopAnimation(popScale = 1.04f)
-                        .clickable { selectedMonthKey = key }
+                        .clickable(role = Role.Tab) { selectedMonthKey = key }
                         .testTag("month_filter_pill_$key")
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isSelected) FintechBlue else SurfaceContainer)
+                            .clip(RoundedCornerShape(InstitutionalRadius.chip))
+                            .background(if (isSelected) InstitutionalBlue else InstitutionalCardPrimary)
                             .border(
                                 width = 1.dp,
-                                color = if (isSelected) FintechBlue else GlassBorder,
-                                shape = CircleShape
+                                color = if (isSelected) InstitutionalBlue else InstitutionalBorderSubtle,
+                                shape = RoundedCornerShape(InstitutionalRadius.chip)
                             )
-                            .padding(horizontal = 18.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            color = if (isSelected) OnFintechBlue else SecondaryText,
+                            color = if (isSelected) Color.White else InstitutionalTextSecondary,
                             maxLines = 1
                         )
                     }
@@ -373,76 +434,43 @@ fun ContributionsLogList(
             }
         }
 
-        // Continuous Statement Feed Directly on MidnightBackground
+        HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+
         if (contributions.isEmpty()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-                val scale by infiniteTransition.animateFloat(
-                    initialValue = 0.9f,
-                    targetValue = 1.1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(1000, easing = LinearEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "scale"
-                )
-
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = null,
-                    tint = FintechBlue.copy(alpha = 0.65f),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .graphicsLayer(scaleX = scale, scaleY = scale)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "NO CONTRIBUTIONS YET",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    ),
-                    color = MutedText
+                EmptyState(
+                    title = "No Contributions Yet",
+                    subtitle = "Member M-Pesa deposits and manual capital records will appear here.",
+                    icon = Icons.Default.Savings
                 )
             }
         } else if (filteredContributions.isEmpty()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "No matching statements found",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Try a different search term or month filter.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = SecondaryText,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                GlassSecondaryPillButton(
-                    text = "Show All",
-                    onClick = {
-                        searchQuery = ""
-                        selectedMonthKey = "ALL"
-                    },
-                    modifier = Modifier.testTag("clear_contributions_filter_button")
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyState(
+                        title = "No Matching Statements",
+                        subtitle = "Try a different search term or month filter.",
+                        icon = Icons.Default.SearchOff
+                    )
+                    SecondaryButton(
+                        text = "Show All",
+                        onClick = {
+                            searchQuery = ""
+                            selectedMonthKey = "ALL"
+                        },
+                        modifier = Modifier.testTag("clear_contributions_filter_button")
+                    )
+                }
             }
         } else {
             LazyColumn(
@@ -457,15 +485,15 @@ fun ContributionsLogList(
                         Text(
                             text = dateHeader,
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = PrimaryText,
+                            color = InstitutionalTextPrimary,
                             modifier = Modifier.padding(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = 14.dp,
-                                bottom = 6.dp
+                                bottom = 4.dp
                             )
                         )
                     }
@@ -478,7 +506,7 @@ fun ContributionsLogList(
                         ContributionRowItem(item)
                         if (index < dayItems.lastIndex) {
                             HorizontalDivider(
-                                color = GlassBorder.copy(alpha = 0.4f),
+                                color = InstitutionalBorderSubtle,
                                 thickness = 0.5.dp,
                                 modifier = Modifier.padding(start = 68.dp, end = 16.dp)
                             )
@@ -503,81 +531,30 @@ fun ContributionRowItem(item: Contribution) {
     }
 
     val isTreasurerSource = item.source.equals("treasurer", ignoreCase = true) || item.isManual
-    val subtitle = when {
-        item.contributorPhoneNumber.isNotBlank() -> item.contributorPhoneNumber
-        isTreasurerSource && item.treasurerName.isNotBlank() -> "Manual • ${item.treasurerName}"
-        item.paymentMethod.isNotBlank() -> item.paymentMethod
-        isTreasurerSource -> "Manual Record"
-        else -> "M-PESA"
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 11.dp)
-            .testTag("contribution_item_${item.id}"),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(FintechBlueContainer)
-            ) {
-                Text(
-                    text = initials,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = FintechBlue
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = SecondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    val methodLabel = item.paymentMethod.ifBlank { if (isTreasurerSource) "Cash / Manual" else "M-PESA" }
+    val subtitleParts = buildList {
+        add(methodLabel)
+        if (item.contributorPhoneNumber.isNotBlank()) {
+            add(item.contributorPhoneNumber)
+        } else if (isTreasurerSource && item.treasurerName.isNotBlank()) {
+            add("Recorded by ${item.treasurerName}")
         }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = "+KSh ${String.format("%,.0f", item.amount)}",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                ).tabular(),
-                color = FintechBlue
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = formattedTime,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = MutedText
-            )
+        if (item.id.isNotBlank() && item.id.length <= 16) {
+            add("Ref ${item.id}")
         }
     }
+
+    TransactionItem(
+        initials = initials,
+        title = displayName,
+        subtitle = subtitleParts.joinToString(" • "),
+        amountText = "+KSh ${String.format("%,.0f", item.amount)}",
+        timeText = formattedTime,
+        amountColor = InstitutionalBlue,
+        badgeBgColor = InstitutionalBlueTintBg,
+        badgeTextColor = InstitutionalBlue,
+        statusLabel = if (isTreasurerSource) "Manual" else "Verified",
+        statusTone = if (isTreasurerSource) StatusTone.GOLD else StatusTone.TEAL,
+        modifier = Modifier.testTag("contribution_item_${item.id}")
+    )
 }

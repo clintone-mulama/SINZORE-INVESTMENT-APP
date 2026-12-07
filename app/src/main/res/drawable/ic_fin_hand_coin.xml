@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Coin with plus cutout -->
+    <path
+        android:fillColor="#269EFF"
+        android:pathData="M13.5,2.5 A5,5 0 1,1 13.49,2.5 Z" />
+    <!-- Dark cutout Plus inside coin -->
+    <path
+        android:fillColor="#0D1725"
+        android:pathData="M12.7,4.5 L14.3,4.5 L14.3,6.7 L16.5,6.7 L16.5,8.3 L14.3,8.3 L14.3,10.5 L12.7,10.5 L12.7,8.3 L10.5,8.3 L10.5,6.7 L12.7,6.7 Z" />
+    <!-- Left wrist cuff -->
+    <path
+        android:fillColor="#1687E8"
+        android:pathData="M2.5,14.5 L5.2,14.5 L5.2,20.5 L2.5,20.5 Z" />
+    <!-- Open holding hand -->
+    <path
+        android:fillColor="#269EFF"
+        android:pathData="M6.4,15 L10.8,13.2 C11.8,12.8 13.0,13.2 13.5,14.0 L15.2,14.6 L19.6,13.5 C20.4,13.3 21.3,13.9 21.4,14.7 C21.5,15.5 20.9,16.2 20.1,16.5 L14.6,19.5 C13.6,20.0 12.4,20.2 11.2,20.0 L6.4,19.4 Z" />
+</vector>

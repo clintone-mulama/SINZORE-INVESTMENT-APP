@@ -1,6 +1,7 @@
 package com.example.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,56 +10,53 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.common.components.GlassDangerPillButton
-import com.example.common.components.GlassSlabCard
-import com.example.common.components.sculptedPillSlab
-import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.FintechBlueContainer
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.HeroBlueBorder
-import com.example.ui.theme.MidnightBackground
-import com.example.ui.theme.OnFintechBlue
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.SecondaryText
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHighest
-import com.example.ui.theme.SurfaceContainerLow
+import com.example.common.components.DangerButton
+import com.example.common.components.InstitutionalTopAppBar
+import com.example.common.components.LoanSummaryCard
+import com.example.common.components.SectionHeader
+import com.example.common.components.StatusIndicator
+import com.example.common.components.StatusTone
+import com.example.ui.theme.InstitutionalBgMain
+import com.example.ui.theme.InstitutionalBlue
+import com.example.ui.theme.InstitutionalBlueTintBg
+import com.example.ui.theme.InstitutionalBorderStrong
+import com.example.ui.theme.InstitutionalCardSecondary
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalTextPrimary
+import com.example.ui.theme.InstitutionalTextSecondary
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     preferencesManager: PreferencesManager,
@@ -68,68 +66,46 @@ fun SettingsScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
 
-    // Read reactive flows from DataStore manager
     val isDarkMode by preferencesManager.darkModeFlow.collectAsState(initial = false)
     val isBiometricsEnabled by preferencesManager.biometricsEnabledFlow.collectAsState(initial = false)
     val isNotificationsEnabled by preferencesManager.notificationsEnabledFlow.collectAsState(initial = true)
     val preferredCurrency by preferencesManager.preferredCurrencyFlow.collectAsState(initial = "KES")
 
-    val glassSwitchColors = SwitchDefaults.colors(
-        checkedThumbColor = OnFintechBlue,
-        checkedTrackColor = FintechBlue,
-        uncheckedThumbColor = SecondaryText,
-        uncheckedTrackColor = SurfaceContainerHighest,
-        uncheckedBorderColor = GlassBorder
+    val institutionalSwitchColors = SwitchDefaults.colors(
+        checkedThumbColor = Color.White,
+        checkedTrackColor = InstitutionalBlue,
+        uncheckedThumbColor = InstitutionalTextSecondary,
+        uncheckedTrackColor = InstitutionalCardSecondary,
+        uncheckedBorderColor = InstitutionalBorderStrong
     )
 
     Scaffold(
-        containerColor = MidnightBackground,
+        containerColor = InstitutionalBgMain,
         topBar = {
-            Column(modifier = Modifier.background(SurfaceContainerLow)) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = "Preferences",
-                            color = PrimaryText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Go Back",
-                                tint = PrimaryText
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SurfaceContainerLow,
-                        titleContentColor = PrimaryText,
-                        navigationIconContentColor = PrimaryText
-                    )
-                )
-                HorizontalDivider(color = GlassBorder)
-            }
+            InstitutionalTopAppBar(
+                title = "Preferences",
+                subtitle = "Appearance, security & alerts",
+                onBack = onBack,
+                backTestTag = "settings_back_button"
+            )
         },
         modifier = modifier.testTag("settings_screen_root")
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MidnightBackground)
+                .background(InstitutionalBgMain)
                 .padding(innerPadding)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "APP CONFIGURATION",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = FintechBlue
+            SectionHeader(
+                title = "App Configuration",
+                accentColor = InstitutionalGold
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // --- Theme Selection Option ---
             SettingItemRow(
                 title = "Dark Theme",
                 subtitle = "Override system brightness theme manually",
@@ -143,14 +119,13 @@ fun SettingsScreen(
                                 preferencesManager.setDarkMode(checked)
                             }
                         },
-                        colors = glassSwitchColors
+                        colors = institutionalSwitchColors
                     )
                 }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // --- Biometric Authentication Control ---
             SettingItemRow(
                 title = "Biometric Lock",
                 subtitle = "Require fingerprint authentication on start",
@@ -164,14 +139,13 @@ fun SettingsScreen(
                                 preferencesManager.setBiometricsEnabled(checked)
                             }
                         },
-                        colors = glassSwitchColors
+                        colors = institutionalSwitchColors
                     )
                 }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // --- Push Alerts Control ---
             SettingItemRow(
                 title = "Real-time Push Alerts",
                 subtitle = "Receive instant transaction audit updates",
@@ -185,33 +159,29 @@ fun SettingsScreen(
                                 preferencesManager.setNotificationsEnabled(checked)
                             }
                         },
-                        colors = glassSwitchColors
+                        colors = institutionalSwitchColors
                     )
                 }
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // --- Display Currency ---
             SettingItemRow(
                 title = "Regional Currency",
                 subtitle = "Standard currency applied: $preferredCurrency",
                 icon = Icons.Default.Language,
                 testTag = "settings_currency_row",
                 actionElement = {
-                    Text(
+                    StatusIndicator(
                         text = preferredCurrency,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = FintechBlue
+                        tone = StatusTone.BLUE
                     )
                 }
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // --- Log Out Button ---
-            GlassDangerPillButton(
+            DangerButton(
                 text = "Log Out",
                 onClick = {
                     coroutineScope.launch {
@@ -245,15 +215,14 @@ fun SettingItemRow(
     testTag: String,
     actionElement: @Composable () -> Unit
 ) {
-    GlassSlabCard(
-        containerColor = SurfaceContainer,
+    LoanSummaryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
     ) {
         Row(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -267,33 +236,30 @@ fun SettingItemRow(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .sculptedPillSlab(
-                            containerColor = FintechBlueContainer,
-                            borderColor = HeroBlueBorder,
-                            cornerRadius = 12.dp,
-                            elevation = 5.dp
-                        ),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(InstitutionalBlueTintBg)
+                        .border(1.dp, InstitutionalBlue.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
-                        tint = FintechBlue,
+                        tint = InstitutionalBlue,
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(14.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
+                        fontWeight = FontWeight.SemiBold,
+                        color = InstitutionalTextPrimary
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = SecondaryText
+                        color = InstitutionalTextSecondary
                     )
                 }
             }

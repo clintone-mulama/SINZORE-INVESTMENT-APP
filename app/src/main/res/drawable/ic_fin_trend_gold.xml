@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Bold upward zigzag trend arrow (Gold) -->
+    <path
+        android:fillColor="#D89226"
+        android:pathData="M3.2,18.8 L9.2,12.8 L13.4,17 L19.8,10.6 L21.6,12.4 L22,5.8 L15.4,6.2 L17.2,8 L13.4,11.8 L9.2,7.6 L1.8,15 Z" />
+    <path
+        android:fillColor="#F4B343"
+        android:pathData="M2.2,17.5 L9.2,10.5 L13.4,14.7 L18.7,9.4 L16.2,6.9 L22,5.8 L20.9,11.6 L18.4,9.1 L13.4,14.1 L9.2,9.9 L3.6,18.9 Z" />
+    <!-- Clean crisp upward zigzag stroke fill -->
+    <path
+        android:fillColor="#F4B343"
+        android:pathData="M15.8,6.2 L21.5,5.5 L20.8,11.2 L19.0,9.4 L13.4,15.0 L9.2,10.8 L3.6,16.4 L2.0,14.8 L9.2,7.6 L13.4,11.8 L17.4,7.8 Z" />
+</vector>

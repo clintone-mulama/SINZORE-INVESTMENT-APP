@@ -1,18 +1,22 @@
 package com.example.notifications
 
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -23,35 +27,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassDialog
-import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.DangerButton
+import com.example.common.components.EmptyState
 import com.example.common.components.GlassModalCard
-import com.example.common.components.GlassPrimaryPillButton
-import com.example.common.components.GlassSecondaryPillButton
-import com.example.common.components.GlassSlabCard
+import com.example.common.components.InstitutionalTopAppBar
+import com.example.common.components.PrimaryButton
+import com.example.common.components.SecondaryButton
+import com.example.common.components.StatusIndicator
+import com.example.common.components.StatusTone
 import com.example.common.components.glassOutlinedTextFieldColors
-import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.AppNotification
-import com.example.ui.theme.AccentBlueBorder
-import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalBgMain
+import com.example.ui.theme.InstitutionalBlue
+import com.example.ui.theme.InstitutionalBlueTintBg
+import com.example.ui.theme.InstitutionalBorderSubtle
+import com.example.ui.theme.InstitutionalCardPrimary
+import com.example.ui.theme.InstitutionalCoral
+import com.example.ui.theme.InstitutionalCoralContainer
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldContainer
+import com.example.ui.theme.InstitutionalRadius
+import com.example.ui.theme.InstitutionalTeal
+import com.example.ui.theme.InstitutionalTealContainer
+import com.example.ui.theme.InstitutionalTextMuted
+import com.example.ui.theme.InstitutionalTextPrimary
+import com.example.ui.theme.InstitutionalTextSecondary
 import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.MidnightBackground
-import com.example.ui.theme.MutedText
-import com.example.ui.theme.PrimaryText
-import com.example.ui.theme.SecondaryText
-import com.example.ui.theme.SoftCoral
-import com.example.ui.theme.SurfaceContainer
-import com.example.ui.theme.SurfaceContainerHigh
-import com.example.ui.theme.SurfaceContainerLow
-import com.example.ui.theme.WarmAmber
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
     viewModel: DashboardViewModel,
@@ -80,34 +87,15 @@ fun NotificationsScreen(
 
     if (onBack != null) {
         Scaffold(
-            containerColor = MidnightBackground,
+            containerColor = InstitutionalBgMain,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text = "Notifications",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = PrimaryText
-                            )
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = onBack, modifier = Modifier.testTag("notifications_back_button")) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Go Back",
-                                    tint = PrimaryText
-                                )
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = SurfaceContainerLow,
-                            titleContentColor = PrimaryText,
-                            navigationIconContentColor = PrimaryText
-                        )
-                    )
-                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
-                }
+                InstitutionalTopAppBar(
+                    title = "Notifications",
+                    subtitle = "Announcements & ledger alerts",
+                    onBack = onBack,
+                    backTestTag = "notifications_back_button"
+                )
             },
             modifier = modifier.testTag("notifications_screen_root")
         ) { innerPadding ->
@@ -118,12 +106,11 @@ fun NotificationsScreen(
                 onLongPressAnnouncement = handleLongPressAnnouncement,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MidnightBackground)
+                    .background(InstitutionalBgMain)
                     .padding(innerPadding)
             )
         }
     } else {
-        // Embedded inside DashboardScreen's Scaffold (innerPadding already applied once)
         NotificationsFeedContent(
             notifications = notifications,
             showSectionTitle = true,
@@ -131,7 +118,7 @@ fun NotificationsScreen(
             onLongPressAnnouncement = handleLongPressAnnouncement,
             modifier = modifier
                 .fillMaxSize()
-                .background(MidnightBackground)
+                .background(InstitutionalBgMain)
                 .testTag("notifications_screen_root")
         )
     }
@@ -221,15 +208,29 @@ private fun NotificationsFeedContent(
             modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             if (showSectionTitle) {
-                Text(
-                    text = "Notifications",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = PrimaryText
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Notifications",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = InstitutionalTextPrimary
+                        )
+                        Text(
+                            text = "System alerts & group announcements",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InstitutionalTextSecondary
+                        )
+                    }
+                    StatusIndicator(text = "0 Alerts", tone = StatusTone.NEUTRAL)
+                }
                 Spacer(modifier = Modifier.height(16.dp))
             }
             Box(
@@ -238,54 +239,49 @@ private fun NotificationsFeedContent(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(72.dp)
-                            .sculptedPillSlab(
-                                containerColor = SurfaceContainerHigh,
-                                borderColor = HeroBlueBorder,
-                                elevation = 8.dp
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = null,
-                            modifier = Modifier.size(34.dp),
-                            tint = FintechBlue
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "No Notifications",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = SecondaryText
-                    )
-                }
+                EmptyState(
+                    title = "No Notifications",
+                    subtitle = "Group announcements, loan updates, and ledger alerts will appear here.",
+                    icon = Icons.Default.NotificationsNone
+                )
             }
         }
     } else {
         LazyColumn(
             modifier = modifier,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (showSectionTitle) {
                 item {
-                    Text(
-                        text = "Notifications",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 22.sp,
-                            lineHeight = 28.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = PrimaryText,
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Notifications",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 22.sp,
+                                    lineHeight = 28.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = InstitutionalTextPrimary
+                            )
+                            Text(
+                                text = "System alerts & group announcements",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InstitutionalTextSecondary
+                            )
+                        }
+                        StatusIndicator(
+                            text = "${notifications.size} Total",
+                            tone = StatusTone.BLUE
+                        )
+                    }
                 }
             }
             items(
@@ -309,6 +305,7 @@ private fun NotificationsFeedContent(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NotificationItemCard(
     notification: AppNotification,
@@ -326,55 +323,64 @@ fun NotificationItemCard(
         }
     }
 
-    val (badgeIcon, badgeTint, cardBorder) = remember(notification.type) {
+    val (badgeIcon, badgeTint, wellBg, categoryLabel, categoryTone) = remember(notification.type) {
         when (notification.type) {
-            "announcement" -> Triple(Icons.Default.Campaign, FintechBlue, HeroBlueBorder)
-            "member_joined" -> Triple(Icons.Default.PersonAdd, FintechBlue, AccentBlueBorder)
-            "loan_decision" -> Triple(Icons.Default.Assignment, WarmAmber, WarmAmber.copy(alpha = 0.42f))
-            "manual_record" -> Triple(Icons.Default.BorderColor, WarmAmber, WarmAmber.copy(alpha = 0.42f))
-            "member_removed" -> Triple(Icons.Default.PersonRemove, SoftCoral, SoftCoral.copy(alpha = 0.45f))
-            "loan_repayment" -> Triple(Icons.Default.CheckCircle, FintechBlue, AccentBlueBorder)
-            "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, FintechBlue, AccentBlueBorder)
-            else -> Triple(Icons.Default.Notifications, SecondaryText, GlassBorder)
+            "announcement" -> NotifStyle(Icons.Default.Campaign, InstitutionalBlue, InstitutionalBlueTintBg, "Announcement", StatusTone.BLUE)
+            "member_joined" -> NotifStyle(Icons.Default.PersonAdd, InstitutionalTeal, InstitutionalTealContainer, "Membership", StatusTone.TEAL)
+            "loan_decision" -> NotifStyle(Icons.Default.Assignment, InstitutionalGold, InstitutionalGoldContainer, "Loan Update", StatusTone.GOLD)
+            "manual_record" -> NotifStyle(Icons.Default.BorderColor, InstitutionalGold, InstitutionalGoldContainer, "Treasury Entry", StatusTone.GOLD)
+            "member_removed" -> NotifStyle(Icons.Default.PersonRemove, InstitutionalCoral, InstitutionalCoralContainer, "Alert", StatusTone.CORAL)
+            "loan_repayment" -> NotifStyle(Icons.Default.CheckCircle, InstitutionalTeal, InstitutionalTealContainer, "Repayment", StatusTone.TEAL)
+            "balance_update" -> NotifStyle(Icons.Default.AccountBalanceWallet, InstitutionalBlue, InstitutionalBlueTintBg, "Treasury", StatusTone.BLUE)
+            else -> NotifStyle(Icons.Default.Notifications, InstitutionalTextSecondary, InstitutionalCardPrimary, "Notice", StatusTone.NEUTRAL)
         }
     }
 
-    GlassSlabCard(
-        containerColor = SurfaceContainer,
-        pressedContainerColor = SurfaceContainerHigh,
-        borderColor = cardBorder,
-        cornerRadius = 16.dp,
-        elevation = 8.dp,
-        onLongClick = if (isLongClickable && onLongPress != null) {
-            {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onLongPress()
-            }
-        } else {
-            null
-        },
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(InstitutionalRadius.card))
+            .background(InstitutionalCardPrimary)
+            .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
+            .let { base ->
+                if (isLongClickable && onLongPress != null) {
+                    base.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress()
+                        }
+                    )
+                } else {
+                    base
+                }
+            }
             .testTag(
                 if (notification.id.isNotBlank()) "notification_card_${notification.id}"
                 else "notification_card"
             )
     ) {
+        // Left subtle 3.dp category accent bar
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .matchParentSize()
+                .align(Alignment.CenterStart)
+                .background(badgeTint)
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.Top
         ) {
-            // 40.dp circular sculpted dark icon well with crisp accent rim
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .sculptedPillSlab(
-                        containerColor = SurfaceContainerHigh,
-                        borderColor = badgeTint.copy(alpha = 0.60f),
-                        elevation = 5.dp
-                    ),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(wellBg)
+                    .border(1.dp, badgeTint.copy(alpha = 0.25f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -385,40 +391,45 @@ fun NotificationItemCard(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // 1. Topic / Title: 16.sp SemiBold crisp PrimaryText
-                Text(
-                    text = notification.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = notification.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = InstitutionalTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    StatusIndicator(text = categoryLabel, tone = categoryTone)
+                }
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-                // 2. Body Message: 14.sp Regular softer #BCC9C6, 20.sp lineHeight
                 Text(
                     text = notification.message,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Normal
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp
                     ),
-                    color = SecondaryText
+                    color = InstitutionalTextSecondary
                 )
 
-                Spacer(modifier = Modifier.height(7.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
-                // 3. Footer Metadata Row: sender on left, optional edited tag + monospace timestamp on right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -428,10 +439,9 @@ fun NotificationItemCard(
                         text = "by ${notification.senderName}",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontSize = 12.sp,
-                            lineHeight = 16.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = MutedText,
+                        color = InstitutionalTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -441,17 +451,24 @@ fun NotificationItemCard(
                         text = if (notification.edited) "edited · $dateStr" else dateStr,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        color = MutedText
+                        color = InstitutionalTextMuted
                     )
                 }
             }
         }
     }
 }
+
+private data class NotifStyle(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: androidx.compose.ui.graphics.Color,
+    val wellBg: androidx.compose.ui.graphics.Color,
+    val label: String,
+    val tone: StatusTone
+)
 
 @Composable
 private fun AnnouncementActionDialog(
@@ -472,88 +489,74 @@ private fun AnnouncementActionDialog(
             Text(
                 text = "Announcement Options",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = InstitutionalTextPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = announcement.title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SecondaryText,
+                color = InstitutionalTextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            GlassSlabCard(
-                onClick = onEdit,
-                containerColor = SurfaceContainer,
-                pressedContainerColor = SurfaceContainerHigh,
-                borderColor = AccentBlueBorder,
-                cornerRadius = 14.dp,
-                elevation = 6.dp,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("announcement_edit_action_button")
+                    .clip(RoundedCornerShape(InstitutionalRadius.card))
+                    .background(InstitutionalCardPrimary)
+                    .border(1.dp, InstitutionalBlue.copy(alpha = 0.45f), RoundedCornerShape(InstitutionalRadius.card))
+                    .clickable(onClick = onEdit)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("announcement_edit_action_button"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Edit announcement",
-                        tint = FintechBlue,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Edit Announcement",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = PrimaryText
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit announcement",
+                    tint = InstitutionalBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Edit Announcement",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = InstitutionalTextPrimary
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            GlassSlabCard(
-                onClick = onDelete,
-                containerColor = SurfaceContainer,
-                pressedContainerColor = SurfaceContainerHigh,
-                borderColor = SoftCoral.copy(alpha = 0.50f),
-                cornerRadius = 14.dp,
-                elevation = 6.dp,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("announcement_delete_action_button")
+                    .clip(RoundedCornerShape(InstitutionalRadius.card))
+                    .background(InstitutionalCardPrimary)
+                    .border(1.dp, InstitutionalCoral.copy(alpha = 0.45f), RoundedCornerShape(InstitutionalRadius.card))
+                    .clickable(onClick = onDelete)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("announcement_delete_action_button"),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete announcement",
-                        tint = SoftCoral,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "Delete Announcement",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = SoftCoral
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete announcement",
+                    tint = InstitutionalCoral,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "Delete Announcement",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = InstitutionalCoral
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            GlassSecondaryPillButton(
+            SecondaryButton(
                 text = "Cancel",
                 onClick = onDismiss,
                 modifier = Modifier
@@ -564,7 +567,6 @@ private fun AnnouncementActionDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditAnnouncementDialog(
     announcement: AppNotification,
@@ -593,13 +595,13 @@ private fun EditAnnouncementDialog(
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = null,
-                    tint = FintechBlue,
+                    tint = InstitutionalBlue,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
                     text = "Edit Announcement",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = PrimaryText
+                    color = InstitutionalTextPrimary
                 )
             }
 
@@ -613,7 +615,7 @@ private fun EditAnnouncementDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("edit_announcement_title_input"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(InstitutionalRadius.input),
                 singleLine = true,
                 enabled = !isSaving
             )
@@ -629,7 +631,7 @@ private fun EditAnnouncementDialog(
                     .fillMaxWidth()
                     .height(120.dp)
                     .testTag("edit_announcement_message_input"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(InstitutionalRadius.input),
                 maxLines = 5,
                 enabled = !isSaving
             )
@@ -640,7 +642,7 @@ private fun EditAnnouncementDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                GlassSecondaryPillButton(
+                SecondaryButton(
                     text = "Cancel",
                     onClick = onDismiss,
                     enabled = !isSaving,
@@ -649,7 +651,7 @@ private fun EditAnnouncementDialog(
                         .testTag("edit_announcement_cancel_button")
                 )
 
-                GlassPrimaryPillButton(
+                PrimaryButton(
                     text = "Save",
                     onClick = {
                         if (title.trim().isNotEmpty() && message.trim().isNotEmpty()) {
@@ -688,13 +690,13 @@ private fun DeleteAnnouncementConfirmDialog(
             Text(
                 text = "Delete Announcement?",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = PrimaryText
+                color = InstitutionalTextPrimary
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "This will permanently remove \"${announcement.title}\" for all members.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = SecondaryText
+                color = InstitutionalTextSecondary
             )
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -703,7 +705,7 @@ private fun DeleteAnnouncementConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                GlassSecondaryPillButton(
+                SecondaryButton(
                     text = "Cancel",
                     onClick = onDismiss,
                     enabled = !isDeleting,
@@ -712,7 +714,7 @@ private fun DeleteAnnouncementConfirmDialog(
                         .testTag("delete_announcement_cancel_button")
                 )
 
-                GlassDangerPillButton(
+                DangerButton(
                     text = "Delete",
                     onClick = onConfirmDelete,
                     enabled = !isDeleting,
@@ -726,7 +728,6 @@ private fun DeleteAnnouncementConfirmDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MakeAnnouncementDialog(
     onDismiss: () -> Unit,
@@ -751,7 +752,7 @@ fun MakeAnnouncementDialog(
                 Text(
                     text = "Send Announcement",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = PrimaryText
+                    color = InstitutionalTextPrimary
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -764,7 +765,7 @@ fun MakeAnnouncementDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("announcement_title_input"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(InstitutionalRadius.input),
                     singleLine = true,
                     enabled = !isSubmitting
                 )
@@ -780,7 +781,7 @@ fun MakeAnnouncementDialog(
                         .fillMaxWidth()
                         .height(120.dp)
                         .testTag("announcement_message_input"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(InstitutionalRadius.input),
                     maxLines = 5,
                     enabled = !isSubmitting
                 )
@@ -791,7 +792,7 @@ fun MakeAnnouncementDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GlassSecondaryPillButton(
+                    SecondaryButton(
                         text = "Cancel",
                         onClick = onDismiss,
                         enabled = !isSubmitting,
@@ -800,7 +801,7 @@ fun MakeAnnouncementDialog(
                             .testTag("announcement_cancel_button")
                     )
 
-                    GlassPrimaryPillButton(
+                    PrimaryButton(
                         text = "Broadcast",
                         onClick = {
                             if (title.trim().isNotEmpty() && message.trim().isNotEmpty()) {
