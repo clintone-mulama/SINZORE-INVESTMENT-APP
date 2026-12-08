@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassProgressBar
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CurrencyFormatter
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
@@ -41,6 +42,8 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlueContainer
@@ -48,6 +51,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
@@ -144,6 +148,11 @@ fun LoansScreen(
                 .background(MidnightBackground)
                 .padding(innerPadding)
         ) {
+            ClassicalBankUpperBackdrop(
+                height = 175.dp,
+                imageAlpha = 0.25f,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
             when (val state = uiState) {
                 is LoansUiState.Loading -> {
                     Box(
@@ -204,53 +213,53 @@ fun LoansScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         // Flat Treasury Summary Header Strip
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(SurfaceContainerLow)
-                        ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .background(SurfaceContainerLow.copy(alpha = 0.88f))
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "AVAILABLE TREASURY CASH",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp
-                                        ),
-                                        color = FintechBlue
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = CurrencyFormatter.formatToCurrency(state.config.totalBalance),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(),
-                                        color = PrimaryText
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "AVAILABLE TREASURY CASH",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp
+                                            ),
+                                            color = FintechBlue
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = CurrencyFormatter.formatToCurrency(state.config.totalBalance),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(),
+                                            color = PrimaryText
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "OUTSTANDING LOANS",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp
+                                            ),
+                                            color = InstitutionalGold
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = CurrencyFormatter.formatToCurrency(state.config.activeLoans),
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                            color = PrimaryText
+                                        )
+                                    }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "OUTSTANDING LOANS",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp
-                                        ),
-                                        color = WarmAmber
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = CurrencyFormatter.formatToCurrency(state.config.activeLoans),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                                        color = PrimaryText
-                                    )
-                                }
+                                HorizontalDivider(color = SubtleGoldBorder, thickness = 1.dp)
                             }
-                            HorizontalDivider(color = GlassBorder, thickness = 1.dp)
-                        }
 
                         LoansListContent(
                             currentUser = state.currentUser,

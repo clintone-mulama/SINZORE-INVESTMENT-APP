@@ -7,6 +7,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -22,16 +23,22 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.common.PeriodFilter
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CompactGlassSearchBar
+import com.example.common.components.FinancialAssetIcon
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
@@ -56,6 +63,8 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
@@ -63,6 +72,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerLow
@@ -161,6 +171,12 @@ fun ReportsScreen(
                 .fillMaxSize()
                 .background(MidnightBackground)
         ) {
+            ClassicalBankUpperBackdrop(
+                height = if (selectedReport == null && !isGeneralReport) 210.dp else 150.dp,
+                imageAlpha = if (selectedReport == null && !isGeneralReport) 0.44f else 0.20f,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
             if (selectedReport == null && !isGeneralReport) {
                 // Reports main directory menu matching financial_reports_2.html
                 LazyColumn(
@@ -182,47 +198,92 @@ fun ReportsScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         HeroTreasuryCard(
+                            borderColor = HeroBlueBorder,
+                            leftAccentColor = InstitutionalGold,
+                            leftAccentWidth = 8.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Text(
-                                    text = "SINZORE INVESTMENTS",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.6.sp
-                                    ),
-                                    color = FintechBlue
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_fin_bank_watermark),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 16.dp)
+                                        .size(74.dp)
+                                        .alpha(0.36f)
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "TREASURY PORTFOLIO & STATEMENTS",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = SecondaryText
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        FinancialAssetIcon(
+                                            resId = R.drawable.ic_fin_bank_blue,
+                                            contentDescription = null,
+                                            size = 22.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "SINZORE INVESTMENTS",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.6.sp
+                                            ),
+                                            color = FintechBlue
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "TREASURY PORTFOLIO & STATEMENTS",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            letterSpacing = 0.8.sp
+                                        ),
+                                        color = SecondaryText
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(18.dp))
-                        Text(
-                            text = "AVAILABLE STATEMENT TYPES",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 12.sp,
-                                letterSpacing = 0.8.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = SecondaryText
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(13.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(InstitutionalGold)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "AVAILABLE STATEMENT TYPES",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = SecondaryText
+                            )
+                        }
                     }
 
                     items(ReportType.values()) { type ->
-                        val (cardBorder, wellBorder, wellTint) = when (type) {
-                            ReportType.FINANCIAL_SUMMARY -> Triple(HeroBlueBorder, FintechBlue.copy(alpha = 0.70f), FintechBlue)
-                            ReportType.LOANS -> Triple(WarmAmber.copy(alpha = 0.42f), WarmAmber.copy(alpha = 0.58f), WarmAmber)
-                            else -> Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.62f), FintechBlue)
+                        val customIconRes = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> R.drawable.ic_fin_growth_chart
+                            ReportType.MEMBER -> R.drawable.ic_fin_group_blue
+                            ReportType.CONTRIBUTIONS -> R.drawable.ic_fin_coins
+                            ReportType.LOANS -> R.drawable.ic_fin_bank_gold
+                            ReportType.REPAYMENTS -> R.drawable.ic_fin_repay
+                            ReportType.LEDGER -> R.drawable.ic_fin_history
+                        }
+                        val (cardBorder, wellBorder, leftAccent) = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> Triple(InstitutionalGoldBorder, FintechBlue.copy(alpha = 0.70f), InstitutionalGold)
+                            ReportType.LOANS -> Triple(SubtleGoldBorder, InstitutionalGoldBorder, null)
+                            else -> Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.62f), null)
                         }
 
                         GlassSlabCard(
@@ -232,6 +293,8 @@ fun ReportsScreen(
                             borderColor = cardBorder,
                             cornerRadius = 16.dp,
                             elevation = 8.dp,
+                            leftAccentColor = leftAccent,
+                            leftAccentWidth = 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("report_button_${type.name.lowercase()}")
@@ -253,11 +316,10 @@ fun ReportsScreen(
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = type.icon,
-                                        contentDescription = null,
-                                        tint = wellTint,
-                                        modifier = Modifier.size(22.dp)
+                                    FinancialAssetIcon(
+                                        resId = customIconRes,
+                                        contentDescription = type.label,
+                                        size = 24.dp
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(14.dp))
@@ -716,13 +778,25 @@ fun ReportsScreen(
 
 @Composable
 fun SectionHeader(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
-        fontWeight = FontWeight.Bold,
-        color = FintechBlue,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-    )
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(14.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(InstitutionalGold)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
+            fontWeight = FontWeight.Bold,
+            color = FintechBlue
+        )
+    }
 }
 
 @Composable

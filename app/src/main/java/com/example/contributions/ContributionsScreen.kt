@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CompactGlassSearchBar
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
@@ -318,11 +319,20 @@ fun ContributionsLogList(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MidnightBackground)
     ) {
+        ClassicalBankUpperBackdrop(
+            height = 165.dp,
+            imageAlpha = 0.24f,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
         // Compact Search Bar
         CompactGlassSearchBar(
             query = searchQuery,
@@ -486,6 +496,7 @@ fun ContributionsLogList(
                     }
                 }
             }
+        }
         }
     }
 }

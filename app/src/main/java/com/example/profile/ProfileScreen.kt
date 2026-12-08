@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassPrimaryPillButton
@@ -45,12 +46,15 @@ import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
@@ -146,40 +150,50 @@ fun ProfileScreen(
                 }
                 val transactionsCount = remember(userActivities) { userActivities.size }
 
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MidnightBackground)
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp, bottom = 28.dp)
-                        .testTag("profile_screen_root"),
-                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = user.fullName.uppercase(Locale.getDefault()),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 1.6.sp,
-                            color = SecondaryText
-                        ),
-                        textAlign = TextAlign.Center
+                    ClassicalBankUpperBackdrop(
+                        height = 205.dp,
+                        imageAlpha = 0.42f,
+                        modifier = Modifier.align(Alignment.TopCenter)
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // 80.dp Circle Avatar with Sculpted Hero Slab Bevel
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .size(80.dp)
-                            .sculptedHeroSlab(
-                                containerColor = SurfaceContainerHigh,
-                                borderColor = FintechBlue.copy(alpha = 0.6f),
-                                elevation = 12.dp,
-                                isCircle = true
-                            ),
-                        contentAlignment = Alignment.Center
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 12.dp, bottom = 28.dp)
+                            .testTag("profile_screen_root"),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Text(
+                            text = user.fullName.uppercase(Locale.getDefault()),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.6.sp,
+                                color = SecondaryText
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 80.dp Circle Avatar with Sculpted Hero Slab Bevel & restrained gold rim
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .sculptedHeroSlab(
+                                    containerColor = SurfaceContainerHigh,
+                                    borderColor = InstitutionalGoldBorder,
+                                    elevation = 12.dp,
+                                    isCircle = true
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                         Text(
                             text = user.fullName.take(1).uppercase(),
                             style = MaterialTheme.typography.headlineLarge.copy(
@@ -453,8 +467,10 @@ fun ProfileScreen(
                         } else {
                             GlassSlabCard(
                                 containerColor = SurfaceContainer,
-                                borderColor = GlassBorder,
+                                borderColor = SubtleGoldBorder,
                                 cornerRadius = 16.dp,
+                                leftAccentColor = InstitutionalGold,
+                                leftAccentWidth = 3.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -631,6 +647,7 @@ fun ProfileScreen(
                             .testTag("profile_logout_button")
                     )
                 }
+                }
             }
         }
     }
@@ -749,11 +766,14 @@ fun ProfileStatCard(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val isGoldStat = valueColor == WarmAmber
     GlassSlabCard(
         containerColor = SurfaceContainer,
-        borderColor = if (valueColor == WarmAmber) WarmAmber.copy(alpha = 0.45f) else AccentBlueBorder,
+        borderColor = if (isGoldStat) InstitutionalGoldBorder else AccentBlueBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,
+        leftAccentColor = if (isGoldStat) InstitutionalGold else null,
+        leftAccentWidth = 3.dp,
         modifier = modifier
     ) {
         Column(
@@ -767,7 +787,7 @@ fun ProfileStatCard(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = valueColor
+                    color = if (isGoldStat) InstitutionalGold else valueColor
                 ).tabular(),
                 maxLines = 1
             )
@@ -795,7 +815,7 @@ fun ProfileInfoCard(
 ) {
     GlassSlabCard(
         containerColor = SurfaceContainer,
-        borderColor = AccentBlueBorder,
+        borderColor = SubtleGoldBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,
         modifier = modifier.fillMaxWidth()

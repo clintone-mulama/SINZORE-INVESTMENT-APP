@@ -68,7 +68,7 @@ fun CustomTextField(
             isError = isError,
             enabled = enabled,
             singleLine = singleLine,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(com.example.ui.theme.InstitutionalRadius.input),
             colors = glassOutlinedTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,7 +137,7 @@ fun SearchableDropdownComponent(
             onDismissRequest = { expanded = false },
             modifier = Modifier
                 .background(SurfaceContainerHigh)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(com.example.ui.theme.InstitutionalRadius.input))
         ) {
             CompactGlassSearchBar(
                 query = searchQuery,

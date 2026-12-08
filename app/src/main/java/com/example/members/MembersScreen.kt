@@ -1,10 +1,12 @@
 package com.example.members
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
@@ -17,12 +19,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.ClassicalBankUpperBackdrop
+import com.example.common.components.FinancialAssetIcon
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
@@ -36,11 +45,14 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerLow
 import com.example.ui.theme.WarmAmber
@@ -100,99 +112,135 @@ fun MembersScreen(
         },
         modifier = modifier.testTag("members_screen_root")
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
         ) {
-            Spacer(modifier = Modifier.height(20.dp))
-
-            val activeCount = members.size
-            HeroTreasuryCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("members_count_banner")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .sculptedPillSlab(
-                                containerColor = FintechBlueContainer,
-                                borderColor = HeroBlueBorder,
-                                elevation = 6.dp
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Group,
-                            contentDescription = "Group size",
-                            tint = FintechBlue,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(
-                            text = "Active Group Members",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = SecondaryText
-                        )
-                        Text(
-                            text = "$activeCount Registered",
-                            style = MaterialTheme.typography.headlineMedium.tabular(),
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryText
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "MEMBERS",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp
-                ),
-                color = FintechBlue
+            ClassicalBankUpperBackdrop(
+                height = 195.dp,
+                imageAlpha = 0.36f,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
-            Spacer(modifier = Modifier.height(12.dp))
 
-            if (members.isEmpty()) {
-                Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Spacer(modifier = Modifier.height(20.dp))
+
+                val activeCount = members.size
+                HeroTreasuryCard(
+                    borderColor = HeroBlueBorder,
+                    leftAccentColor = InstitutionalGold,
+                    leftAccentWidth = 8.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
+                        .testTag("members_count_banner")
                 ) {
-                    CircularProgressIndicator(color = FintechBlue)
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    items(members) { member ->
-                        GlassSlabCard(
-                            containerColor = SurfaceContainer,
-                            borderColor = GlassBorder,
-                            cornerRadius = 16.dp,
-                            elevation = 4.dp,
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_fin_bank_watermark),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 16.dp)
+                                .size(68.dp)
+                                .alpha(0.32f)
+                        )
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("member_card_${member.uid}")
+                                .padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .sculptedPillSlab(
+                                        containerColor = FintechBlueContainer,
+                                        borderColor = HeroBlueBorder,
+                                        elevation = 6.dp
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                FinancialAssetIcon(
+                                    resId = R.drawable.ic_fin_group_blue,
+                                    contentDescription = "Group size",
+                                    size = 30.dp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column {
+                                Text(
+                                    text = "Active Group Members",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = SecondaryText
+                                )
+                                Text(
+                                    text = "$activeCount Registered",
+                                    style = MaterialTheme.typography.headlineMedium.tabular(),
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(InstitutionalGold)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "MEMBERS",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = FintechBlue
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (members.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = FintechBlue)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(members) { member ->
+                            GlassSlabCard(
+                                containerColor = SurfaceContainer,
+                                borderColor = if (member.role == "Admin" || member.role == "Treasurer") InstitutionalGoldBorder else SubtleGoldBorder,
+                                cornerRadius = 16.dp,
+                                elevation = 4.dp,
+                                leftAccentColor = if (member.role == "Admin" || member.role == "Treasurer") InstitutionalGold else null,
+                                leftAccentWidth = 3.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("member_card_${member.uid}")
+                            ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -314,6 +362,7 @@ fun MembersScreen(
                     }
                 }
             }
+        }
         }
     }
 

@@ -45,6 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.common.components.ClassicalBankUpperBackdrop
+import com.example.common.components.sculptedHeroSlab
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.SurfaceContainerHigh
 
 /**
  * Main Navigation Graph assembling all platform operational packages.
@@ -139,20 +145,37 @@ fun AppNavGraph(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(24.dp),
+                        .background(MidnightBackground),
                     contentAlignment = Alignment.Center
                 ) {
+                    ClassicalBankUpperBackdrop(
+                        height = 230.dp,
+                        imageAlpha = 0.48f,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(24.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "App Locked",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(64.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(80.dp)
+                                .sculptedHeroSlab(
+                                    cornerRadius = 22.dp,
+                                    containerColor = SurfaceContainerHigh,
+                                    borderColor = InstitutionalGoldBorder,
+                                    elevation = 10.dp
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "App Locked",
+                                tint = InstitutionalGold,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(24.dp))
                         
                         Text(

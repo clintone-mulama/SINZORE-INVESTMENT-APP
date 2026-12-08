@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -32,14 +33,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.common.components.AnimatedGlassProgressBar
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CurrencyFormatter
+import com.example.common.components.FinancialAssetIcon
 import com.example.common.components.GlassModalCard
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
@@ -54,6 +60,8 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
@@ -62,6 +70,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerHighest
@@ -304,14 +313,24 @@ fun DashboardSuccessState(
         SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()).format(Date())
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MidnightBackground)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        ClassicalBankUpperBackdrop(
+            height = 240.dp,
+            imageAlpha = 0.65f,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(12.dp))
 
         // --- Profile Header (Matches zinzore_dashboard (2).html) ---
         Row(
@@ -408,59 +427,66 @@ fun DashboardSuccessState(
             }
         }
 
-        // Hero Treasury Balance Card (24.dp radius, sculptedHeroSlab, #1F2A3C, 1.dp #4DA3FF@45% border)
+        // Hero Treasury Balance Card (dark sculpted surface + partial gold left accent edge + watermark)
         HeroTreasuryCard(
+            borderColor = HeroBlueBorder,
+            leftAccentColor = InstitutionalGold,
+            leftAccentWidth = 9.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 14.dp)
                 .testTag("dashboard_balance_card")
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_fin_bank_watermark),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 16.dp)
+                        .size(90.dp)
+                        .alpha(0.45f)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
                 ) {
-                    Text(
-                        text = "CURRENT TREASURY BALANCE",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp
-                        ),
-                        color = FintechBlue
-                    )
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .sculptedPillSlab(
-                                containerColor = SurfaceContainerHigh,
-                                borderColor = HeroBlueBorder,
-                                elevation = 4.dp
-                            )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountBalanceWallet,
-                            contentDescription = "Treasury Wallet",
-                            tint = FintechBlue,
-                            modifier = Modifier.size(18.dp)
+                        FinancialAssetIcon(
+                            resId = R.drawable.ic_fin_bank_blue,
+                            contentDescription = "Treasury Bank",
+                            size = 24.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "CURRENT TREASURY BALANCE",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp
+                            ),
+                            color = SecondaryText
                         )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AnimatedMoneyText(
+                        amount = config.totalBalance,
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 32.sp,
+                            lineHeight = 38.sp,
+                            letterSpacing = (-0.4).sp
+                        ).tabular(),
+                        color = PrimaryText
+                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                AnimatedMoneyText(
-                    amount = config.totalBalance,
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 32.sp,
-                        lineHeight = 38.sp,
-                        letterSpacing = (-0.4).sp
-                    ).tabular(),
-                    color = PrimaryText
-                )
             }
         }
 
@@ -481,68 +507,90 @@ fun DashboardSuccessState(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Total Expected Balance",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = SecondaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    FinancialAssetIcon(
+                        resId = R.drawable.ic_fin_coins,
+                        contentDescription = null,
+                        size = 28.dp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AnimatedMoneyText(
-                        amount = config.totalExpectedBalance,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        ).tabular(),
-                        color = PrimaryText
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Total Expected Balance",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AnimatedMoneyText(
+                            amount = config.totalExpectedBalance,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            ).tabular(),
+                            color = PrimaryText
+                        )
+                    }
                 }
             }
 
             GlassSlabCard(
                 containerColor = SurfaceContainer,
-                borderColor = if (config.activeLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
+                borderColor = if (config.activeLoans > 0) InstitutionalGoldBorder else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Active Loans",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = SecondaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    FinancialAssetIcon(
+                        resId = R.drawable.ic_fin_trend_gold,
+                        contentDescription = null,
+                        size = 28.dp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AnimatedMoneyText(
-                        amount = config.activeLoans,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        ).tabular(),
-                        color = WarmAmber
-                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Active Loans",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        AnimatedMoneyText(
+                            amount = config.activeLoans,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            ).tabular(),
+                            color = InstitutionalGold
+                        )
+                    }
                 }
             }
         }
@@ -563,33 +611,33 @@ fun DashboardSuccessState(
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Number of Active Loans",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = SecondaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    FinancialAssetIcon(
+                        resId = R.drawable.ic_fin_group_blue,
+                        contentDescription = null,
+                        size = 28.dp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(FintechBlue)
+                        Text(
+                            text = "Number of Active Loans",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "${config.numActiveLoans} active",
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -604,40 +652,40 @@ fun DashboardSuccessState(
 
             GlassSlabCard(
                 containerColor = SurfaceContainer,
-                borderColor = if (config.numPendingLoans > 0) WarmAmber.copy(alpha = 0.48f) else AccentBlueBorder,
+                borderColor = if (config.numPendingLoans > 0) InstitutionalGoldBorder else AccentBlueBorder,
                 cornerRadius = 16.dp,
                 elevation = 8.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Number of Pending Loans",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = SecondaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    FinancialAssetIcon(
+                        resId = R.drawable.ic_fin_clock_purple,
+                        contentDescription = null,
+                        size = 28.dp
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(if (config.numPendingLoans > 0) WarmAmber else MutedText)
+                        Text(
+                            text = "Number of Pending Loans",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "${config.numPendingLoans} pending",
                             style = MaterialTheme.typography.titleMedium.copy(
@@ -956,7 +1004,7 @@ fun DashboardSuccessState(
         GlassSlabCard(
             onClick = { showRoleSwitcherDialog = true },
             containerColor = SurfaceContainer,
-            borderColor = AccentBlueBorder,
+            borderColor = SubtleGoldBorder,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 40.dp)
@@ -979,12 +1027,12 @@ fun DashboardSuccessState(
                             .size(42.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(SurfaceContainerHigh)
-                            .border(1.dp, AccentBlueBorder, RoundedCornerShape(12.dp))
+                            .border(1.dp, InstitutionalGoldBorder, RoundedCornerShape(12.dp))
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = null,
-                            tint = FintechBlue
+                            tint = InstitutionalGold
                         )
                     }
                     Column {
@@ -1014,6 +1062,7 @@ fun DashboardSuccessState(
             com.example.common.DevelopmentRoleSwitcherDialog(
                 onDismiss = { showRoleSwitcherDialog = false }
             )
+        }
         }
     }
 }
@@ -1056,14 +1105,33 @@ fun ActionsSection(
     onNavigate: (String) -> Unit
 ) {
     if (chunkedItems.isNotEmpty()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            ),
-            color = MutedText
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(15.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(InstitutionalGold)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                ),
+                color = PrimaryText
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                thickness = 1.dp,
+                color = GlassBorder
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         Column(
@@ -1109,9 +1177,27 @@ fun ActionTile(
     item: ActionItem,
     onClick: () -> Unit
 ) {
+    val customIconRes: Int? = when (item.destination) {
+        "make_contribution" -> R.drawable.ic_fin_hand_coin
+        "apply_loan" -> R.drawable.ic_fin_loan_doc
+        "repay_loan" -> R.drawable.ic_fin_repay
+        "contributions" -> R.drawable.ic_fin_growth_chart
+        "loans" -> R.drawable.ic_fin_bank_gold
+        "activities" -> R.drawable.ic_fin_history
+        "members" -> R.drawable.ic_fin_group_blue
+        "approve_deny_loan" -> R.drawable.ic_fin_approve_doc
+        "manual_add_loan" -> R.drawable.ic_fin_loan_doc
+        "manual_add_contributions" -> R.drawable.ic_fin_coins
+        "update_current_balance" -> R.drawable.ic_fin_wallet_gold
+        "treasury_activities" -> R.drawable.ic_fin_history
+        "send_announcement" -> R.drawable.ic_fin_announcement
+        else -> null
+    }
+
     val (cardBorder, wellBorder, wellTint) = when (item.destination) {
-        "apply_loan", "manual_add_loan", "activities", "treasury_activities" ->
-            Triple(WarmAmber.copy(alpha = 0.40f), WarmAmber.copy(alpha = 0.58f), WarmAmber)
+        "apply_loan", "loans", "approve_deny_loan", "manual_add_loan",
+        "update_current_balance", "send_announcement" ->
+            Triple(SubtleGoldBorder, InstitutionalGoldBorder, InstitutionalGold)
         else ->
             Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.65f), FintechBlue)
     }
@@ -1144,12 +1230,20 @@ fun ActionTile(
                         elevation = 5.dp
                     )
             ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = item.title,
-                    tint = wellTint,
-                    modifier = Modifier.size(22.dp)
-                )
+                if (customIconRes != null) {
+                    FinancialAssetIcon(
+                        resId = customIconRes,
+                        contentDescription = item.title,
+                        size = 24.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.title,
+                        tint = wellTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(

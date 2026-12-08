@@ -1,0 +1,134 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="400dp"
+    android:height="240dp"
+    android:viewportWidth="400"
+    android:viewportHeight="240">
+
+    <!-- Upper-right dark atmospheric sky glow -->
+    <path android:pathData="M0,0 L400,0 L400,240 L0,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="315"
+                android:centerY="42"
+                android:gradientRadius="265">
+                <item android:color="#263347" android:offset="0.0" />
+                <item android:color="#152031" android:offset="0.45" />
+                <item android:color="#060708" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Diagonal atmospheric cloud light wisps -->
+    <path
+        android:pathData="M140,0 L400,0 L400,95 C340,65 260,30 140,0 Z"
+        android:fillColor="#1A2638"
+        android:fillAlpha="0.55" />
+
+    <!-- Classical Triangular Pediment Outer Roof -->
+    <path
+        android:pathData="M165,86 L310,16 L435,80 L435,92 L165,92 Z"
+        android:fillColor="#1C2738"
+        android:fillAlpha="0.92" />
+
+    <!-- Pediment Top Cornice Highlight Rim -->
+    <path
+        android:pathData="M162,86 L310,14 L435,78 L432,82 L310,20 L166,89 Z"
+        android:fillColor="#3B4E6B"
+        android:fillAlpha="0.72" />
+
+    <!-- Recessed Triangular Tympanum -->
+    <path
+        android:pathData="M192,84 L310,28 L418,82 Z"
+        android:fillColor="#121A26"
+        android:fillAlpha="0.95" />
+
+    <!-- Tympanum Subtle Relief Ornament -->
+    <path
+        android:pathData="M294,68 C294,58 302,52 310,52 C318,52 326,58 326,68 Z"
+        android:fillColor="#26354C"
+        android:fillAlpha="0.7" />
+
+    <!-- Entablature / Architrave Beam -->
+    <path
+        android:pathData="M174,90 L432,90 L432,110 L174,110 Z"
+        android:fillColor="#182232"
+        android:fillAlpha="0.96" />
+    <path
+        android:pathData="M174,90 L432,90 L432,93 L174,93 Z"
+        android:fillColor="#3A4C66"
+        android:fillAlpha="0.6" />
+    <path
+        android:pathData="M174,104 L432,104 L432,108 L174,108 Z"
+        android:fillColor="#0E141E"
+        android:fillAlpha="0.9" />
+
+    <!-- Deep Portico Shadow Behind Pillars -->
+    <path
+        android:pathData="M182,110 L425,110 L425,222 L182,222 Z"
+        android:fillColor="#070B12"
+        android:fillAlpha="0.92" />
+
+    <!-- Column 1 -->
+    <path android:pathData="M192,110 L214,110 L214,118 L192,118 Z" android:fillColor="#2B394F" android:fillAlpha="0.88" />
+    <path android:pathData="M195,118 L211,118 L211,222 L195,222 Z" android:fillColor="#1B2637" android:fillAlpha="0.92" />
+    <path android:pathData="M198,118 L201,118 L201,222 L198,222 Z" android:fillColor="#2D3C54" android:fillAlpha="0.6" />
+    <path android:pathData="M204,118 L207,118 L207,222 L204,222 Z" android:fillColor="#0F1622" android:fillAlpha="0.85" />
+
+    <!-- Column 2 -->
+    <path android:pathData="M234,110 L258,110 L258,118 L234,118 Z" android:fillColor="#31415A" android:fillAlpha="0.9" />
+    <path android:pathData="M237,118 L255,118 L255,222 L237,222 Z" android:fillColor="#1F2C40" android:fillAlpha="0.94" />
+    <path android:pathData="M240,118 L243,118 L243,222 L240,222 Z" android:fillColor="#344662" android:fillAlpha="0.65" />
+    <path android:pathData="M247,118 L250,118 L250,222 L247,222 Z" android:fillColor="#101825" android:fillAlpha="0.85" />
+
+    <!-- Column 3 -->
+    <path android:pathData="M278,110 L304,110 L304,118 L278,118 Z" android:fillColor="#364863" android:fillAlpha="0.92" />
+    <path android:pathData="M281,118 L301,118 L301,222 L281,222 Z" android:fillColor="#223146" android:fillAlpha="0.95" />
+    <path android:pathData="M285,118 L288,118 L288,222 L285,222 Z" android:fillColor="#3B506F" android:fillAlpha="0.68" />
+    <path android:pathData="M292,118 L296,118 L296,222 L292,222 Z" android:fillColor="#111A27" android:fillAlpha="0.85" />
+
+    <!-- Column 4 -->
+    <path android:pathData="M324,110 L350,110 L350,118 L324,118 Z" android:fillColor="#394B68" android:fillAlpha="0.92" />
+    <path android:pathData="M327,118 L347,118 L347,222 L327,222 Z" android:fillColor="#243349" android:fillAlpha="0.95" />
+    <path android:pathData="M331,118 L334,118 L334,222 L331,222 Z" android:fillColor="#3F5575" android:fillAlpha="0.68" />
+    <path android:pathData="M338,118 L342,118 L342,222 L338,222 Z" android:fillColor="#111A27" android:fillAlpha="0.85" />
+
+    <!-- Column 5 -->
+    <path android:pathData="M370,110 L396,110 L396,118 L370,118 Z" android:fillColor="#344661" android:fillAlpha="0.9" />
+    <path android:pathData="M373,118 L393,118 L393,222 L373,222 Z" android:fillColor="#202D41" android:fillAlpha="0.94" />
+    <path android:pathData="M377,118 L380,118 L380,222 L377,222 Z" android:fillColor="#384C69" android:fillAlpha="0.62" />
+    <path android:pathData="M384,118 L388,118 L388,222 L384,222 Z" android:fillColor="#101723" android:fillAlpha="0.85" />
+
+    <!-- Smooth Bottom Blend into #060708 -->
+    <path android:pathData="M0,120 L400,120 L400,240 L0,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="200"
+                android:startY="120"
+                android:endX="200"
+                android:endY="238">
+                <item android:color="#00060708" android:offset="0.0" />
+                <item android:color="#99060708" android:offset="0.55" />
+                <item android:color="#FF060708" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Smooth Left-Side Blend Behind Welcome Header Text -->
+    <path android:pathData="M0,0 L260,0 L260,240 L0,240 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="60"
+                android:startY="120"
+                android:endX="260"
+                android:endY="120">
+                <item android:color="#F2060708" android:offset="0.0" />
+                <item android:color="#99060708" android:offset="0.55" />
+                <item android:color="#00060708" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

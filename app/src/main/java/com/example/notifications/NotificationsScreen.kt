@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
 import com.example.common.components.GlassPrimaryPillButton
@@ -37,12 +38,15 @@ import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceContainerLow
@@ -216,22 +220,33 @@ private fun NotificationsFeedContent(
     onLongPressAnnouncement: (AppNotification) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (notifications.isEmpty()) {
-        Column(
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-        ) {
-            if (showSectionTitle) {
-                Text(
-                    text = "Notifications",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 22.sp,
-                        lineHeight = 28.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = PrimaryText
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-            }
+    Box(
+        modifier = modifier.background(MidnightBackground)
+    ) {
+        ClassicalBankUpperBackdrop(
+            height = 185.dp,
+            imageAlpha = 0.34f,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        if (notifications.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                if (showSectionTitle) {
+                    Text(
+                        text = "Notifications",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 22.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = PrimaryText
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -270,7 +285,7 @@ private fun NotificationsFeedContent(
         }
     } else {
         LazyColumn(
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -306,6 +321,7 @@ private fun NotificationsFeedContent(
                 )
             }
         }
+        }
     }
 }
 
@@ -328,14 +344,20 @@ fun NotificationItemCard(
 
     val (badgeIcon, badgeTint, cardBorder) = remember(notification.type) {
         when (notification.type) {
-            "announcement" -> Triple(Icons.Default.Campaign, FintechBlue, HeroBlueBorder)
+            "announcement" -> Triple(Icons.Default.Campaign, InstitutionalGold, InstitutionalGoldBorder)
             "member_joined" -> Triple(Icons.Default.PersonAdd, FintechBlue, AccentBlueBorder)
-            "loan_decision" -> Triple(Icons.Default.Assignment, WarmAmber, WarmAmber.copy(alpha = 0.42f))
-            "manual_record" -> Triple(Icons.Default.BorderColor, WarmAmber, WarmAmber.copy(alpha = 0.42f))
+            "loan_decision" -> Triple(Icons.Default.Assignment, WarmAmber, SubtleGoldBorder)
+            "manual_record" -> Triple(Icons.Default.BorderColor, WarmAmber, SubtleGoldBorder)
             "member_removed" -> Triple(Icons.Default.PersonRemove, SoftCoral, SoftCoral.copy(alpha = 0.45f))
             "loan_repayment" -> Triple(Icons.Default.CheckCircle, FintechBlue, AccentBlueBorder)
-            "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, FintechBlue, AccentBlueBorder)
+            "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, InstitutionalGold, SubtleGoldBorder)
             else -> Triple(Icons.Default.Notifications, SecondaryText, GlassBorder)
+        }
+    }
+    val leftAccent = remember(notification.type) {
+        when (notification.type) {
+            "announcement", "loan_decision", "balance_update" -> InstitutionalGold
+            else -> null
         }
     }
 
@@ -345,6 +367,8 @@ fun NotificationItemCard(
         borderColor = cardBorder,
         cornerRadius = 16.dp,
         elevation = 8.dp,
+        leftAccentColor = leftAccent,
+        leftAccentWidth = 4.dp,
         onLongClick = if (isLongClickable && onLongPress != null) {
             {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

@@ -37,3 +37,11 @@ val GlassTopHighlight = Color(0x3DD8E3FB) // #D8E3FB at 24% alpha
 val GlassBottomShadow = Color(0x99000000) // #000000 at 60% alpha
 val HeroBlueBorder = Color(0xB34DA3FF) // #4DA3FF at 70% alpha
 val AccentBlueBorder = Color(0x6B4DA3FF) // #4DA3FF at 42% alpha
+
+// Institutional Gold & Financial Icon Accents (restrained trim/strips only)
+val InstitutionalGold = Color(0xFFF4B343)
+val InstitutionalGoldBorder = Color(0x73F4B343) // #F4B343 at ~45% alpha
+val SubtleGoldBorder = Color(0x47F4B343) // #F4B343 at ~28% alpha
+val InstitutionalTeal = Color(0xFF16C79A)
+val InstitutionalPurple = Color(0xFF9670E8)
+

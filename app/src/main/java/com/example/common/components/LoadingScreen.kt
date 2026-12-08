@@ -19,7 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
 import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.InstitutionalGold
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
@@ -37,6 +41,12 @@ fun LoadingScreen(
             .background(MidnightBackground)
             .testTag("loading_screen_root")
     ) {
+        ClassicalBankUpperBackdrop(
+            height = 240.dp,
+            imageAlpha = 0.50f,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -73,7 +83,17 @@ fun LoadingScreen(
                     .testTag("loading_screen_brand_title")
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(InstitutionalGold)
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
                 text = message,

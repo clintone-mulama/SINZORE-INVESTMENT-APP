@@ -24,12 +24,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.sculptedPillSlab
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.PrimaryText
@@ -104,6 +107,12 @@ fun ActivitiesScreen(
                 .background(MidnightBackground)
                 .padding(innerPadding)
         ) {
+            ClassicalBankUpperBackdrop(
+                height = 170.dp,
+                imageAlpha = 0.25f,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
             if (activities.isEmpty()) {
                 Column(
                     modifier = Modifier
@@ -118,7 +127,7 @@ fun ActivitiesScreen(
                             .size(72.dp)
                             .sculptedPillSlab(
                                 containerColor = FintechBlueContainer,
-                                borderColor = HeroBlueBorder,
+                                borderColor = InstitutionalGoldBorder,
                                 elevation = 6.dp
                             )
                     ) {

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.common.components.AnimatedGlassDialog
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CustomPrimaryButton
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
@@ -43,6 +44,8 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.OnFintechBlueContainer
 import com.example.ui.theme.OnSoftCoralContainer
@@ -50,6 +53,7 @@ import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,72 +86,84 @@ fun LoginScreen(
         modifier = modifier.fillMaxSize(),
         color = MidnightBackground
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
-                .padding(24.dp)
-                .verticalScroll(scrollState)
-                .testTag("login_screen_root")
         ) {
-            // 1. Brand Header with Animated Sculpted Glass Logo Emblem
-            Box(
-                contentAlignment = Alignment.Center,
+            ClassicalBankUpperBackdrop(
+                height = 240.dp,
+                imageAlpha = 0.56f,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .size(84.dp)
-                    .scale(logoScale)
-                    .sculptedHeroSlab(
-                        cornerRadius = 24.dp,
-                        containerColor = FintechBlueContainer,
-                        borderColor = HeroBlueBorder,
-                        elevation = 10.dp
-                    )
+                    .fillMaxSize()
+                    .padding(24.dp)
+                    .verticalScroll(scrollState)
+                    .testTag("login_screen_root")
             ) {
+                // 1. Brand Header with Animated Sculpted Glass Logo Emblem
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .scale(logoScale)
+                        .sculptedHeroSlab(
+                            cornerRadius = 24.dp,
+                            containerColor = FintechBlueContainer,
+                            borderColor = InstitutionalGoldBorder,
+                            elevation = 10.dp
+                        )
+                ) {
+                    Text(
+                        text = "$",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InstitutionalGold,
+                            fontSize = 38.sp
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
                 Text(
-                    text = "$",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        color = FintechBlue,
-                        fontSize = 38.sp
-                    )
+                    text = "SINZORE INVESTMENTS",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = 3.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = FintechBlue
+                    ),
+                    textAlign = TextAlign.Center
                 )
-            }
 
-            Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = "SINZORE INVESTMENTS",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    letterSpacing = 3.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = FintechBlue
-                ),
-                textAlign = TextAlign.Center
-            )
+                Text(
+                    text = "Secure Portfolio Access",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Normal,
+                        color = SecondaryText
+                    ),
+                    textAlign = TextAlign.Center
+                )
 
-            Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(36.dp))
 
-            Text(
-                text = "Secure Portfolio Access",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                ),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(36.dp))
-
-            // 2. Input Fields Glass Slab Panel
-            GlassSlabCard(
-                containerColor = SurfaceContainer,
-                borderColor = GlassBorder,
-                cornerRadius = 20.dp,
-                elevation = 8.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                // 2. Input Fields Glass Slab Panel
+                GlassSlabCard(
+                    containerColor = SurfaceContainer,
+                    borderColor = SubtleGoldBorder,
+                    cornerRadius = 20.dp,
+                    elevation = 8.dp,
+                    leftAccentColor = InstitutionalGold,
+                    leftAccentWidth = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     if (uiState.error != null) {
                         Box(
@@ -322,6 +338,7 @@ fun LoginScreen(
                     )
                 }
             }
+        }
         }
     }
 

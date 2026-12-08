@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CustomPrimaryButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
@@ -36,11 +37,14 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
+import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.OnSoftCoralContainer
 import com.example.ui.theme.SecondaryText
 import com.example.ui.theme.SoftCoral
 import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,70 +74,82 @@ fun RegisterScreen(
         modifier = modifier.fillMaxSize(),
         color = MidnightBackground
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
-                .padding(24.dp)
-                .verticalScroll(scrollState)
-                .testTag("register_screen_root")
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            ClassicalBankUpperBackdrop(
+                height = 220.dp,
+                imageAlpha = 0.50f,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .size(76.dp)
-                    .scale(logoScale)
-                    .sculptedHeroSlab(
-                        cornerRadius = 20.dp,
-                        containerColor = FintechBlueContainer,
-                        borderColor = HeroBlueBorder,
-                        elevation = 10.dp
-                    )
+                    .fillMaxSize()
+                    .padding(24.dp)
+                    .verticalScroll(scrollState)
+                    .testTag("register_screen_root")
             ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(76.dp)
+                        .scale(logoScale)
+                        .sculptedHeroSlab(
+                            cornerRadius = 20.dp,
+                            containerColor = FintechBlueContainer,
+                            borderColor = InstitutionalGoldBorder,
+                            elevation = 10.dp
+                        )
+                ) {
+                    Text(
+                        text = "$",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InstitutionalGold,
+                            fontSize = 34.sp
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
                 Text(
-                    text = "$",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        color = FintechBlue,
-                        fontSize = 34.sp
-                    )
+                    text = "JOIN SINZORE INVESTMENTS",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        letterSpacing = 2.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = FintechBlue
+                    ),
+                    textAlign = TextAlign.Center
                 )
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-            Text(
-                text = "JOIN SINZORE INVESTMENTS",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    letterSpacing = 2.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = FintechBlue
-                ),
-                textAlign = TextAlign.Center
-            )
+                Text(
+                    text = "Create your secure portfolio database profile",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Normal,
+                        color = SecondaryText
+                    ),
+                    textAlign = TextAlign.Center
+                )
 
-            Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(28.dp))
 
-            Text(
-                text = "Create your secure portfolio database profile",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Normal,
-                    color = SecondaryText
-                ),
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            GlassSlabCard(
-                containerColor = SurfaceContainer,
-                borderColor = GlassBorder,
-                cornerRadius = 20.dp,
-                elevation = 8.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                GlassSlabCard(
+                    containerColor = SurfaceContainer,
+                    borderColor = SubtleGoldBorder,
+                    cornerRadius = 20.dp,
+                    elevation = 8.dp,
+                    leftAccentColor = InstitutionalGold,
+                    leftAccentWidth = 4.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     if (uiState.error != null) {
                         Box(
@@ -356,6 +372,7 @@ fun RegisterScreen(
                     )
                 }
             }
+        }
         }
     }
 }

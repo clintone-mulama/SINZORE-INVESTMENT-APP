@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.sculptedPillSlab
@@ -49,10 +52,12 @@ import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.InstitutionalGold
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.PrimaryText
 import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SubtleGoldBorder
 import com.example.ui.theme.SurfaceContainer
 import com.example.ui.theme.SurfaceContainerHighest
 import com.example.ui.theme.SurfaceContainerLow
@@ -114,20 +119,40 @@ fun SettingsScreen(
         },
         modifier = modifier.testTag("settings_screen_root")
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)
         ) {
-            Text(
-                text = "APP CONFIGURATION",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = FintechBlue
+            ClassicalBankUpperBackdrop(
+                height = 185.dp,
+                imageAlpha = 0.34f,
+                modifier = Modifier.align(Alignment.TopCenter)
             )
-            Spacer(modifier = Modifier.height(16.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 20.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(InstitutionalGold)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "APP CONFIGURATION",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = FintechBlue
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
 
             // --- Theme Selection Option ---
             SettingItemRow(
@@ -234,6 +259,7 @@ fun SettingsScreen(
                     .testTag("settings_logout_button")
             )
         }
+        }
     }
 }
 
@@ -247,6 +273,7 @@ fun SettingItemRow(
 ) {
     GlassSlabCard(
         containerColor = SurfaceContainer,
+        borderColor = SubtleGoldBorder,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)

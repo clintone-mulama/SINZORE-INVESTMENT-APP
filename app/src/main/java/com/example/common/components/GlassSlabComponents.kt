@@ -1,5 +1,6 @@
 package com.example.common.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -65,6 +69,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -74,8 +79,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,12 +91,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.FintechBlueContainer
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.GlassBottomShadow
 import com.example.ui.theme.GlassTopHighlight
 import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlue
 import com.example.ui.theme.OnFintechBlueContainer
@@ -239,7 +248,9 @@ fun Modifier.sculptedGlassSlab(
     bottomShadowColor: Color = GlassBottomShadow,
     elevation: Dp = 8.dp,
     isCircle: Boolean = false,
-    isPressed: Boolean = false
+    isPressed: Boolean = false,
+    leftAccentColor: Color? = null,
+    leftAccentWidth: Dp = 5.dp
 ): Modifier {
     val shape: Shape = if (isCircle) CircleShape else RoundedCornerShape(cornerRadius)
     val effectiveElevation = if (isPressed) elevation + 3.dp else elevation
@@ -255,6 +266,23 @@ fun Modifier.sculptedGlassSlab(
         .background(containerColor)
         .drawWithContent {
             drawContent()
+
+            if (leftAccentColor != null && !isCircle) {
+                val accentPx = leftAccentWidth.toPx().coerceAtLeast(2f)
+                val glowWidth = (accentPx * 2.8f).coerceAtMost(size.width * 0.18f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to leftAccentColor.copy(alpha = 0.92f),
+                        0.32f to leftAccentColor.copy(alpha = 0.78f),
+                        0.62f to leftAccentColor.copy(alpha = 0.16f),
+                        1.0f to Color.Transparent,
+                        startX = 0f,
+                        endX = glowWidth
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(glowWidth, size.height)
+                )
+            }
 
             val rawRadius = if (isCircle) {
                 size.minDimension / 2f
@@ -335,7 +363,9 @@ fun Modifier.sculptedHeroSlab(
     bottomShadowColor: Color = GlassBottomShadow,
     elevation: Dp = 10.dp,
     isCircle: Boolean = false,
-    isPressed: Boolean = false
+    isPressed: Boolean = false,
+    leftAccentColor: Color? = null,
+    leftAccentWidth: Dp = 10.dp
 ): Modifier = sculptedGlassSlab(
     cornerRadius = cornerRadius,
     containerColor = containerColor,
@@ -344,7 +374,9 @@ fun Modifier.sculptedHeroSlab(
     bottomShadowColor = bottomShadowColor,
     elevation = elevation,
     isCircle = isCircle,
-    isPressed = isPressed
+    isPressed = isPressed,
+    leftAccentColor = leftAccentColor,
+    leftAccentWidth = leftAccentWidth
 )
 
 /**
@@ -408,6 +440,8 @@ fun GlassSlabCard(
     enabled: Boolean = true,
     enableTouchAnimation: Boolean = true,
     pressedScale: Float = 1.04f,
+    leftAccentColor: Color? = null,
+    leftAccentWidth: Dp = 4.dp,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -442,7 +476,9 @@ fun GlassSlabCard(
             containerColor = animatedFill,
             borderColor = animatedBorder,
             elevation = elevation,
-            isPressed = activePress
+            isPressed = activePress,
+            leftAccentColor = leftAccentColor,
+            leftAccentWidth = leftAccentWidth
         )
         .let { base ->
             when {
@@ -486,11 +522,14 @@ fun GlassSlabCard(
 fun HeroTreasuryCard(
     modifier: Modifier = Modifier,
     enableTouchAnimation: Boolean = true,
+    borderColor: Color = HeroBlueBorder,
+    leftAccentColor: Color? = null,
+    leftAccentWidth: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isTouchActive by remember { mutableStateOf(false) }
     val animatedBorder by animateColorAsState(
-        targetValue = if (isTouchActive) FintechBlue else HeroBlueBorder,
+        targetValue = if (isTouchActive) FintechBlue else borderColor,
         animationSpec = tween(durationMillis = 110),
         label = "hero_card_border"
     )
@@ -505,7 +544,9 @@ fun HeroTreasuryCard(
             )
             .sculptedHeroSlab(
                 borderColor = animatedBorder,
-                isPressed = isTouchActive
+                isPressed = isTouchActive,
+                leftAccentColor = leftAccentColor,
+                leftAccentWidth = leftAccentWidth
             ),
         content = content
     )
@@ -995,3 +1036,71 @@ fun CompactGlassSearchBar(
         }
     }
 }
+
+/**
+ * Subtle dark classical pillared banking backdrop positioned in the upper area behind headers,
+ * smoothly fading into MidnightBackground horizontally and vertically so foreground text stays crisp.
+ */
+@Composable
+fun ClassicalBankUpperBackdrop(
+    modifier: Modifier = Modifier,
+    height: Dp = 235.dp,
+    imageAlpha: Float = 0.56f
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.bg_classical_bank_header),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopEnd,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(imageAlpha)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0.0f to MidnightBackground.copy(alpha = 0.90f),
+                        0.45f to MidnightBackground.copy(alpha = 0.35f),
+                        1.0f to Color.Transparent
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.58f to MidnightBackground.copy(alpha = 0.45f),
+                        1.0f to MidnightBackground
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Crisp custom multi-color vector financial icon renderer.
+ */
+@Composable
+fun FinancialAssetIcon(
+    @DrawableRes resId: Int,
+    contentDescription: String?,
+    size: Dp = 26.dp,
+    modifier: Modifier = Modifier
+) {
+    Image(
+        painter = painterResource(id = resId),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size)
+    )
+}
+

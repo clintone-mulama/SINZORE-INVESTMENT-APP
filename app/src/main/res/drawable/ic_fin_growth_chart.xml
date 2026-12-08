@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Rising bar chart -->
+    <path
+        android:fillColor="#269EFF"
+        android:pathData="M4,16 L7,16 L7,21 L4,21 Z" />
+    <path
+        android:fillColor="#269EFF"
+        android:pathData="M9.5,13 L12.5,13 L12.5,21 L9.5,21 Z" />
+    <path
+        android:fillColor="#269EFF"
+        android:pathData="M15,9.5 L18,9.5 L18,21 L15,21 Z" />
+    <!-- Upward trend arrow -->
+    <path
+        android:fillColor="#59B7FF"
+        android:pathData="M14.5,3 L20.5,3 L20.5,9 L18.4,6.9 L12,13.3 L8.6,9.9 L4.5,14 L3,12.5 L8.6,6.9 L12,10.3 L16.9,5.4 Z" />
+</vector>
