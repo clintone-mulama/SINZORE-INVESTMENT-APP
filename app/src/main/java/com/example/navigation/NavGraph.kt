@@ -35,7 +35,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.initializer
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
@@ -136,80 +135,64 @@ fun AppNavGraph(
             }
 
             if (isLoggedIn && isBiometricsEnabled && !isUnlocked) {
-                com.example.common.components.ArchitecturalBackground(
-                    headerHeight = 260.dp,
-                    scrimAlpha = 0.25f
+                // Render a modern and beautifully locked screen with an Unlock Button
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 24.dp)
+                        verticalArrangement = Arrangement.Center
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(76.dp)
-                                .background(
-                                    com.example.ui.theme.InstitutionalCardPrimary,
-                                    androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    com.example.ui.theme.InstitutionalBorderStrong,
-                                    androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
-                                )
-                        ) {
-                            com.example.common.components.ProfessionalFinancialIcon(
-                                type = com.example.common.components.FinancialIconType.BANK_GOLD,
-                                contentDescription = "Sinzore Vault Lock",
-                                size = 38.dp
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(22.dp))
-
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "App Locked",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        
                         Text(
-                            text = "SINZORE INVESTMENT",
+                            text = "SINZORE INVESTMENTS",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                letterSpacing = 2.6.sp,
-                                fontWeight = FontWeight.Bold
+                                letterSpacing = 3.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            color = com.example.ui.theme.InstitutionalGold,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-
+                        
                         Text(
-                            text = "Vault Locked",
+                            text = "App is Locked",
                             style = MaterialTheme.typography.headlineSmall.copy(
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onBackground
                             ),
-                            color = com.example.ui.theme.InstitutionalTextPrimary,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
                         Text(
-                            text = authErrorMessage ?: "Authenticate with your device PIN, pattern, or biometrics to unlock your account.",
+                            text = authErrorMessage ?: "Please authenticate using your PIN, pattern, or biometrics to access your account.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = com.example.ui.theme.InstitutionalTextSecondary,
+                            color = MaterialTheme.colorScheme.outline,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
-
-                        Spacer(modifier = Modifier.height(32.dp))
-
-                        com.example.common.components.PrimaryButton(
+                        
+                        Spacer(modifier = Modifier.height(40.dp))
+                        
+                        com.example.common.components.GlassPrimaryPillButton(
                             text = "Unlock App",
                             onClick = { performUnlock() },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Fingerprint,
-                                    contentDescription = "Unlock",
-                                    modifier = Modifier.size(20.dp)
+                                    contentDescription = "Unlock"
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                             },
@@ -319,17 +302,7 @@ fun AppNavGraph(
         }
 
         composable(Screen.Contributions.route) {
-            val dashboardViewModel: DashboardViewModel = viewModel(
-                factory = viewModelFactory {
-                    initializer {
-                        DashboardViewModel(preferencesManager = preferencesManager)
-                    }
-                }
-            )
-            ContributionsScreen(
-                onBack = { navController.popBackStack() },
-                dashboardViewModel = dashboardViewModel
-            )
+            ContributionsScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Screen.Payments.route) {

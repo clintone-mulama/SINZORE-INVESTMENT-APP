@@ -2,82 +2,52 @@ package com.example.members
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.common.components.AnimatedGlassDialog
-import com.example.common.components.CompactGlassSearchBar
-import com.example.common.components.DangerButton
-import com.example.common.components.EmptyState
-import com.example.common.components.FinancialIconType
-import com.example.common.components.InstitutionalTopAppBar
-import com.example.common.components.LoadingState
-import com.example.common.components.LoanSummaryCard
-import com.example.common.components.PrimaryButton
-import com.example.common.components.ProfileAvatar
-import com.example.common.components.ProfessionalFinancialIcon
-import com.example.common.components.SecondaryButton
-import com.example.common.components.SectionHeader
-import com.example.common.components.StatusIndicator
-import com.example.common.components.StatusTone
+import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.HeroTreasuryCard
+import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.models.User
-import com.example.ui.theme.InstitutionalBgMain
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalBlueTintBg
-import com.example.ui.theme.InstitutionalBorderStrong
-import com.example.ui.theme.InstitutionalBorderSubtle
-import com.example.ui.theme.InstitutionalCoral
-import com.example.ui.theme.InstitutionalGold
-import com.example.ui.theme.InstitutionalTextMuted
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MembersScreen(
     viewModel: DashboardViewModel,
@@ -91,7 +61,6 @@ fun MembersScreen(
     val currentUser = (uiState as? DashboardUiState.Success)?.user
     val isAdmin = currentUser?.role == "Admin"
 
-    var searchQuery by remember { mutableStateOf("") }
     var memberToDelete by remember { mutableStateOf<User?>(null) }
     var deleteStage by remember { mutableIntStateOf(1) }
     var acceptTermsToDelete by remember { mutableStateOf(false) }
@@ -99,273 +68,245 @@ fun MembersScreen(
     var memberToEditRole by remember { mutableStateOf<User?>(null) }
     var selectedRoleToAssign by remember { mutableStateOf("Member") }
 
-    val filteredMembers = remember(members, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            members
-        } else {
-            members.filter { member ->
-                member.fullName.contains(q, ignoreCase = true) ||
-                    member.role.contains(q, ignoreCase = true) ||
-                    member.phoneNumber.contains(q, ignoreCase = true) ||
-                    member.idNumber.contains(q, ignoreCase = true) ||
-                    member.status.contains(q, ignoreCase = true)
-            }
-        }
-    }
-
     Scaffold(
-        containerColor = InstitutionalBgMain,
+        containerColor = MidnightBackground,
         topBar = {
-            InstitutionalTopAppBar(
-                title = "Members Directory",
-                subtitle = "Registered group shareholders & roles",
-                onBack = onBack,
-                backTestTag = "members_back_button"
-            )
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Members Directory",
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("members_back_button")) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
+                )
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
         },
         modifier = modifier.testTag("members_screen_root")
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(InstitutionalBgMain)
+                .background(MidnightBackground)
                 .padding(innerPadding)
-                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
         ) {
-            Column(
+            Spacer(modifier = Modifier.height(20.dp))
+
+            val activeCount = members.size
+            HeroTreasuryCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .testTag("members_count_banner")
             ) {
-                Spacer(modifier = Modifier.height(14.dp))
-
-                val activeCount = members.size
-                LoanSummaryCard(
-                    borderColor = InstitutionalBorderStrong,
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("members_count_banner")
+                        .padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .size(56.dp)
+                            .sculptedPillSlab(
+                                containerColor = FintechBlueContainer,
+                                borderColor = HeroBlueBorder,
+                                elevation = 6.dp
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(InstitutionalBlueTintBg)
-                                .border(1.dp, InstitutionalBlue.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ProfessionalFinancialIcon(
-                                type = FinancialIconType.GROUP_BLUE,
-                                contentDescription = "Group size",
-                                size = 26.dp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "ACTIVE GROUP MEMBERS",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    letterSpacing = 1.0.sp
-                                ),
-                                color = InstitutionalTextSecondary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "$activeCount Registered",
-                                style = MaterialTheme.typography.headlineSmall.tabular(),
-                                fontWeight = FontWeight.Bold,
-                                color = InstitutionalTextPrimary
-                            )
-                        }
-                        if (members.isNotEmpty()) {
-                            val staffCount = members.count {
-                                it.role.equals("Admin", ignoreCase = true) ||
-                                    it.role.equals("Treasurer", ignoreCase = true)
-                            }
-                            StatusIndicator(
-                                text = "$staffCount Officials",
-                                tone = StatusTone.GOLD
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Group,
+                            contentDescription = "Group size",
+                            tint = FintechBlue,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            text = "Active Group Members",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = SecondaryText
+                        )
+                        Text(
+                            text = "$activeCount Registered",
+                            style = MaterialTheme.typography.headlineMedium.tabular(),
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText
+                        )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                CompactGlassSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search members by name, role, or phone...",
-                    testTag = "members_search_input"
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                SectionHeader(
-                    title = "Group Shareholders",
-                    accentColor = InstitutionalGold
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
             }
 
-            when {
-                members.isEmpty() -> {
-                    LoadingState(
-                        message = "Loading members directory...",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
-                filteredMembers.isEmpty() -> {
-                    EmptyState(
-                        title = "No matching members",
-                        subtitle = "No members matched \"$searchQuery\". Try another name or role.",
-                        icon = Icons.Default.Group,
-                        actionLabel = "Clear Search",
-                        onAction = { searchQuery = "" },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        items(filteredMembers, key = { it.uid }) { member ->
-                            val roleTone = when (member.role) {
-                                "Admin" -> StatusTone.CORAL
-                                "Treasurer" -> StatusTone.GOLD
-                                else -> StatusTone.BLUE
-                            }
-                            val initials = member.fullName
-                                .trim()
-                                .split(Regex("\\s+"))
-                                .filter { it.isNotEmpty() }
-                                .take(2)
-                                .joinToString("") { it.take(1).uppercase() }
-                                .ifBlank { "M" }
+            Spacer(modifier = Modifier.height(22.dp))
 
-                            LoanSummaryCard(
+            Text(
+                text = "MEMBERS",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = FintechBlue
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (members.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = FintechBlue)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(members) { member ->
+                        GlassSlabCard(
+                            containerColor = SurfaceContainer,
+                            borderColor = GlassBorder,
+                            cornerRadius = 16.dp,
+                            elevation = 4.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("member_card_${member.uid}")
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("member_card_${member.uid}")
+                                    .padding(16.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    val badgeBg = when (member.role) {
+                                        "Admin" -> SoftCoralContainer
+                                        "Treasurer" -> WarmAmberContainer
+                                        else -> FintechBlueContainer
+                                    }
+                                    val badgeBorder = when (member.role) {
+                                        "Admin" -> SoftCoral.copy(alpha = 0.5f)
+                                        "Treasurer" -> WarmAmber.copy(alpha = 0.5f)
+                                        else -> HeroBlueBorder
+                                    }
+                                    val badgeTint = when (member.role) {
+                                        "Admin" -> SoftCoral
+                                        "Treasurer" -> WarmAmber
+                                        else -> FintechBlue
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .sculptedPillSlab(
+                                                containerColor = badgeBg,
+                                                borderColor = badgeBorder,
+                                                elevation = 5.dp
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        ProfileAvatar(
-                                            initials = initials,
-                                            size = 42.dp
-                                        )
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = member.fullName,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = InstitutionalTextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            val metaText = listOfNotNull(
-                                                member.status.takeIf { it.isNotBlank() },
-                                                member.phoneNumber.takeIf { it.isNotBlank() }
-                                            ).joinToString(" • ")
-                                            if (metaText.isNotBlank()) {
-                                                Text(
-                                                    text = metaText,
-                                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                                    color = InstitutionalTextSecondary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        StatusIndicator(
-                                            text = member.role,
-                                            tone = roleTone
+                                        Icon(
+                                            imageVector = when (member.role) {
+                                                "Admin" -> Icons.Default.Shield
+                                                "Treasurer" -> Icons.Default.ManageAccounts
+                                                else -> Icons.Default.Person
+                                            },
+                                            contentDescription = member.role,
+                                            tint = badgeTint,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
 
-                                    if (isAdmin && member.uid != currentUser?.uid) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
-                                        Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
 
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            SecondaryButton(
-                                                text = "Change Role",
-                                                onClick = {
-                                                    memberToEditRole = member
-                                                    selectedRoleToAssign = member.role
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Default.Edit,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("btn_change_role_${member.uid}")
-                                            )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = member.fullName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PrimaryText
+                                        )
+                                        Text(
+                                            text = "${member.role} • ${member.status}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SecondaryText
+                                        )
+                                    }
+                                }
 
-                                            DangerButton(
-                                                text = "Remove",
-                                                onClick = {
-                                                    memberToDelete = member
-                                                    deleteStage = 1
-                                                    acceptTermsToDelete = false
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Default.PersonRemove,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("btn_remove_member_${member.uid}")
-                                            )
-                                        }
+                                if (isAdmin && member.uid != currentUser?.uid) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    HorizontalDivider(color = GlassBorder)
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        GlassSecondaryPillButton(
+                                            text = "Change Role",
+                                            onClick = {
+                                                memberToEditRole = member
+                                                selectedRoleToAssign = member.role
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.Edit,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("btn_change_role_${member.uid}")
+                                        )
+
+                                        GlassDangerPillButton(
+                                            text = "Remove",
+                                            onClick = {
+                                                memberToDelete = member
+                                                deleteStage = 1
+                                                acceptTermsToDelete = false
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.PersonRemove,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("btn_remove_member_${member.uid}")
+                                        )
                                     }
                                 }
                             }
@@ -384,25 +325,25 @@ fun MembersScreen(
                     Text(
                         text = "Remove Member",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextPrimary
+                        color = PrimaryText
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "Remove ${member.fullName} from the group?",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = InstitutionalTextSecondary
+                        color = SecondaryText
                     )
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SecondaryButton(
+                        GlassSecondaryPillButton(
                             text = "Cancel",
                             onClick = { memberToDelete = null },
                             modifier = Modifier.weight(1f)
                         )
-                        DangerButton(
+                        GlassDangerPillButton(
                             text = "Proceed",
                             onClick = { deleteStage = 2 },
                             modifier = Modifier
@@ -418,13 +359,13 @@ fun MembersScreen(
                     Text(
                         text = "Confirm Removal",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalCoral
+                        color = SoftCoral
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "This permanently removes ${member.fullName}'s account and cannot be undone.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = InstitutionalTextSecondary
+                        color = SecondaryText
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Row(
@@ -435,8 +376,8 @@ fun MembersScreen(
                             checked = acceptTermsToDelete,
                             onCheckedChange = { acceptTermsToDelete = it },
                             colors = CheckboxDefaults.colors(
-                                checkedColor = InstitutionalCoral,
-                                uncheckedColor = InstitutionalBorderStrong
+                                checkedColor = SoftCoral,
+                                uncheckedColor = GlassBorder
                             ),
                             modifier = Modifier.testTag("chk_delete_terms")
                         )
@@ -444,20 +385,20 @@ fun MembersScreen(
                         Text(
                             text = "I confirm permanent removal of ${member.fullName}.",
                             style = MaterialTheme.typography.labelMedium,
-                            color = InstitutionalTextSecondary
+                            color = SecondaryText
                         )
                     }
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SecondaryButton(
+                        GlassSecondaryPillButton(
                             text = "Cancel",
                             onClick = { memberToDelete = null },
                             modifier = Modifier.weight(1f)
                         )
-                        DangerButton(
+                        GlassDangerPillButton(
                             text = "Confirm",
                             onClick = {
                                 val targetMember = member
@@ -490,13 +431,13 @@ fun MembersScreen(
                 Text(
                     text = "Update Role",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalTextPrimary
+                    color = PrimaryText
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Select a role for ${member.fullName}.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary
+                    color = SecondaryText
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -504,38 +445,32 @@ fun MembersScreen(
                     RadioButton(
                         selected = selectedRoleToAssign == "Member",
                         onClick = { selectedRoleToAssign = "Member" },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = InstitutionalBlue,
-                            unselectedColor = InstitutionalTextMuted
-                        ),
+                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
                         modifier = Modifier.testTag("rb_role_member")
                     )
-                    Text("Member", style = MaterialTheme.typography.bodyLarge, color = InstitutionalTextPrimary)
+                    Text("Member", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
                     Spacer(modifier = Modifier.width(16.dp))
                     RadioButton(
                         selected = selectedRoleToAssign == "Treasurer",
                         onClick = { selectedRoleToAssign = "Treasurer" },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = InstitutionalBlue,
-                            unselectedColor = InstitutionalTextMuted
-                        ),
+                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
                         modifier = Modifier.testTag("rb_role_treasurer")
                     )
-                    Text("Treasurer", style = MaterialTheme.typography.bodyLarge, color = InstitutionalTextPrimary)
+                    Text("Treasurer", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = { memberToEditRole = null },
                         modifier = Modifier.weight(1f)
                     )
-                    PrimaryButton(
+                    GlassPrimaryPillButton(
                         text = "Apply",
                         onClick = {
                             val targetMember = member

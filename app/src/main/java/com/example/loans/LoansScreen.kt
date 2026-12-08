@@ -6,13 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -31,42 +29,31 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassProgressBar
 import com.example.common.components.CurrencyFormatter
-import com.example.common.components.DangerButton
-import com.example.common.components.EmptyState
-import com.example.common.components.ErrorState
-import com.example.common.components.FinancialIconType
-import com.example.common.components.FinancialSummaryCard
+import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
-import com.example.common.components.InstitutionalTopAppBar
-import com.example.common.components.LoadingState
-import com.example.common.components.PrimaryButton
-import com.example.common.components.SecondaryButton
-import com.example.common.components.StatusIndicator
-import com.example.common.components.StatusTone
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.models.Loan
 import com.example.models.User
-import com.example.ui.theme.InstitutionalBgMain
-import com.example.ui.theme.InstitutionalBgSecondary
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalBlueTintBg
-import com.example.ui.theme.InstitutionalBorderStrong
-import com.example.ui.theme.InstitutionalBorderSubtle
-import com.example.ui.theme.InstitutionalCardPrimary
-import com.example.ui.theme.InstitutionalCardSecondary
-import com.example.ui.theme.InstitutionalCoral
-import com.example.ui.theme.InstitutionalCoralContainer
-import com.example.ui.theme.InstitutionalGold
-import com.example.ui.theme.InstitutionalGoldContainer
-import com.example.ui.theme.InstitutionalPurple
-import com.example.ui.theme.InstitutionalPurpleContainer
-import com.example.ui.theme.InstitutionalRadius
-import com.example.ui.theme.InstitutionalTeal
-import com.example.ui.theme.InstitutionalTealContainer
-import com.example.ui.theme.InstitutionalTextMuted
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.MutedText
 import com.example.ui.theme.OnFintechBlueContainer
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerHighest
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -95,6 +82,7 @@ fun LoansScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Synchronize snackbars
     LaunchedEffect(errorMessage, successMessage) {
         errorMessage?.let {
             snackbarHostState.showSnackbar(
@@ -113,37 +101,39 @@ fun LoansScreen(
     }
 
     val currentUser = (uiState as? LoansUiState.Success)?.currentUser
-    val isTreasurer = currentUser?.role?.equals("Treasurer", ignoreCase = true) == true
 
     Scaffold(
-        containerColor = InstitutionalBgMain,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MidnightBackground,
         topBar = {
-            InstitutionalTopAppBar(
-                title = "Loans Ledger",
-                subtitle = "Portfolio credit, approvals & repayments",
-                onBack = onBack,
-                backTestTag = "loans_back_button",
-                actions = {
-                    if (currentUser != null) {
-                        IconButton(
-                            onClick = {
-                                if (isTreasurer) showTreasurerActionSelector = true
-                                else showApplyDialog = true
-                            },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("loans_header_add_button")
-                        ) {
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "Loans Ledger",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            ),
+                            color = PrimaryText
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("loans_back_button")) {
                             Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Apply or Disburse Loan",
-                                tint = InstitutionalBlue
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Go Back",
+                                tint = PrimaryText
                             )
                         }
-                    }
-                }
-            )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = SurfaceContainerLow,
+                        titleContentColor = PrimaryText,
+                        navigationIconContentColor = PrimaryText
+                    )
+                )
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.testTag("loans_screen_root")
@@ -151,79 +141,115 @@ fun LoansScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(InstitutionalBgMain)
+                .background(MidnightBackground)
                 .padding(innerPadding)
         ) {
             when (val state = uiState) {
                 is LoansUiState.Loading -> {
-                    LoadingState(message = "Syncing loans ledger...")
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        CircularProgressIndicator(color = FintechBlue)
+                    }
                 }
                 is LoansUiState.Error -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        ErrorState(
-                            message = state.message,
-                            onRetry = { viewModel.retry() },
-                            retryLabel = "Retry Ledger Sync",
-                            retryTestTag = "error_retry_button"
-                        )
+                        GlassSlabCard(
+                            containerColor = SurfaceContainer,
+                            borderColor = SoftCoral.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = "Error",
+                                    tint = SoftCoral,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = "Failed to sync loans ledger",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = PrimaryText
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = state.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SecondaryText,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                GlassPrimaryPillButton(
+                                    text = "Retry Ledger Sync",
+                                    onClick = { viewModel.retry() },
+                                    modifier = Modifier.testTag("error_retry_button")
+                                )
+                            }
+                        }
                     }
                 }
                 is LoansUiState.Success -> {
-                    val activeCount = remember(state.loans) {
-                        state.loans.count { it.effectiveStatus == "APPROVED" }
-                    }
-                    val pendingCount = remember(state.loans) {
-                        state.loans.count { it.effectiveStatus == "PENDING" }
-                    }
-
                     Column(
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        // Structured 2x2 Loan Metrics Summary Grid
+                        // Flat Treasury Summary Header Strip
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .background(SurfaceContainerLow)
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                FinancialSummaryCard(
-                                    label = "Available Cash",
-                                    value = CurrencyFormatter.formatToCurrency(state.config.totalBalance),
-                                    iconType = FinancialIconType.BANK_BLUE,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FinancialSummaryCard(
-                                    label = "Outstanding Loans",
-                                    value = CurrencyFormatter.formatToCurrency(state.config.activeLoans),
-                                    iconType = FinancialIconType.TREND_GOLD,
-                                    valueColor = InstitutionalGold,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "AVAILABLE TREASURY CASH",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp
+                                        ),
+                                        color = FintechBlue
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = CurrencyFormatter.formatToCurrency(state.config.totalBalance),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(),
+                                        color = PrimaryText
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "OUTSTANDING LOANS",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp
+                                        ),
+                                        color = WarmAmber
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = CurrencyFormatter.formatToCurrency(state.config.activeLoans),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                        color = PrimaryText
+                                    )
+                                }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                FinancialSummaryCard(
-                                    label = "Active Loans",
-                                    value = "$activeCount active",
-                                    iconType = FinancialIconType.GROUP_BLUE,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FinancialSummaryCard(
-                                    label = "Pending Requests",
-                                    value = "$pendingCount pending",
-                                    iconType = FinancialIconType.CLOCK_PURPLE,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                            HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                         }
 
                         LoansListContent(
@@ -231,11 +257,7 @@ fun LoansScreen(
                             loans = state.loans,
                             onApprove = { loanToApprove = it },
                             onDenyPrompt = { loanToDeny = it },
-                            onRepayClick = { loanForRepayment = it },
-                            onApplyClick = {
-                                if (isTreasurer) showTreasurerActionSelector = true
-                                else showApplyDialog = true
-                            }
+                            onRepayClick = { loanForRepayment = it }
                         )
                     }
                 }
@@ -256,9 +278,9 @@ fun LoansScreen(
                                 Text(
                                     text = "Choose Loan Operation",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = InstitutionalTextPrimary
+                                    color = PrimaryText
                                 )
-                                PrimaryButton(
+                                GlassPrimaryPillButton(
                                     text = "Apply for Personal Loan",
                                     onClick = {
                                         showTreasurerActionSelector = false
@@ -270,7 +292,7 @@ fun LoansScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                SecondaryButton(
+                                GlassSecondaryPillButton(
                                     text = "Disburse Manual Loan for Member",
                                     onClick = {
                                         showTreasurerActionSelector = false
@@ -282,7 +304,7 @@ fun LoansScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                SecondaryButton(
+                                GlassSecondaryPillButton(
                                     text = "Cancel",
                                     onClick = { showTreasurerActionSelector = false },
                                     modifier = Modifier.fillMaxWidth()
@@ -293,6 +315,7 @@ fun LoansScreen(
                 )
             }
 
+            // Loan Application Dialog
             if (showApplyDialog) {
                 ApplyLoanDialog(
                     isSubmitting = isSubmitting,
@@ -304,6 +327,7 @@ fun LoansScreen(
                 )
             }
 
+            // Manual Loan Dialog (Treasurer Disburser)
             if (showManualLoanDialog && uiState is LoansUiState.Success) {
                 val successState = uiState as LoansUiState.Success
                 ManualLoanDialog(
@@ -317,6 +341,7 @@ fun LoansScreen(
                 )
             }
 
+            // Loan Approval & Immediate Disbursement Confirmation Dialog
             loanToApprove?.let { loan ->
                 ApproveLoanConfirmDialog(
                     loan = loan,
@@ -332,6 +357,7 @@ fun LoansScreen(
                 )
             }
 
+            // Loan Denial Dialog
             loanToDeny?.let { loan ->
                 DenyLoanDialog(
                     isSubmitting = isSubmitting,
@@ -343,6 +369,7 @@ fun LoansScreen(
                 )
             }
 
+            // Repayment Submission Dialog
             loanForRepayment?.let { loan ->
                 RepaymentDialog(
                     loan = loan,
@@ -365,152 +392,90 @@ fun LoansListContent(
     loans: List<Loan>,
     onApprove: (Loan) -> Unit,
     onDenyPrompt: (Loan) -> Unit,
-    onRepayClick: (Loan) -> Unit,
-    onApplyClick: () -> Unit = {}
+    onRepayClick: (Loan) -> Unit
 ) {
-    var selectedFilter by remember { mutableStateOf("All") }
-    val filterTabs = listOf("All", "Active", "Pending", "Cleared", "Denied")
-
-    val sortedLoans = remember(loans) {
-        loans.sortedByDescending { it.createdAtLong }
-    }
-
-    val filteredLoans = remember(sortedLoans, selectedFilter) {
-        when (selectedFilter) {
-            "Active" -> sortedLoans.filter { it.effectiveStatus == "APPROVED" }
-            "Pending" -> sortedLoans.filter { it.effectiveStatus == "PENDING" }
-            "Cleared" -> sortedLoans.filter { it.effectiveStatus == "CLEARED" }
-            "Denied" -> sortedLoans.filter { it.effectiveStatus == "DENIED" }
-            else -> sortedLoans
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Status Filter Tabs
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+    if (loans.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            items(filterTabs) { tab ->
-                val isSelected = selectedFilter == tab
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clickable(role = Role.Tab) { selectedFilter = tab }
-                        .testTag("loans_filter_${tab.lowercase()}")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(InstitutionalRadius.chip))
-                            .background(if (isSelected) InstitutionalBlue else InstitutionalCardPrimary)
-                            .border(
-                                1.dp,
-                                if (isSelected) InstitutionalBlue else InstitutionalBorderSubtle,
-                                RoundedCornerShape(InstitutionalRadius.chip)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = tab,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (isSelected) Color.White else InstitutionalTextSecondary,
-                            maxLines = 1
-                        )
-                    }
-                }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(FintechBlueContainer)
+                    .border(1.dp, HeroBlueBorder, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = "Info",
+                    tint = FintechBlue,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "No Loans Found",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = PrimaryText
+            )
+        }
+    } else {
+        var expandedLoanId by remember { mutableStateOf<String?>(null) }
+        val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
+        val sortedLoans = remember(loans) {
+            loans.sortedByDescending { it.createdAtLong }
+        }
+        val groupedLoans = remember(sortedLoans) {
+            sortedLoans.groupBy { loan ->
+                val ts = loan.createdAtLong
+                if (ts > 0L) dateHeaderFormatter.format(Date(ts)) else "Pending Date"
             }
         }
 
-        HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
-
-        if (loans.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                EmptyState(
-                    title = "No Loans Found",
-                    subtitle = "Loan applications and disbursed credit facilities will appear here.",
-                    icon = Icons.Default.AccountBalance,
-                    actionLabel = "Apply for a Loan",
-                    onAction = onApplyClick
-                )
-            }
-        } else if (filteredLoans.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                EmptyState(
-                    title = "No $selectedFilter Loans",
-                    subtitle = "No loan entries match the selected status filter.",
-                    icon = Icons.Default.FilterList,
-                    actionLabel = "Show All Loans",
-                    onAction = { selectedFilter = "All" }
-                )
-            }
-        } else {
-            var expandedLoanId by remember { mutableStateOf<String?>(null) }
-            val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
-            val groupedLoans = remember(filteredLoans) {
-                filteredLoans.groupBy { loan ->
-                    val ts = loan.createdAtLong
-                    if (ts > 0L) dateHeaderFormatter.format(Date(ts)) else "Pending Date"
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
+        ) {
+            groupedLoans.forEach { (dateHeader, dayLoans) ->
+                item(key = "loan_header_$dateHeader") {
+                    Text(
+                        text = dateHeader,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = PrimaryText,
+                        modifier = Modifier.padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 14.dp,
+                            bottom = 6.dp
+                        )
+                    )
                 }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp)
-            ) {
-                groupedLoans.forEach { (dateHeader, dayLoans) ->
-                    item(key = "loan_header_$dateHeader") {
-                        Text(
-                            text = dateHeader,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = InstitutionalTextPrimary,
-                            modifier = Modifier.padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 14.dp,
-                                bottom = 4.dp
-                            )
+                itemsIndexed(dayLoans, key = { _, item -> item.id }) { index, loan ->
+                    LoanItemCard(
+                        currentUser = currentUser,
+                        loan = loan,
+                        isExpanded = expandedLoanId == loan.id,
+                        onToggleExpand = {
+                            expandedLoanId = if (expandedLoanId == loan.id) null else loan.id
+                        },
+                        onApprove = { onApprove(loan) },
+                        onDeny = { onDenyPrompt(loan) },
+                        onRepayClick = { onRepayClick(loan) }
+                    )
+                    if (index < dayLoans.lastIndex) {
+                        HorizontalDivider(
+                            color = GlassBorder.copy(alpha = 0.4f),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(start = 68.dp, end = 16.dp)
                         )
-                    }
-                    itemsIndexed(dayLoans, key = { _, item -> item.id }) { index, loan ->
-                        LoanItemCard(
-                            currentUser = currentUser,
-                            loan = loan,
-                            isExpanded = expandedLoanId == loan.id,
-                            onToggleExpand = {
-                                expandedLoanId = if (expandedLoanId == loan.id) null else loan.id
-                            },
-                            onApprove = { onApprove(loan) },
-                            onDeny = { onDenyPrompt(loan) },
-                            onRepayClick = { onRepayClick(loan) }
-                        )
-                        if (index < dayLoans.lastIndex) {
-                            HorizontalDivider(
-                                color = InstitutionalBorderSubtle,
-                                thickness = 0.5.dp,
-                                modifier = Modifier.padding(start = 68.dp, end = 16.dp)
-                            )
-                        }
                     }
                 }
             }
@@ -532,13 +497,27 @@ fun LoanItemCard(
     val isPending = status == "PENDING"
     val isCleared = status == "CLEARED"
     val isDenied = status == "DENIED"
-    val isApproved = status == "APPROVED"
 
-    val (statusBg, statusText, statusTone, statusLabel) = when (status) {
-        "APPROVED" -> LoanQuad(InstitutionalGoldContainer, InstitutionalGold, StatusTone.GOLD, "Active")
-        "CLEARED" -> LoanQuad(InstitutionalTealContainer, InstitutionalTeal, StatusTone.TEAL, "Cleared")
-        "DENIED" -> LoanQuad(InstitutionalCoralContainer, InstitutionalCoral, StatusTone.CORAL, "Denied")
-        else -> LoanQuad(InstitutionalPurpleContainer, InstitutionalPurple, StatusTone.PURPLE, "Pending")
+    val statusBg: Color
+    val statusText: Color
+
+    when (status) {
+        "APPROVED" -> {
+            statusBg = WarmAmberContainer
+            statusText = WarmAmber
+        }
+        "CLEARED" -> {
+            statusBg = FintechBlueContainer
+            statusText = FintechBlue
+        }
+        "DENIED" -> {
+            statusBg = SoftCoralContainer
+            statusText = SoftCoral
+        }
+        else -> {
+            statusBg = WarmAmberContainer
+            statusText = WarmAmber
+        }
     }
 
     val displayName = loan.effectiveApplicantName
@@ -559,10 +538,10 @@ fun LoanItemCard(
     }
 
     val subtitleText = when (status) {
-        "APPROVED" -> "${(loan.progressPercentage * 100).toInt()}% repaid • Bal KSh ${String.format("%,.0f", loan.remainingBalance)}"
-        "CLEARED" -> "100% repaid • Settled in full"
-        "DENIED" -> "Application declined"
-        else -> "Awaiting treasury review"
+        "APPROVED" -> "Approved • ${(loan.progressPercentage * 100).toInt()}% repaid • Bal KSh ${String.format("%,.0f", loan.remainingBalance)}"
+        "CLEARED" -> "Cleared • 100% repaid"
+        "DENIED" -> "Denied"
+        else -> "Pending review"
     }
 
     Column(
@@ -583,7 +562,6 @@ fun LoanItemCard(
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(statusBg)
-                    .border(1.dp, statusText.copy(alpha = 0.25f), CircleShape)
             ) {
                 Text(
                     text = initial,
@@ -595,28 +573,21 @@ fun LoanItemCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = InstitutionalTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    StatusIndicator(text = statusLabel, tone = statusTone)
-                }
-                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                    color = if (isDenied) InstitutionalCoral else if (isCleared) InstitutionalTeal else InstitutionalTextSecondary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = if (isDenied) SoftCoral else if (isCleared) FintechBlue else SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -631,92 +602,79 @@ fun LoanItemCard(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     ).tabular(),
-                    color = InstitutionalTextPrimary
+                    color = PrimaryText
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Repay KSh ${String.format("%,.0f", loan.effectiveTotalRepayment)} • $timeStr",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp).tabular(),
-                    color = InstitutionalTextMuted
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
+                    color = MutedText
                 )
             }
         }
 
+        // Expanded details block
         if (isExpanded) {
             Spacer(modifier = Modifier.height(10.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(InstitutionalRadius.card))
-                    .background(InstitutionalCardPrimary)
-                    .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!isPending && !isDenied) {
-                    val barColor = if (isCleared) InstitutionalTeal else InstitutionalGold
-                    AnimatedGlassProgressBar(
-                        progress = loan.progressPercentage,
-                        barColor = barColor,
-                        trackColor = InstitutionalCardSecondary,
-                        height = 6.dp
+
+            if (!isPending && !isDenied) {
+                val barColor = if (isCleared) FintechBlue else WarmAmber
+                AnimatedGlassProgressBar(
+                    progress = loan.progressPercentage,
+                    barColor = barColor,
+                    trackColor = SurfaceContainerHighest,
+                    height = 6.dp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Paid: KSh ${String.format("%,.0f", loan.totalPaid)} / KSh ${String.format("%,.0f", loan.effectiveTotalRepayment)}",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = SecondaryText
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Paid: KSh ${String.format("%,.0f", loan.totalPaid)} / KSh ${String.format("%,.0f", loan.effectiveTotalRepayment)}",
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = InstitutionalTextSecondary
-                        )
-                        Text(
-                            text = "Applied: ${formatLongDate(loan.createdAtLong)}",
-                            style = MaterialTheme.typography.bodySmall.tabular(),
-                            color = InstitutionalTextMuted
-                        )
-                    }
-                    if (isApproved && (loan.effectiveApplicantId == currentUser.uid || currentUser.role == "Treasurer" || currentUser.role == "Admin")) {
-                        SecondaryButton(
-                            text = "Record / Pay Installment",
-                            onClick = onRepayClick,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("loans_repay_button_${loan.id}")
-                        )
-                    }
-                } else {
                     Text(
                         text = "Applied: ${formatLongDate(loan.createdAtLong)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = InstitutionalTextSecondary
+                        color = MutedText
                     )
                 }
+            } else {
+                Text(
+                    text = "Applied: ${formatLongDate(loan.createdAtLong)}",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = SecondaryText
+                )
+            }
 
-                if (isDenied) {
-                    Text(
-                        text = "Reason: \"${loan.effectiveDenialReason.ifBlank { "Insufficient group treasury reserves at this time." }}\"",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InstitutionalCoral
+            if (isDenied) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Reason: \"${loan.effectiveDenialReason.ifBlank { "Insufficient family treasury balances to satisfy demand at this time." }}\"",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        color = SoftCoral
                     )
-                }
+                )
             }
         }
 
         if (isPending && currentUser.role == "Treasurer") {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                DangerButton(
+                GlassDangerPillButton(
                     text = "Deny",
                     onClick = onDeny,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("loans_deny_button_${loan.id}")
                 )
-                PrimaryButton(
+                GlassPrimaryPillButton(
                     text = "Approve",
                     onClick = onApprove,
                     modifier = Modifier
@@ -727,8 +685,6 @@ fun LoanItemCard(
         }
     }
 }
-
-private data class LoanQuad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 fun ApproveLoanConfirmDialog(
@@ -756,7 +712,7 @@ fun ApproveLoanConfirmDialog(
                     Text(
                         text = "Confirm Loan Approval & Disbursement",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextPrimary,
+                        color = PrimaryText,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -764,7 +720,7 @@ fun ApproveLoanConfirmDialog(
                         enabled = !isSubmitting,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = InstitutionalTextSecondary)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                     }
                 }
 
@@ -773,7 +729,7 @@ fun ApproveLoanConfirmDialog(
                 Text(
                     text = "Approve and disburse KES ${String.format("%,.2f", loan.effectiveAmount)} to ${loan.effectiveApplicantName}?",
                     style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -783,7 +739,7 @@ fun ApproveLoanConfirmDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = onDismiss,
                         enabled = !isSubmitting,
@@ -792,7 +748,7 @@ fun ApproveLoanConfirmDialog(
                             .testTag("cancel_approve_loan_button")
                     )
 
-                    PrimaryButton(
+                    GlassPrimaryPillButton(
                         text = "Confirm",
                         onClick = {
                             if (!isSubmitting) onConfirm()
@@ -809,6 +765,7 @@ fun ApproveLoanConfirmDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ApplyLoanDialog(
     isSubmitting: Boolean,
@@ -832,14 +789,14 @@ fun ApplyLoanDialog(
                     Text(
                         text = "New Loan Request",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextPrimary
+                        color = PrimaryText
                     )
                     IconButton(
                         onClick = onDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = InstitutionalTextSecondary)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                     }
                 }
 
@@ -860,14 +817,14 @@ fun ApplyLoanDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("loan_amount_input"),
-                    shape = RoundedCornerShape(InstitutionalRadius.input)
+                    shape = RoundedCornerShape(12.dp)
                 )
 
                 if (inputError != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = inputError ?: "",
-                        color = InstitutionalCoral,
+                        color = SoftCoral,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -876,28 +833,30 @@ fun ApplyLoanDialog(
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(InstitutionalRadius.input))
-                            .background(InstitutionalCardPrimary)
-                            .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.input))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    GlassSlabCard(
+                        containerColor = SurfaceContainer,
+                        cornerRadius = 12.dp,
+                        elevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = InstitutionalTextSecondary)
-                            Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = InstitutionalTextPrimary)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = InstitutionalTextPrimary)
-                            Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = InstitutionalBlue)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                            }
                         }
                     }
                 }
@@ -908,7 +867,7 @@ fun ApplyLoanDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = onDismiss,
                         enabled = !isSubmitting,
@@ -917,7 +876,7 @@ fun ApplyLoanDialog(
                             .testTag("dialog_cancel_button")
                     )
 
-                    PrimaryButton(
+                    GlassPrimaryPillButton(
                         text = "Apply",
                         onClick = {
                             val amount = amountText.toDoubleOrNull()
@@ -939,6 +898,7 @@ fun ApplyLoanDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualLoanDialog(
     isSubmitting: Boolean,
@@ -965,53 +925,56 @@ fun ManualLoanDialog(
                     Text(
                         text = "Disburse Manual Loan",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextPrimary
+                        color = PrimaryText
                     )
                     IconButton(
                         onClick = onDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = InstitutionalTextSecondary)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                // Selector
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(InstitutionalRadius.input))
-                            .background(InstitutionalCardPrimary)
-                            .border(
-                                1.dp,
-                                if (selectedMember != null) InstitutionalBlue else InstitutionalBorderSubtle,
-                                RoundedCornerShape(InstitutionalRadius.input)
-                            )
-                            .clickable(enabled = !isSubmitting) { expandedDropdown = true }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    GlassSlabCard(
+                        onClick = { if (!isSubmitting) expandedDropdown = true },
+                        enabled = !isSubmitting,
+                        containerColor = SurfaceContainer,
+                        borderColor = if (selectedMember != null) HeroBlueBorder else GlassBorder,
+                        cornerRadius = 12.dp,
+                        elevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = selectedMember?.fullName ?: "Select Target Member",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (selectedMember != null) InstitutionalTextPrimary else InstitutionalTextSecondary
-                        )
-                        Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = InstitutionalBlue)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = selectedMember?.fullName ?: "Select Target Member",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (selectedMember != null) PrimaryText else SecondaryText
+                            )
+                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = FintechBlue)
+                        }
                     }
 
                     DropdownMenu(
                         expanded = expandedDropdown,
                         onDismissRequest = { expandedDropdown = false },
-                        containerColor = InstitutionalBgSecondary,
+                        containerColor = SurfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(0.8f)
                     ) {
                         members.forEach { member ->
                             DropdownMenuItem(
-                                text = { Text(member.fullName, color = InstitutionalTextPrimary) },
+                                text = { Text(member.fullName, color = PrimaryText) },
                                 onClick = {
                                     selectedMember = member
                                     expandedDropdown = false
@@ -1038,14 +1001,14 @@ fun ManualLoanDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("manual_loan_amount_input"),
-                    shape = RoundedCornerShape(InstitutionalRadius.input)
+                    shape = RoundedCornerShape(12.dp)
                 )
 
                 if (inputError != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = inputError ?: "",
-                        color = InstitutionalCoral,
+                        color = SoftCoral,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1054,28 +1017,30 @@ fun ManualLoanDialog(
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
                     Spacer(modifier = Modifier.height(14.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(InstitutionalRadius.input))
-                            .background(InstitutionalCardPrimary)
-                            .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.input))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    GlassSlabCard(
+                        containerColor = SurfaceContainer,
+                        cornerRadius = 12.dp,
+                        elevation = 2.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = InstitutionalTextSecondary)
-                            Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = InstitutionalTextPrimary)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = InstitutionalTextPrimary)
-                            Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = InstitutionalBlue)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                            }
                         }
                     }
                 }
@@ -1086,14 +1051,14 @@ fun ManualLoanDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = onDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier.weight(1f)
                     )
 
-                    PrimaryButton(
+                    GlassPrimaryPillButton(
                         text = "Disburse",
                         onClick = {
                             val member = selectedMember
@@ -1118,6 +1083,7 @@ fun ManualLoanDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DenyLoanDialog(
     isSubmitting: Boolean,
@@ -1141,14 +1107,14 @@ fun DenyLoanDialog(
                     Text(
                         text = "Deny Loan Request",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextPrimary
+                        color = PrimaryText
                     )
                     IconButton(
                         onClick = onDismiss,
                         enabled = !isSubmitting,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = InstitutionalTextSecondary)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                     }
                 }
 
@@ -1170,14 +1136,14 @@ fun DenyLoanDialog(
                         .fillMaxWidth()
                         .height(110.dp)
                         .testTag("denial_reason_input"),
-                    shape = RoundedCornerShape(InstitutionalRadius.input)
+                    shape = RoundedCornerShape(12.dp)
                 )
 
                 if (inputError != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = inputError ?: "",
-                        color = InstitutionalCoral,
+                        color = SoftCoral,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1189,7 +1155,7 @@ fun DenyLoanDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = onDismiss,
                         enabled = !isSubmitting,
@@ -1198,7 +1164,7 @@ fun DenyLoanDialog(
                             .testTag("cancel_denial_button")
                     )
 
-                    DangerButton(
+                    GlassDangerPillButton(
                         text = "Deny Loan",
                         onClick = {
                             if (reasonText.trim().isEmpty()) {
@@ -1219,6 +1185,7 @@ fun DenyLoanDialog(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RepaymentDialog(
     loan: Loan,
@@ -1253,18 +1220,18 @@ fun RepaymentDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(48.dp), color = InstitutionalBlue)
+                        CircularProgressIndicator(modifier = Modifier.size(48.dp), color = FintechBlue)
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "Confirming Payment",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = InstitutionalBlue
+                            color = FintechBlue
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Enter your M-Pesa PIN on your phone.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = InstitutionalTextSecondary,
+                            color = SecondaryText,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -1277,13 +1244,13 @@ fun RepaymentDialog(
                         Text(
                             text = "Pay Installment",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = InstitutionalTextPrimary
+                            color = PrimaryText
                         )
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = InstitutionalTextSecondary)
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close dialog", tint = SecondaryText)
                         }
                     }
 
@@ -1292,13 +1259,13 @@ fun RepaymentDialog(
                     Text(
                         text = "Principal: ${CurrencyFormatter.formatToCurrency(remainingPrincipal)} + Profit: ${CurrencyFormatter.formatToCurrency(remainingProfit)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = InstitutionalTextSecondary
+                        color = SecondaryText
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "TOTAL FULL LOAN DUE: ${CurrencyFormatter.formatToCurrency(totalDue)}",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                        color = InstitutionalBlue
+                        color = FintechBlue
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -1322,14 +1289,14 @@ fun RepaymentDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("repayment_amount_input"),
-                        shape = RoundedCornerShape(InstitutionalRadius.input)
+                        shape = RoundedCornerShape(12.dp)
                     )
 
                     if (inputError != null) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = inputError ?: "",
-                            color = InstitutionalCoral,
+                            color = SoftCoral,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1339,8 +1306,8 @@ fun RepaymentDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(InstitutionalBlueTintBg)
-                                .border(1.dp, InstitutionalBlue.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                .background(FintechBlueContainer)
+                                .border(1.dp, HeroBlueBorder, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
@@ -1356,7 +1323,7 @@ fun RepaymentDialog(
                     Text(
                         text = "Payment Method",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalTextSecondary
+                        color = SecondaryText
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
@@ -1365,47 +1332,45 @@ fun RepaymentDialog(
                     ) {
                         val isTreasurer = currentUser.role == "Treasurer" || currentUser.role == "Admin"
 
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (paymentMethod == "M-PESA") InstitutionalBlueTintBg else InstitutionalCardPrimary)
-                                .border(
-                                    1.dp,
-                                    if (paymentMethod == "M-PESA") InstitutionalBlue else InstitutionalBorderSubtle,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { paymentMethod = "M-PESA" }
-                                .padding(vertical = 12.dp)
+                        GlassSlabCard(
+                            onClick = { paymentMethod = "M-PESA" },
+                            containerColor = if (paymentMethod == "M-PESA") FintechBlueContainer else SurfaceContainer,
+                            borderColor = if (paymentMethod == "M-PESA") FintechBlue else GlassBorder,
+                            cornerRadius = 10.dp,
+                            elevation = 2.dp,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                text = "M-PESA",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (paymentMethod == "M-PESA") OnFintechBlueContainer else InstitutionalTextSecondary
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = "M-PESA",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (paymentMethod == "M-PESA") OnFintechBlueContainer else SecondaryText
+                                )
+                            }
                         }
 
                         if (isTreasurer) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (paymentMethod == "CASH") InstitutionalBlueTintBg else InstitutionalCardPrimary)
-                                    .border(
-                                        1.dp,
-                                        if (paymentMethod == "CASH") InstitutionalBlue else InstitutionalBorderSubtle,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { paymentMethod = "CASH" }
-                                    .padding(vertical = 12.dp)
+                            GlassSlabCard(
+                                onClick = { paymentMethod = "CASH" },
+                                containerColor = if (paymentMethod == "CASH") FintechBlueContainer else SurfaceContainer,
+                                borderColor = if (paymentMethod == "CASH") FintechBlue else GlassBorder,
+                                cornerRadius = 10.dp,
+                                elevation = 2.dp,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text(
-                                    text = "CASH",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (paymentMethod == "CASH") OnFintechBlueContainer else InstitutionalTextSecondary
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "CASH",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (paymentMethod == "CASH") OnFintechBlueContainer else SecondaryText
+                                    )
+                                }
                             }
                         }
                     }
@@ -1422,7 +1387,7 @@ fun RepaymentDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("repayment_receipt_input"),
-                        shape = RoundedCornerShape(InstitutionalRadius.input)
+                        shape = RoundedCornerShape(12.dp)
                     )
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -1431,13 +1396,13 @@ fun RepaymentDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SecondaryButton(
+                        GlassSecondaryPillButton(
                             text = "Cancel",
                             onClick = onDismiss,
                             modifier = Modifier.weight(1f)
                         )
 
-                        PrimaryButton(
+                        GlassPrimaryPillButton(
                             text = "Pay Now",
                             onClick = {
                                 val parsed = amountText.toDoubleOrNull()

@@ -1,51 +1,41 @@
 package com.example.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val InstitutionalDarkColorScheme = darkColorScheme(
-    primary = InstitutionalBlue,
+private val MidnightGlassColorScheme = darkColorScheme(
+    primary = FintechBlue,
     onPrimary = OnFintechBlue,
-    primaryContainer = InstitutionalBlueDeep,
+    primaryContainer = FintechBlueContainer,
     onPrimaryContainer = OnFintechBlueContainer,
-    secondary = InstitutionalGold,
+    secondary = WarmAmber,
     onSecondary = OnWarmAmber,
-    secondaryContainer = InstitutionalGoldContainer,
+    secondaryContainer = WarmAmberContainer,
     onSecondaryContainer = OnWarmAmberContainer,
-    tertiary = InstitutionalTeal,
-    onTertiary = InstitutionalBgMain,
-    background = InstitutionalBgMain,
-    onBackground = InstitutionalTextPrimary,
-    surface = InstitutionalBgMain,
-    onSurface = InstitutionalTextPrimary,
-    surfaceVariant = InstitutionalCardPrimary,
-    onSurfaceVariant = InstitutionalTextSecondary,
-    surfaceContainerLowest = InstitutionalBgMain,
-    surfaceContainerLow = InstitutionalBgSecondary,
-    surfaceContainer = InstitutionalCardPrimary,
-    surfaceContainerHigh = InstitutionalCardSecondary,
-    surfaceContainerHighest = InstitutionalCardAlt,
-    outline = InstitutionalTextMuted,
-    outlineVariant = InstitutionalBorderSubtle,
-    error = InstitutionalCoral,
+    tertiary = SecondaryText,
+    onTertiary = MidnightBackground,
+    background = MidnightBackground,
+    onBackground = PrimaryText,
+    surface = MidnightBackground,
+    onSurface = PrimaryText,
+    surfaceVariant = SurfaceContainer,
+    onSurfaceVariant = SecondaryText,
+    surfaceContainerLowest = SurfaceContainerLowest,
+    surfaceContainerLow = SurfaceContainerLow,
+    surfaceContainer = SurfaceContainer,
+    surfaceContainerHigh = SurfaceContainerHigh,
+    surfaceContainerHighest = SurfaceContainerHighest,
+    outline = MutedText,
+    outlineVariant = GlassBorder,
+    error = SoftCoral,
     onError = OnSoftCoral,
-    errorContainer = InstitutionalCoralContainer,
+    errorContainer = SoftCoralContainer,
     onErrorContainer = OnSoftCoralContainer
-)
-
-private val InstitutionalShapes = Shapes(
-    extraSmall = RoundedCornerShape(InstitutionalRadius.chip),
-    small = RoundedCornerShape(InstitutionalRadius.button),
-    medium = RoundedCornerShape(InstitutionalRadius.card),
-    large = RoundedCornerShape(InstitutionalRadius.heroCard),
-    extraLarge = RoundedCornerShape(InstitutionalRadius.modal)
 )
 
 @Composable
@@ -67,9 +57,8 @@ fun SinzoreInvestmentTheme(
     }
 
     MaterialTheme(
-        colorScheme = InstitutionalDarkColorScheme,
+        colorScheme = MidnightGlassColorScheme,
         typography = Typography,
-        shapes = InstitutionalShapes,
         content = content
     )
 }

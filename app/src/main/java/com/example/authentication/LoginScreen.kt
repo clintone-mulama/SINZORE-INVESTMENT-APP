@@ -1,5 +1,6 @@
 package com.example.authentication
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -31,25 +33,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.common.components.AnimatedGlassDialog
-import com.example.common.components.ArchitecturalBackground
-import com.example.common.components.FinancialIconType
-import com.example.common.components.PrimaryButton
-import com.example.common.components.ProfessionalFinancialIcon
-import com.example.common.components.SecondaryButton
-import com.example.common.components.SuccessBanner
+import com.example.common.components.CustomPrimaryButton
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
 import com.example.common.components.glassOutlinedTextFieldColors
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalBorderStrong
-import com.example.ui.theme.InstitutionalBorderSubtle
-import com.example.ui.theme.InstitutionalCardPrimary
-import com.example.ui.theme.InstitutionalCoral
-import com.example.ui.theme.InstitutionalCoralContainer
-import com.example.ui.theme.InstitutionalGold
-import com.example.ui.theme.InstitutionalRadius
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.common.components.sculptedHeroSlab
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.OnFintechBlueContainer
 import com.example.ui.theme.OnSoftCoralContainer
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SurfaceContainer
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     viewModel: LoginViewModel,
@@ -64,217 +67,237 @@ fun LoginScreen(
     var showResetDialog by remember { mutableStateOf(false) }
     var resetEmailInput by remember { mutableStateOf("") }
 
-    ArchitecturalBackground(
-        headerHeight = 250.dp,
-        scrimAlpha = 0.25f,
-        modifier = modifier
+    val infiniteTransition = rememberInfiniteTransition(label = "logo_anim")
+    val logoScale by infiniteTransition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logo_scale"
+    )
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MidnightBackground
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
+                .background(MidnightBackground)
+                .padding(24.dp)
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 20.dp)
                 .testTag("login_screen_root")
         ) {
+            // 1. Brand Header with Animated Sculpted Glass Logo Emblem
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(InstitutionalCardPrimary)
-                    .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(18.dp))
+                    .size(84.dp)
+                    .scale(logoScale)
+                    .sculptedHeroSlab(
+                        cornerRadius = 24.dp,
+                        containerColor = FintechBlueContainer,
+                        borderColor = HeroBlueBorder,
+                        elevation = 10.dp
+                    )
             ) {
-                ProfessionalFinancialIcon(
-                    type = FinancialIconType.BANK_GOLD,
-                    contentDescription = "Sinzore Investment Emblem",
-                    size = 38.dp
+                Text(
+                    text = "$",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = FintechBlue,
+                        fontSize = 38.sp
+                    )
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "SINZORE INVESTMENT",
+                text = "SINZORE INVESTMENTS",
                 style = MaterialTheme.typography.labelLarge.copy(
-                    letterSpacing = 2.6.sp,
-                    fontWeight = FontWeight.Bold
+                    letterSpacing = 3.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = FintechBlue
                 ),
-                color = InstitutionalGold,
                 textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Secure Institutional Portfolio Access",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
-                color = InstitutionalTextSecondary,
+                text = "Secure Portfolio Access",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                    color = SecondaryText
+                ),
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(36.dp))
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(InstitutionalRadius.heroCard))
-                    .background(InstitutionalCardPrimary)
-                    .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(InstitutionalRadius.heroCard))
-                    .padding(20.dp)
+            // 2. Input Fields Glass Slab Panel
+            GlassSlabCard(
+                containerColor = SurfaceContainer,
+                borderColor = GlassBorder,
+                cornerRadius = 20.dp,
+                elevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                if (uiState.error != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 16.dp)
-                            .clip(RoundedCornerShape(InstitutionalRadius.input))
-                            .background(InstitutionalCoralContainer)
-                            .border(1.dp, InstitutionalCoral.copy(alpha = 0.5f), RoundedCornerShape(InstitutionalRadius.input))
-                            .testTag("login_error_card")
-                    ) {
-                        Text(
-                            text = uiState.error ?: "",
-                            color = OnSoftCoralContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = uiState.email,
-                    onValueChange = { viewModel.onEmailChange(it) },
-                    label = { Text("Email Address") },
-                    placeholder = { Text("name@example.com") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = "Email address icon"
-                        )
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                    ),
-                    shape = RoundedCornerShape(InstitutionalRadius.input),
-                    colors = glassOutlinedTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("auth_email_input")
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                OutlinedTextField(
-                    value = uiState.password,
-                    onValueChange = { viewModel.onPasswordChange(it) },
-                    label = { Text("Password") },
-                    placeholder = { Text("Enter your secure password") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Password icon"
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { viewModel.togglePasswordVisibility() },
-                            modifier = Modifier.testTag("password_visibility_toggle")
+                Column(modifier = Modifier.padding(20.dp)) {
+                    if (uiState.error != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SoftCoralContainer)
+                                .border(1.dp, SoftCoral.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .testTag("login_error_card")
                         ) {
-                            Icon(
-                                imageVector = if (uiState.isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (uiState.isPasswordVisible) "Hide password" else "Show password"
+                            Text(
+                                text = uiState.error ?: "",
+                                color = OnSoftCoralContainer,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(14.dp)
                             )
                         }
-                    },
-                    visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
+                    }
+
+                    OutlinedTextField(
+                        value = uiState.email,
+                        onValueChange = { viewModel.onEmailChange(it) },
+                        label = { Text("Email Address") },
+                        placeholder = { Text("name@example.com") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = "Email address icon"
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = glassOutlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_email_input")
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    OutlinedTextField(
+                        value = uiState.password,
+                        onValueChange = { viewModel.onPasswordChange(it) },
+                        label = { Text("Password") },
+                        placeholder = { Text("Enter your secure password") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Password icon"
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { viewModel.togglePasswordVisibility() },
+                                modifier = Modifier.testTag("password_visibility_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (uiState.isPasswordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                viewModel.login(onLoginSuccess)
+                            }
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = glassOutlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_password_input")
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable { viewModel.toggleRememberMe() }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Checkbox(
+                                checked = uiState.rememberMe,
+                                onCheckedChange = { viewModel.toggleRememberMe() },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = FintechBlue,
+                                    uncheckedColor = GlassBorder
+                                ),
+                                modifier = Modifier.testTag("remember_me_checkbox")
+                            )
+                            Text(
+                                text = "Remember Me",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SecondaryText
+                            )
+                        }
+
+                        TextButton(
+                            onClick = {
+                                resetEmailInput = uiState.email
+                                showResetDialog = true
+                            },
+                            modifier = Modifier.testTag("forgot_password_button")
+                        ) {
+                            Text(
+                                text = "Forgot Password?",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = FintechBlue
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    CustomPrimaryButton(
+                        text = "Secure Log In",
+                        onClick = {
                             focusManager.clearFocus()
                             viewModel.login(onLoginSuccess)
-                        }
-                    ),
-                    shape = RoundedCornerShape(InstitutionalRadius.input),
-                    colors = glassOutlinedTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("auth_password_input")
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clickable { viewModel.toggleRememberMe() }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = uiState.rememberMe,
-                            onCheckedChange = { viewModel.toggleRememberMe() },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = InstitutionalBlue,
-                                uncheckedColor = InstitutionalBorderStrong
-                            ),
-                            modifier = Modifier.testTag("remember_me_checkbox")
-                        )
-                        Text(
-                            text = "Remember Me",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InstitutionalTextSecondary
-                        )
-                    }
-
-                    TextButton(
-                        onClick = {
-                            resetEmailInput = uiState.email
-                            showResetDialog = true
                         },
-                        modifier = Modifier.testTag("forgot_password_button")
-                    ) {
-                        Text(
-                            text = "Forgot Password?",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = InstitutionalBlue
-                        )
-                    }
+                        isLoading = uiState.isLoading,
+                        testTag = "auth_login_button"
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                PrimaryButton(
-                    text = "Secure Log In",
-                    onClick = {
-                        focusManager.clearFocus()
-                        viewModel.login(onLoginSuccess)
-                    },
-                    isLoading = uiState.isLoading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("auth_login_button")
-                )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Row(
                 horizontalArrangement = Arrangement.Center,
@@ -284,7 +307,7 @@ fun LoginScreen(
                 Text(
                     text = "New to Sinzore?",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary
+                    color = SecondaryText
                 )
                 TextButton(
                     onClick = onNavigateToRegister,
@@ -292,8 +315,10 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = "Create Account",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = InstitutionalBlue
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = FintechBlue
+                        )
                     )
                 }
             }
@@ -311,21 +336,32 @@ fun LoginScreen(
                 Text(
                     text = "Reset Password",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalTextPrimary
+                    color = PrimaryText
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Enter your registered email address and we'll send a password recovery link.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     modifier = Modifier.padding(bottom = 16.dp)
                 )
 
                 if (uiState.resetEmailSent) {
-                    SuccessBanner(
-                        message = "Reset email sent successfully! Please check your inbox.",
-                        modifier = Modifier.padding(bottom = 16.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FintechBlueContainer)
+                            .border(1.dp, HeroBlueBorder, RoundedCornerShape(10.dp))
+                    ) {
+                        Text(
+                            text = "Reset email sent successfully! Please check your inbox.",
+                            color = OnFintechBlueContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
 
                 if (uiState.resetEmailError != null) {
@@ -333,9 +369,9 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 16.dp)
-                            .clip(RoundedCornerShape(InstitutionalRadius.input))
-                            .background(InstitutionalCoralContainer)
-                            .border(1.dp, InstitutionalCoral.copy(alpha = 0.5f), RoundedCornerShape(InstitutionalRadius.input))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SoftCoralContainer)
+                            .border(1.dp, SoftCoral.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                     ) {
                         Text(
                             text = uiState.resetEmailError ?: "",
@@ -356,7 +392,7 @@ fun LoginScreen(
                     placeholder = { Text("name@example.com") },
                     leadingIcon = { Icon(Icons.Default.Email, contentDescription = "Email icon") },
                     singleLine = true,
-                    shape = RoundedCornerShape(InstitutionalRadius.input),
+                    shape = RoundedCornerShape(12.dp),
                     colors = glassOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -367,7 +403,7 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = {
                             showResetDialog = false
@@ -375,7 +411,7 @@ fun LoginScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    PrimaryButton(
+                    GlassPrimaryPillButton(
                         text = "Send Link",
                         onClick = { viewModel.sendPasswordReset() },
                         modifier = Modifier.weight(1f)

@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +18,6 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -31,38 +29,38 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.common.components.AnimatedGlassDialog
-import com.example.common.components.DangerButton
-import com.example.common.components.ErrorState
-import com.example.common.components.LoadingState
-import com.example.common.components.PrimaryButton
-import com.example.common.components.ProfileAvatar
-import com.example.common.components.SecondaryButton
-import com.example.common.components.StatusIndicator
-import com.example.common.components.StatusTone
-import com.example.common.components.SubtleArchitecturalBanner
+import com.example.common.components.GlassBadgeTone
+import com.example.common.components.GlassDangerPillButton
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.glassOutlinedTextFieldColors
+import com.example.common.components.sculptedHeroSlab
+import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
 import com.example.settings.PreferencesManager
-import com.example.ui.theme.InstitutionalBgMain
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalBlueTintBg
-import com.example.ui.theme.InstitutionalBorderStrong
-import com.example.ui.theme.InstitutionalBorderSubtle
-import com.example.ui.theme.InstitutionalCardPrimary
-import com.example.ui.theme.InstitutionalCardSecondary
-import com.example.ui.theme.InstitutionalCoral
-import com.example.ui.theme.InstitutionalCoralContainer
-import com.example.ui.theme.InstitutionalGold
-import com.example.ui.theme.InstitutionalRadius
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.ui.theme.AccentBlueBorder
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.OnFintechBlue
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerHighest
+import com.example.ui.theme.WarmAmber
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     viewModel: DashboardViewModel,
@@ -87,7 +85,7 @@ fun ProfileScreen(
     var showWipeDataDialog by remember { mutableStateOf(false) }
     var isWipingData by remember { mutableStateOf(false) }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableStateOf(0) }
 
     LaunchedEffect(uiState) {
         if (uiState is DashboardUiState.Success) {
@@ -97,24 +95,39 @@ fun ProfileScreen(
         }
     }
 
+    // Embedded inside DashboardScreen's Scaffold (innerPadding already applied once)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(InstitutionalBgMain)
+            .background(MidnightBackground)
     ) {
         when (val state = uiState) {
             is DashboardUiState.Loading -> {
-                LoadingState(message = "Loading member profile...")
-            }
-            is DashboardUiState.Error -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    ErrorState(
-                        message = state.message,
-                        onRetry = { viewModel.refreshTreasuryState() }
-                    )
+                    CircularProgressIndicator(color = FintechBlue)
+                }
+            }
+            is DashboardUiState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    GlassSlabCard(
+                        containerColor = SurfaceContainer,
+                        borderColor = SoftCoral.copy(alpha = 0.5f)
+                    ) {
+                        Text(
+                            text = state.message,
+                            color = SoftCoral,
+                            modifier = Modifier.padding(18.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
             is DashboardUiState.Success -> {
@@ -128,233 +141,245 @@ fun ProfileScreen(
                 val totalLoans = remember(userActivities) {
                     userActivities.filter {
                         it.activityType.contains("Loan", ignoreCase = true) &&
-                            !it.activityType.contains("Denial", ignoreCase = true)
+                        !it.activityType.contains("Denial", ignoreCase = true)
                     }.sumOf { it.amount }
                 }
                 val transactionsCount = remember(userActivities) { userActivities.size }
-                val initials = remember(user.fullName) { extractProfileInitials(user.fullName) }
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Subtle classical architectural header backdrop
-                    SubtleArchitecturalBanner(height = 148.dp, scrimAlpha = 0.42f)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MidnightBackground)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 28.dp)
+                        .testTag("profile_screen_root"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = user.fullName.uppercase(Locale.getDefault()),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.6.sp,
+                            color = SecondaryText
+                        ),
+                        textAlign = TextAlign.Center
+                    )
 
-                    Column(
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 80.dp Circle Avatar with Sculpted Hero Slab Bevel
+                    Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scrollState)
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 18.dp, bottom = 28.dp)
-                            .testTag("profile_screen_root"),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .size(80.dp)
+                            .sculptedHeroSlab(
+                                containerColor = SurfaceContainerHigh,
+                                borderColor = FintechBlue.copy(alpha = 0.6f),
+                                elevation = 12.dp,
+                                isCircle = true
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = user.fullName.uppercase(Locale.getDefault()),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.6.sp
-                            ),
-                            color = InstitutionalTextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        ProfileAvatar(
-                            initials = initials,
-                            size = 80.dp
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        ) {
-                            Text(
-                                text = user.fullName,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = 22.sp,
-                                    lineHeight = 28.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = InstitutionalTextPrimary
+                            text = user.fullName.take(1).uppercase(),
+                            style = MaterialTheme.typography.headlineLarge.copy(
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = FintechBlue
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Default.Verified,
-                                contentDescription = "Verified Investor",
-                                tint = InstitutionalBlue,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        )
+                    }
 
-                        val handleName = remember(user.fullName) {
-                            user.fullName.lowercase().replace("\\s".toRegex(), "")
-                        }
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
                         Text(
-                            text = "@$handleName",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = InstitutionalTextSecondary
+                            text = user.fullName,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            )
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        StatusIndicator(
-                            text = user.role.uppercase(),
-                            tone = when {
-                                user.role.equals("Admin", ignoreCase = true) -> StatusTone.BLUE
-                                user.role.equals("Treasurer", ignoreCase = true) -> StatusTone.GOLD
-                                else -> StatusTone.TEAL
-                            }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.Verified,
+                            contentDescription = "Verified Investor",
+                            tint = FintechBlue,
+                            modifier = Modifier.size(18.dp)
                         )
+                    }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                    val handleName = remember(user.fullName) {
+                        user.fullName.lowercase().replace("\\s".toRegex(), "")
+                    }
+                    Text(
+                        text = "@$handleName",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            color = SecondaryText,
+                            fontWeight = FontWeight.Normal
+                        )
+                    )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ProfileStatCard(
-                                number = "KSh ${formatStatValue(totalContributed)}",
-                                label = "Contributed",
-                                valueColor = InstitutionalBlue,
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    GlassStatusBadge(
+                        text = user.role.uppercase(),
+                        tone = GlassBadgeTone.BLUE
+                    )
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // 3-Column Stats Cards (Contributed, Loans, Activities) matching profile_2.html
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileStatCard(
+                            number = "KSh ${formatStatValue(totalContributed)}",
+                            label = "Contributed",
+                            valueColor = FintechBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatCard(
+                            number = "KSh ${formatStatValue(totalLoans)}",
+                            label = "Loans",
+                            valueColor = WarmAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ProfileStatCard(
+                            number = "$transactionsCount",
+                            label = "Activities",
+                            valueColor = PrimaryText,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // Action Buttons Row (Full-width blue CircleShape pill button matching profile_2.html)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isEditing) {
+                            GlassSecondaryPillButton(
+                                text = "Cancel",
+                                onClick = {
+                                    isEditing = false
+                                    emailInput = user.email
+                                    phoneInput = user.phoneNumber
+                                },
                                 modifier = Modifier.weight(1f)
                             )
-                            ProfileStatCard(
-                                number = "KSh ${formatStatValue(totalLoans)}",
-                                label = "Loans",
-                                valueColor = InstitutionalGold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            ProfileStatCard(
-                                number = "$transactionsCount",
-                                label = "Activities",
-                                valueColor = InstitutionalTextPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
 
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (isEditing) {
-                                SecondaryButton(
-                                    text = "Cancel",
-                                    onClick = {
-                                        isEditing = false
-                                        emailInput = user.email
-                                        phoneInput = user.phoneNumber
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                PrimaryButton(
-                                    text = "Save Changes",
-                                    onClick = {
-                                        if (emailInput.trim().isEmpty() || phoneInput.trim().isEmpty()) {
-                                            Toast.makeText(context, "Fields cannot be empty", Toast.LENGTH_SHORT).show()
-                                            return@PrimaryButton
+                            GlassPrimaryPillButton(
+                                text = "Save Changes",
+                                onClick = {
+                                    if (emailInput.trim().isEmpty() || phoneInput.trim().isEmpty()) {
+                                        Toast.makeText(context, "Fields cannot be empty", Toast.LENGTH_SHORT).show()
+                                        return@GlassPrimaryPillButton
+                                    }
+                                    isSaving = true
+                                    viewModel.updateProfile(
+                                        newEmail = emailInput.trim(),
+                                        newPhone = phoneInput.trim(),
+                                        onSuccess = {
+                                            isSaving = false
+                                            isEditing = false
+                                            Toast.makeText(context, "Profile updated successfully", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onFailure = { error ->
+                                            isSaving = false
+                                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                                         }
-                                        isSaving = true
-                                        viewModel.updateProfile(
-                                            newEmail = emailInput.trim(),
-                                            newPhone = phoneInput.trim(),
-                                            onSuccess = {
-                                                isSaving = false
-                                                isEditing = false
-                                                Toast.makeText(context, "Profile updated successfully", Toast.LENGTH_SHORT).show()
-                                            },
-                                            onFailure = { error ->
-                                                isSaving = false
-                                                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                                            }
-                                        )
-                                    },
-                                    enabled = !isSaving,
-                                    isLoading = isSaving,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("profile_save_button")
-                                )
-                            } else {
-                                PrimaryButton(
-                                    text = "Edit Profile Info",
-                                    onClick = { isEditing = true },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("profile_edit_button")
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        TabRow(
-                            selectedTabIndex = selectedTab,
-                            containerColor = Color.Transparent,
-                            contentColor = InstitutionalBlue,
-                            indicator = { tabPositions ->
-                                if (selectedTab < tabPositions.size) {
-                                    SecondaryIndicator(
-                                        modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                                        color = InstitutionalBlue
                                     )
-                                }
-                            },
-                            divider = {
-                                HorizontalDivider(color = InstitutionalBorderSubtle)
-                            }
-                        ) {
-                            Tab(
-                                selected = selectedTab == 0,
-                                onClick = { selectedTab = 0 },
-                                selectedContentColor = InstitutionalBlue,
-                                unselectedContentColor = InstitutionalTextSecondary,
-                                icon = { Icon(Icons.Default.GridView, contentDescription = "Identity") },
-                                text = { Text("Identity", fontWeight = FontWeight.SemiBold) }
+                                },
+                                enabled = !isSaving,
+                                isLoading = isSaving,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("profile_save_button")
                             )
-                            Tab(
-                                selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
-                                selectedContentColor = InstitutionalBlue,
-                                unselectedContentColor = InstitutionalTextSecondary,
-                                icon = { Icon(Icons.Default.Shield, contentDescription = "Security") },
-                                text = { Text("Security", fontWeight = FontWeight.SemiBold) }
+                        } else {
+                            GlassPrimaryPillButton(
+                                text = "Edit Profile Info",
+                                onClick = { isEditing = true },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_edit_button")
                             )
                         }
+                    }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (selectedTab == 0) {
-                                if (isEditing) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(InstitutionalRadius.card))
-                                            .background(InstitutionalCardPrimary)
-                                            .border(1.dp, InstitutionalBlue.copy(alpha = 0.55f), RoundedCornerShape(InstitutionalRadius.card))
-                                            .padding(18.dp)
-                                    ) {
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = Color.Transparent,
+                        contentColor = FintechBlue,
+                        indicator = { tabPositions ->
+                            if (selectedTab < tabPositions.size) {
+                                SecondaryIndicator(
+                                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                                    color = FintechBlue
+                                )
+                            }
+                        },
+                        divider = {
+                            HorizontalDivider(color = GlassBorder)
+                        }
+                    ) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            selectedContentColor = FintechBlue,
+                            unselectedContentColor = SecondaryText,
+                            icon = { Icon(Icons.Default.GridView, contentDescription = "Identity") },
+                            text = { Text("Identity", fontWeight = FontWeight.SemiBold) }
+                        )
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            selectedContentColor = FintechBlue,
+                            unselectedContentColor = SecondaryText,
+                            icon = { Icon(Icons.Default.Shield, contentDescription = "Security") },
+                            text = { Text("Security", fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (selectedTab == 0) {
+                            if (isEditing) {
+                                GlassSlabCard(
+                                    containerColor = SurfaceContainer,
+                                    borderColor = HeroBlueBorder,
+                                    cornerRadius = 16.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(18.dp)) {
                                         Text(
                                             text = "EDIT CONTACT DETAILS",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
+                                                color = FintechBlue,
                                                 letterSpacing = 1.sp
-                                            ),
-                                            color = InstitutionalBlue
+                                            )
                                         )
                                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -364,7 +389,7 @@ fun ProfileScreen(
                                             label = { Text("Email Address") },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                            shape = RoundedCornerShape(InstitutionalRadius.input),
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("profile_email_input"),
@@ -379,58 +404,62 @@ fun ProfileScreen(
                                             label = { Text("Phone Number") },
                                             singleLine = true,
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                            shape = RoundedCornerShape(InstitutionalRadius.input),
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("profile_phone_input"),
                                             colors = glassOutlinedTextFieldColors()
                                         )
                                     }
-                                } else {
-                                    ProfileInfoCard(
-                                        icon = Icons.Outlined.Badge,
-                                        label = "User ID (National ID)",
-                                        value = user.idNumber,
-                                        monospace = true
-                                    )
-                                    ProfileInfoCard(
-                                        icon = Icons.Outlined.Email,
-                                        label = "Email Address",
-                                        value = user.email
-                                    )
-                                    ProfileInfoCard(
-                                        icon = Icons.Outlined.Phone,
-                                        label = "Phone Number",
-                                        value = user.phoneNumber,
-                                        monospace = true
-                                    )
-
-                                    val sdf = remember { SimpleDateFormat("MMMM dd, yyyy - hh:mm a", Locale.getDefault()) }
-                                    val registeredDate = remember(user.createdAtLong) {
-                                        if (user.createdAtLong > 0L) sdf.format(Date(user.createdAtLong)) else "N/A"
-                                    }
-                                    val lastLoginDate = remember(user.lastLoginLong) {
-                                        if (user.lastLoginLong > 0L) sdf.format(Date(user.lastLoginLong)) else "N/A"
-                                    }
-
-                                    ProfileInfoCard(
-                                        icon = Icons.Outlined.CalendarMonth,
-                                        label = "Registered Since",
-                                        value = registeredDate
-                                    )
-                                    ProfileInfoCard(
-                                        icon = Icons.Outlined.Timer,
-                                        label = "Last Account Activity",
-                                        value = lastLoginDate
-                                    )
                                 }
                             } else {
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Badge,
+                                    label = "User ID (National ID)",
+                                    value = user.idNumber,
+                                    monospace = true
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Email,
+                                    label = "Email Address",
+                                    value = user.email
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Phone,
+                                    label = "Phone Number",
+                                    value = user.phoneNumber,
+                                    monospace = true
+                                )
+
+                                val sdf = remember { SimpleDateFormat("MMMM dd, yyyy - hh:mm a", Locale.getDefault()) }
+                                val registeredDate = remember(user.createdAtLong) {
+                                    if (user.createdAtLong > 0L) sdf.format(Date(user.createdAtLong)) else "N/A"
+                                }
+                                val lastLoginDate = remember(user.lastLoginLong) {
+                                    if (user.lastLoginLong > 0L) sdf.format(Date(user.lastLoginLong)) else "N/A"
+                                }
+
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.CalendarMonth,
+                                    label = "Registered Since",
+                                    value = registeredDate
+                                )
+                                ProfileInfoCard(
+                                    icon = Icons.Outlined.Timer,
+                                    label = "Last Account Activity",
+                                    value = lastLoginDate
+                                )
+                            }
+                        } else {
+                            GlassSlabCard(
+                                containerColor = SurfaceContainer,
+                                borderColor = GlassBorder,
+                                cornerRadius = 16.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(InstitutionalRadius.card))
-                                        .background(InstitutionalCardPrimary)
-                                        .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
                                         .padding(16.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -444,30 +473,36 @@ fun ProfileScreen(
                                         Box(
                                             modifier = Modifier
                                                 .size(40.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(InstitutionalBlueTintBg)
-                                                .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(10.dp)),
+                                                .sculptedPillSlab(
+                                                    containerColor = SurfaceContainerHighest,
+                                                    borderColor = GlassBorder,
+                                                    cornerRadius = 12.dp,
+                                                    elevation = 5.dp
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Fingerprint,
                                                 contentDescription = null,
-                                                tint = InstitutionalBlue,
+                                                tint = FintechBlue,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Spacer(modifier = Modifier.width(14.dp))
                                         Column {
                                             Text(
                                                 text = "Secure Lock App",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = InstitutionalTextPrimary
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = PrimaryText
+                                                )
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "Require device PIN or biometrics to unlock.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = InstitutionalTextSecondary
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = SecondaryText
+                                                )
                                             )
                                         }
                                     }
@@ -514,53 +549,56 @@ fun ProfileScreen(
                                             }
                                         },
                                         colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = InstitutionalBlue,
-                                            uncheckedThumbColor = InstitutionalTextSecondary,
-                                            uncheckedTrackColor = InstitutionalCardSecondary,
-                                            uncheckedBorderColor = InstitutionalBorderSubtle
+                                            checkedThumbColor = OnFintechBlue,
+                                            checkedTrackColor = FintechBlue,
+                                            uncheckedThumbColor = SecondaryText,
+                                            uncheckedTrackColor = SurfaceContainerHighest,
+                                            uncheckedBorderColor = GlassBorder
                                         ),
                                         modifier = Modifier.testTag("profile_biometrics_switch")
                                     )
                                 }
                             }
                         }
+                    }
 
-                        if (user.role == "Admin" || user.role == "Treasurer") {
-                            Spacer(modifier = Modifier.height(18.dp))
+                    if (user.role == "Admin" || user.role == "Treasurer") {
+                        Spacer(modifier = Modifier.height(20.dp))
+                        GlassSlabCard(
+                            containerColor = Color(0xFF281218),
+                            borderColor = SoftCoral.copy(alpha = 0.45f),
+                            cornerRadius = 16.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(InstitutionalRadius.card))
-                                    .background(InstitutionalCoralContainer)
-                                    .border(1.dp, InstitutionalCoral.copy(alpha = 0.45f), RoundedCornerShape(InstitutionalRadius.card))
-                                    .padding(16.dp)
+                                modifier = Modifier.padding(18.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
                                         contentDescription = null,
-                                        tint = InstitutionalCoral,
+                                        tint = SoftCoral,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "ADMIN DATA CLEANUP",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = SoftCoral,
                                             letterSpacing = 1.sp
-                                        ),
-                                        color = InstitutionalCoral
+                                        )
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "Reset all transactions and balances to zero.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InstitutionalTextSecondary
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = SecondaryText
+                                    )
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                DangerButton(
+                                Spacer(modifier = Modifier.height(14.dp))
+                                GlassDangerPillButton(
                                     text = "Wipe All Test Data & Reset to 0.00",
                                     onClick = { showWipeDataDialog = true },
                                     leadingIcon = {
@@ -573,25 +611,25 @@ fun ProfileScreen(
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        DangerButton(
-                            text = "Log Out of Session",
-                            onClick = { showLogoutDialog = true },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.ExitToApp,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("profile_logout_button")
-                        )
                     }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    GlassDangerPillButton(
+                        text = "Log Out of Session",
+                        onClick = { showLogoutDialog = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.ExitToApp,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_logout_button")
+                    )
                 }
             }
         }
@@ -610,20 +648,20 @@ fun ProfileScreen(
                 Icon(
                     imageVector = Icons.Default.Warning,
                     contentDescription = null,
-                    tint = InstitutionalCoral,
+                    tint = SoftCoral,
                     modifier = Modifier.size(36.dp)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "Reset Data",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalTextPrimary
+                    color = PrimaryText
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Delete all records and reset balances to zero?",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(24.dp))
@@ -631,13 +669,13 @@ fun ProfileScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = { showWipeDataDialog = false },
                         enabled = !isWipingData,
                         modifier = Modifier.weight(1f)
                     )
-                    DangerButton(
+                    GlassDangerPillButton(
                         text = "Yes, Wipe All Data",
                         onClick = {
                             isWipingData = true
@@ -670,25 +708,25 @@ fun ProfileScreen(
                 Text(
                     text = "Log Out",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalTextPrimary
+                    color = PrimaryText
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Log out of your account?",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary
+                    color = SecondaryText
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = "Cancel",
                         onClick = { showLogoutDialog = false },
                         modifier = Modifier.weight(1f)
                     )
-                    DangerButton(
+                    GlassDangerPillButton(
                         text = "Log Out",
                         onClick = {
                             showLogoutDialog = false
@@ -711,32 +749,39 @@ fun ProfileStatCard(
     valueColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = if (valueColor == WarmAmber) WarmAmber.copy(alpha = 0.45f) else AccentBlueBorder,
+        cornerRadius = 16.dp,
+        elevation = 6.dp,
         modifier = modifier
-            .clip(RoundedCornerShape(InstitutionalRadius.card))
-            .background(InstitutionalCardPrimary)
-            .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-            .padding(horizontal = 8.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = number,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = valueColor
-            ).tabular(),
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.sp,
-                color = InstitutionalTextSecondary
-            ),
-            maxLines = 1
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = number,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = valueColor
+                ).tabular(),
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = SecondaryText
+                ),
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -748,49 +793,59 @@ fun ProfileInfoCard(
     monospace: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(InstitutionalRadius.card))
-            .background(InstitutionalCardPrimary)
-            .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = AccentBlueBorder,
+        cornerRadius = 16.dp,
+        elevation = 6.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(InstitutionalBlueTintBg)
-                .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = InstitutionalBlue,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .sculptedPillSlab(
+                        containerColor = SurfaceContainerHigh,
+                        borderColor = AccentBlueBorder,
+                        cornerRadius = 12.dp,
+                        elevation = 5.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = FintechBlue,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
 
-        Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(14.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                color = InstitutionalTextSecondary
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = if (monospace) JetBrainsMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily,
-                    fontSize = if (monospace) 13.sp else 14.sp,
-                    color = InstitutionalTextPrimary,
-                    fontWeight = FontWeight.Medium
-                ).tabular()
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        color = SecondaryText
+                    )
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = if (monospace) JetBrainsMonoFontFamily else MaterialTheme.typography.bodyMedium.fontFamily,
+                        fontSize = if (monospace) 13.sp else 14.sp,
+                        color = PrimaryText,
+                        fontWeight = FontWeight.Medium
+                    ).tabular()
+                )
+            }
         }
     }
 }
@@ -800,15 +855,5 @@ private fun formatStatValue(amount: Double): String {
         amount >= 1_000_000 -> String.format(Locale.getDefault(), "%.1fM", amount / 1_000_000)
         amount >= 1_000 -> String.format(Locale.getDefault(), "%.1fK", amount / 1_000)
         else -> amount.toInt().toString()
-    }
-}
-
-private fun extractProfileInitials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
-    return when {
-        parts.size >= 2 -> "${parts[0].first()}${parts[1].first()}".uppercase()
-        parts.size == 1 && parts[0].length >= 2 -> parts[0].take(2).uppercase()
-        parts.size == 1 -> parts[0].take(1).uppercase()
-        else -> "SZ"
     }
 }

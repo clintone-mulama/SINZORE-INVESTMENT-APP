@@ -19,9 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
 
 @Composable
 fun LoadingDialog(
@@ -47,7 +47,7 @@ fun LoadingDialog(
                     .padding(24.dp)
             ) {
                 CircularProgressIndicator(
-                    color = InstitutionalBlue,
+                    color = FintechBlue,
                     strokeWidth = 3.dp,
                     modifier = Modifier
                         .size(44.dp)
@@ -57,7 +57,7 @@ fun LoadingDialog(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     modifier = Modifier.testTag("loading_dialog_text")
                 )
             }
@@ -87,14 +87,14 @@ fun ConfirmationDialog(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = InstitutionalTextPrimary,
+                color = PrimaryText,
                 modifier = Modifier.testTag("confirmation_dialog_title")
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = InstitutionalTextSecondary,
+                color = SecondaryText,
                 modifier = Modifier.testTag("confirmation_dialog_message")
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -103,7 +103,7 @@ fun ConfirmationDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (dismissButtonText.isNotBlank()) {
-                    SecondaryButton(
+                    GlassSecondaryPillButton(
                         text = dismissButtonText,
                         onClick = onDismiss,
                         modifier = Modifier
@@ -111,7 +111,7 @@ fun ConfirmationDialog(
                             .testTag("confirmation_dialog_dismiss_button")
                     )
                 }
-                PrimaryButton(
+                GlassPrimaryPillButton(
                     text = confirmButtonText,
                     onClick = onConfirm,
                     modifier = Modifier

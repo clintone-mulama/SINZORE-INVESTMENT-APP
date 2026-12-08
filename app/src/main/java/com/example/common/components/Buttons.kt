@@ -2,7 +2,7 @@ package com.example.common.components
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.FintechBlue
-import com.example.ui.theme.InstitutionalRadius
 
 @Composable
 fun CustomPrimaryButton(
@@ -24,7 +23,7 @@ fun CustomPrimaryButton(
     isLoading: Boolean = false,
     testTag: String = "custom_primary_button"
 ) {
-    PrimaryButton(
+    GlassPrimaryPillButton(
         text = text,
         onClick = onClick,
         enabled = enabled,
@@ -43,7 +42,7 @@ fun CustomSecondaryButton(
     enabled: Boolean = true,
     testTag: String = "custom_secondary_button"
 ) {
-    SecondaryButton(
+    GlassSecondaryPillButton(
         text = text,
         onClick = onClick,
         enabled = enabled,
@@ -65,14 +64,14 @@ fun CustomTextButton(
     TextButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(InstitutionalRadius.button),
+        shape = CircleShape,
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(testTag)
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = if (enabled) textColor else textColor.copy(alpha = 0.38f),
             modifier = Modifier.testTag("${testTag}_text")
         )

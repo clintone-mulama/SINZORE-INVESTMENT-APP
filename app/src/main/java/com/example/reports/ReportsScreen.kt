@@ -7,11 +7,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,41 +17,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.common.PeriodFilter
 import com.example.common.components.CompactGlassSearchBar
-import com.example.common.components.CurrencyFormatter
-import com.example.common.components.EmptyState
-import com.example.common.components.FinancialIconType
-import com.example.common.components.InstitutionalTopAppBar
-import com.example.common.components.LoadingState
-import com.example.common.components.PrimaryButton
-import com.example.common.components.ProfessionalFinancialIcon
-import com.example.common.components.SecondaryButton
-import com.example.common.components.StatusIndicator
-import com.example.common.components.StatusTone
+import com.example.common.components.GlassPrimaryPillButton
+import com.example.common.components.GlassSecondaryPillButton
+import com.example.common.components.GlassSlabCard
+import com.example.common.components.HeroTreasuryCard
+import com.example.common.components.sculptedPillSlab
 import com.example.common.formatActivePeriodLabel
 import com.example.common.getPeriodTimestamps
 import com.example.common.matchesPeriod
@@ -69,27 +51,23 @@ import com.example.models.LedgerEntry
 import com.example.models.Loan
 import com.example.models.Repayment
 import com.example.models.User
-import com.example.ui.theme.InstitutionalBgMain
-import com.example.ui.theme.InstitutionalBgSecondary
-import com.example.ui.theme.InstitutionalBlue
-import com.example.ui.theme.InstitutionalBlueTintBg
-import com.example.ui.theme.InstitutionalBorderStrong
-import com.example.ui.theme.InstitutionalBorderSubtle
-import com.example.ui.theme.InstitutionalCardPrimary
-import com.example.ui.theme.InstitutionalCardSecondary
-import com.example.ui.theme.InstitutionalChevronBg
-import com.example.ui.theme.InstitutionalCoral
-import com.example.ui.theme.InstitutionalCoralContainer
-import com.example.ui.theme.InstitutionalGold
-import com.example.ui.theme.InstitutionalGoldContainer
-import com.example.ui.theme.InstitutionalPurple
-import com.example.ui.theme.InstitutionalPurpleContainer
-import com.example.ui.theme.InstitutionalRadius
-import com.example.ui.theme.InstitutionalTeal
-import com.example.ui.theme.InstitutionalTealContainer
-import com.example.ui.theme.InstitutionalTextMuted
-import com.example.ui.theme.InstitutionalTextPrimary
-import com.example.ui.theme.InstitutionalTextSecondary
+import com.example.ui.theme.AccentBlueBorder
+import com.example.ui.theme.FintechBlue
+import com.example.ui.theme.FintechBlueContainer
+import com.example.ui.theme.GlassBorder
+import com.example.ui.theme.HeroBlueBorder
+import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.MutedText
+import com.example.ui.theme.OnFintechBlue
+import com.example.ui.theme.PrimaryText
+import com.example.ui.theme.SecondaryText
+import com.example.ui.theme.SoftCoral
+import com.example.ui.theme.SoftCoralContainer
+import com.example.ui.theme.SurfaceContainer
+import com.example.ui.theme.SurfaceContainerHigh
+import com.example.ui.theme.SurfaceContainerLow
+import com.example.ui.theme.WarmAmber
+import com.example.ui.theme.WarmAmberContainer
 import com.example.ui.theme.tabular
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -99,18 +77,13 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-enum class ReportType(
-    val label: String,
-    val icon: ImageVector,
-    val financialIconType: FinancialIconType,
-    val description: String
-) {
-    FINANCIAL_SUMMARY("Financial Summary", Icons.Default.Assessment, FinancialIconType.GROWTH_CHART, "Cash, loans, assets, and cashflow"),
-    MEMBER("Members", Icons.Default.Group, FinancialIconType.GROUP_BLUE, "Member roles, status, and totals"),
-    CONTRIBUTIONS("Contributions", Icons.Default.Receipt, FinancialIconType.COINS, "Verified member contributions"),
-    LOANS("Loans", Icons.Default.AccountBalance, FinancialIconType.LOAN_DOC, "Loan amounts, interest, and status"),
-    REPAYMENTS("Repayments", Icons.Default.MonetizationOn, FinancialIconType.REPAY, "Verified loan repayments"),
-    LEDGER("Ledger", Icons.Default.ListAlt, FinancialIconType.HISTORY, "Treasury balance entries")
+enum class ReportType(val label: String, val icon: ImageVector, val description: String) {
+    FINANCIAL_SUMMARY("Financial Summary", Icons.Default.Assessment, "Cash, loans, assets, and cashflow"),
+    MEMBER("Members", Icons.Default.Group, "Member roles, status, and totals"),
+    CONTRIBUTIONS("Contributions", Icons.Default.Receipt, "Verified member contributions"),
+    LOANS("Loans", Icons.Default.AccountBalance, "Loan amounts, interest, and status"),
+    REPAYMENTS("Repayments", Icons.Default.MonetizationOn, "Verified loan repayments"),
+    LEDGER("Ledger", Icons.Default.ListAlt, "Treasury balance entries")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -186,15 +159,16 @@ fun ReportsScreen(
         Box(
             modifier = bodyModifier
                 .fillMaxSize()
-                .background(InstitutionalBgMain)
+                .background(MidnightBackground)
         ) {
             if (selectedReport == null && !isGeneralReport) {
+                // Reports main directory menu matching financial_reports_2.html
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
                         Text(
@@ -204,134 +178,113 @@ fun ReportsScreen(
                                 lineHeight = 28.sp,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = InstitutionalTextPrimary
-                        )
-                        Text(
-                            text = "Statements, portfolio analytics & PDF export",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InstitutionalTextSecondary
+                            color = PrimaryText
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-
-                        // Institutional Banner Card with Gold Accent Bar + Live Assets Snapshot
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(InstitutionalRadius.heroCard))
-                                .background(InstitutionalCardPrimary)
-                                .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(InstitutionalRadius.heroCard))
+                        HeroTreasuryCard(
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(5.dp)
-                                    .matchParentSize()
-                                    .align(Alignment.CenterStart)
-                                    .background(InstitutionalGold)
-                            )
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_fin_bank_watermark),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 16.dp)
-                                    .size(64.dp)
-                                    .alpha(0.45f)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp)
-                            ) {
+                            Column(modifier = Modifier.padding(20.dp)) {
                                 Text(
-                                    text = "SINZORE INVESTMENT",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 13.sp,
+                                    text = "SINZORE INVESTMENTS",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.4.sp
+                                        letterSpacing = 0.6.sp
                                     ),
-                                    color = InstitutionalGold
+                                    color = FintechBlue
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Total Portfolio Assets: ${CurrencyFormatter.formatToCurrency(config.totalBalance + config.activeLoans)}",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(),
-                                    color = InstitutionalTextPrimary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "Treasury Cash ${CurrencyFormatter.formatToCurrency(config.totalBalance)} • Active Loans ${CurrencyFormatter.formatToCurrency(config.activeLoans)}",
-                                    style = MaterialTheme.typography.bodySmall.tabular(),
-                                    color = InstitutionalTextSecondary
+                                    text = "TREASURY PORTFOLIO & STATEMENTS",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    color = SecondaryText
                                 )
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        com.example.common.components.SectionHeader(title = "AVAILABLE STATEMENTS")
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = "AVAILABLE STATEMENT TYPES",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = SecondaryText
+                        )
                     }
 
                     items(ReportType.values()) { type ->
-                        Row(
+                        val (cardBorder, wellBorder, wellTint) = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> Triple(HeroBlueBorder, FintechBlue.copy(alpha = 0.70f), FintechBlue)
+                            ReportType.LOANS -> Triple(WarmAmber.copy(alpha = 0.42f), WarmAmber.copy(alpha = 0.58f), WarmAmber)
+                            else -> Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.62f), FintechBlue)
+                        }
+
+                        GlassSlabCard(
+                            onClick = { selectedReport = type },
+                            containerColor = SurfaceContainer,
+                            pressedContainerColor = SurfaceContainerHigh,
+                            borderColor = cardBorder,
+                            cornerRadius = 16.dp,
+                            elevation = 8.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(InstitutionalRadius.card))
-                                .background(InstitutionalCardPrimary)
-                                .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-                                .clickable(role = Role.Button) { selectedReport = type }
-                                .padding(horizontal = 14.dp, vertical = 14.dp)
-                                .testTag("report_button_${type.name.lowercase()}"),
-                            verticalAlignment = Alignment.CenterVertically
+                                .testTag("report_button_${type.name.lowercase()}")
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(InstitutionalCardSecondary)
-                                    .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(10.dp)),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ProfessionalFinancialIcon(
-                                    type = type.financialIconType,
-                                    contentDescription = type.label,
-                                    size = 24.dp
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = type.label,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 15.5.sp,
-                                        lineHeight = 20.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = InstitutionalTextPrimary
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = type.description,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp
-                                    ),
-                                    color = InstitutionalTextSecondary
-                                )
-                            }
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(InstitutionalChevronBg)
-                                    .border(1.dp, InstitutionalBorderStrong, CircleShape)
-                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .sculptedPillSlab(
+                                            containerColor = SurfaceContainerHigh,
+                                            borderColor = wellBorder,
+                                            cornerRadius = 12.dp,
+                                            elevation = 5.dp
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = type.icon,
+                                        contentDescription = null,
+                                        tint = wellTint,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = type.label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            lineHeight = 22.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = PrimaryText
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = type.description,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp
+                                        ),
+                                        color = SecondaryText
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    imageVector = Icons.Default.ChevronRight,
                                     contentDescription = "Open Report",
-                                    tint = InstitutionalTextSecondary,
-                                    modifier = Modifier.size(15.dp)
+                                    tint = MutedText
                                 )
                             }
                         }
@@ -339,10 +292,10 @@ fun ReportsScreen(
 
                     item {
                         Spacer(modifier = Modifier.height(6.dp))
-                        HorizontalDivider(color = InstitutionalBorderSubtle)
+                        HorizontalDivider(color = GlassBorder)
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        PrimaryButton(
+                        GlassPrimaryPillButton(
                             text = "Full Report",
                             onClick = { isGeneralReport = true },
                             leadingIcon = {
@@ -356,8 +309,14 @@ fun ReportsScreen(
                     }
                 }
             } else {
+                // Inside report view
                 if (isLoadingDetails) {
-                    LoadingState(message = "Compiling financial statement...")
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = FintechBlue)
+                    }
                 } else {
                     val periods = remember(filterRange, customStartDate, customEndDate) {
                         getPeriodTimestamps(filterRange, customStartDate, customEndDate)
@@ -509,7 +468,7 @@ fun ReportsScreen(
                             }
                         )
 
-                        HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                        HorizontalDivider(color = GlassBorder, thickness = 1.dp)
 
                         LazyColumn(
                             modifier = Modifier
@@ -521,7 +480,7 @@ fun ReportsScreen(
                                 item {
                                     SectionHeader("1. Financial Summary")
                                     FinancialSummaryView(summaryMetrics)
-                                    HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("2. Members")
                                 }
                                 if (filteredMembers.isEmpty()) {
@@ -535,7 +494,7 @@ fun ReportsScreen(
                                     }
                                 }
                                 item {
-                                    HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("3. Contributions")
                                 }
                                 if (filteredContributions.isEmpty()) {
@@ -549,7 +508,7 @@ fun ReportsScreen(
                                     }
                                 }
                                 item {
-                                    HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("4. Loans")
                                 }
                                 if (filteredLoans.isEmpty()) {
@@ -563,7 +522,7 @@ fun ReportsScreen(
                                     }
                                 }
                                 item {
-                                    HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("5. Repayments")
                                 }
                                 if (filteredRepayments.isEmpty()) {
@@ -577,7 +536,7 @@ fun ReportsScreen(
                                     }
                                 }
                                 item {
-                                    HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
                                     SectionHeader("6. Ledger")
                                 }
                                 if (filteredLedger.isEmpty()) {
@@ -667,39 +626,63 @@ fun ReportsScreen(
 
     if (onBack != null) {
         Scaffold(
-            containerColor = InstitutionalBgMain,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            containerColor = MidnightBackground,
             topBar = {
-                InstitutionalTopAppBar(
-                    title = headerTitle,
-                    onBack = {
-                        if (selectedReport != null || isGeneralReport) {
-                            selectedReport = null
-                            isGeneralReport = false
-                        } else {
-                            onBack()
-                        }
-                    },
-                    backTestTag = "reports_back_button"
-                )
+                Column {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = PrimaryText
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (selectedReport != null || isGeneralReport) {
+                                        selectedReport = null
+                                        isGeneralReport = false
+                                    } else {
+                                        onBack()
+                                    }
+                                },
+                                modifier = Modifier.testTag("reports_back_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Go Back",
+                                    tint = PrimaryText
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = SurfaceContainerLow,
+                            titleContentColor = PrimaryText,
+                            navigationIconContentColor = PrimaryText
+                        )
+                    )
+                    HorizontalDivider(color = GlassBorder, thickness = 1.dp)
+                }
             },
             modifier = modifier.testTag("reports_screen_root")
         ) { innerPadding ->
             reportsBodyContent(Modifier.padding(innerPadding))
         }
     } else {
+        // Embedded inside DashboardScreen's Scaffold (innerPadding already applied once)
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(InstitutionalBgMain)
+                .background(MidnightBackground)
                 .testTag("reports_screen_root")
         ) {
             if (selectedReport != null || isGeneralReport) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(InstitutionalBgSecondary)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(SurfaceContainerLow)
+                        .padding(horizontal = 4.dp, vertical = 0.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -707,14 +690,12 @@ fun ReportsScreen(
                             selectedReport = null
                             isGeneralReport = false
                         },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("reports_back_button")
+                        modifier = Modifier.testTag("reports_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to Menu",
-                            tint = InstitutionalTextPrimary
+                            tint = PrimaryText
                         )
                     }
                     Text(
@@ -723,10 +704,10 @@ fun ReportsScreen(
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = InstitutionalTextPrimary
+                        color = PrimaryText
                     )
                 }
-                HorizontalDivider(color = InstitutionalBorderSubtle, thickness = 1.dp)
+                HorizontalDivider(color = GlassBorder, thickness = 1.dp)
             }
             reportsBodyContent(Modifier.weight(1f))
         }
@@ -735,16 +716,19 @@ fun ReportsScreen(
 
 @Composable
 fun SectionHeader(title: String) {
-    com.example.common.components.SectionHeader(
-        title = title,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
+        fontWeight = FontWeight.Bold,
+        color = FintechBlue,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     )
 }
 
 @Composable
 private fun ReportRowDivider() {
     HorizontalDivider(
-        color = InstitutionalBorderSubtle,
+        color = GlassBorder.copy(alpha = 0.4f),
         thickness = 0.5.dp,
         modifier = Modifier.padding(start = 68.dp, end = 16.dp)
     )
@@ -752,11 +736,18 @@ private fun ReportRowDivider() {
 
 @Composable
 private fun ReportEmptyState(periodLabel: String) {
-    EmptyState(
-        title = "No Records Found",
-        subtitle = "No statement entries match $periodLabel.",
-        icon = Icons.Default.SearchOff
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 40.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "No records found for $periodLabel",
+            style = MaterialTheme.typography.bodyMedium,
+            color = SecondaryText
+        )
+    }
 }
 
 @Composable
@@ -764,7 +755,7 @@ private fun ReportEmptyRow(periodLabel: String) {
     Text(
         text = "No records for $periodLabel",
         style = MaterialTheme.typography.bodySmall,
-        color = InstitutionalTextMuted,
+        color = MutedText,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     )
 }
@@ -789,7 +780,7 @@ fun QueryControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(InstitutionalBgSecondary)
+            .background(SurfaceContainerLow)
             .padding(vertical = 8.dp)
     ) {
         CompactGlassSearchBar(
@@ -809,7 +800,7 @@ fun QueryControls(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Box {
-                SecondaryButton(
+                GlassSecondaryPillButton(
                     text = activePeriodLabel,
                     onClick = { showFilterMenu = true },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -818,7 +809,7 @@ fun QueryControls(
                             imageVector = Icons.Default.FilterList,
                             contentDescription = "Select Period",
                             modifier = Modifier.size(16.dp),
-                            tint = InstitutionalBlue
+                            tint = FintechBlue
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                     },
@@ -828,7 +819,7 @@ fun QueryControls(
                 DropdownMenu(
                     expanded = showFilterMenu,
                     onDismissRequest = { showFilterMenu = false },
-                    containerColor = InstitutionalCardSecondary
+                    containerColor = SurfaceContainerHigh
                 ) {
                     filterOptions.forEach { option ->
                         val isSelected = filterRange == option
@@ -836,7 +827,7 @@ fun QueryControls(
                             text = {
                                 Text(
                                     text = option,
-                                    color = if (isSelected) InstitutionalBlue else InstitutionalTextPrimary,
+                                    color = if (isSelected) FintechBlue else PrimaryText,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             },
@@ -845,7 +836,7 @@ fun QueryControls(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Active Period",
-                                        tint = InstitutionalBlue,
+                                        tint = FintechBlue,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -866,7 +857,7 @@ fun QueryControls(
                 }
             }
 
-            SecondaryButton(
+            GlassSecondaryPillButton(
                 text = "Print / PDF",
                 onClick = onPrintClick,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -875,7 +866,7 @@ fun QueryControls(
                         imageVector = Icons.Default.Print,
                         contentDescription = "Print or Export PDF",
                         modifier = Modifier.size(16.dp),
-                        tint = InstitutionalBlue
+                        tint = FintechBlue
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 },
@@ -918,25 +909,25 @@ private fun DarkDateRangePickerDialog(
     )
 
     val pickerColors = DatePickerDefaults.colors(
-        containerColor = InstitutionalCardPrimary,
-        titleContentColor = InstitutionalTextSecondary,
-        headlineContentColor = InstitutionalTextPrimary,
-        weekdayContentColor = InstitutionalTextSecondary,
-        subheadContentColor = InstitutionalTextSecondary,
-        navigationContentColor = InstitutionalTextPrimary,
-        yearContentColor = InstitutionalTextPrimary,
-        currentYearContentColor = InstitutionalBlue,
-        selectedYearContentColor = Color.White,
-        selectedYearContainerColor = InstitutionalBlue,
-        dayContentColor = InstitutionalTextPrimary,
-        disabledDayContentColor = InstitutionalTextMuted.copy(alpha = 0.4f),
-        selectedDayContentColor = Color.White,
-        selectedDayContainerColor = InstitutionalBlue,
-        todayContentColor = InstitutionalBlue,
-        todayDateBorderColor = InstitutionalBlue,
-        dayInSelectionRangeContentColor = InstitutionalTextPrimary,
-        dayInSelectionRangeContainerColor = InstitutionalBlueTintBg,
-        dividerColor = InstitutionalBorderSubtle
+        containerColor = SurfaceContainerHigh,
+        titleContentColor = SecondaryText,
+        headlineContentColor = PrimaryText,
+        weekdayContentColor = SecondaryText,
+        subheadContentColor = SecondaryText,
+        navigationContentColor = PrimaryText,
+        yearContentColor = PrimaryText,
+        currentYearContentColor = FintechBlue,
+        selectedYearContentColor = OnFintechBlue,
+        selectedYearContainerColor = FintechBlue,
+        dayContentColor = PrimaryText,
+        disabledDayContentColor = MutedText.copy(alpha = 0.4f),
+        selectedDayContentColor = OnFintechBlue,
+        selectedDayContainerColor = FintechBlue,
+        todayContentColor = FintechBlue,
+        todayDateBorderColor = FintechBlue,
+        dayInSelectionRangeContentColor = PrimaryText,
+        dayInSelectionRangeContainerColor = FintechBlueContainer,
+        dividerColor = GlassBorder
     )
 
     DatePickerDialog(
@@ -958,7 +949,7 @@ private fun DarkDateRangePickerDialog(
             ) {
                 Text(
                     text = "Apply",
-                    color = if (dateRangePickerState.selectedStartDateMillis != null) InstitutionalBlue else InstitutionalTextMuted,
+                    color = if (dateRangePickerState.selectedStartDateMillis != null) FintechBlue else MutedText,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -968,11 +959,11 @@ private fun DarkDateRangePickerDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("custom_date_range_cancel")
             ) {
-                Text("Cancel", color = InstitutionalTextSecondary)
+                Text("Cancel", color = SecondaryText)
             }
         },
         colors = pickerColors,
-        shape = RoundedCornerShape(InstitutionalRadius.modal),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.testTag("custom_date_range_dialog")
     ) {
         DateRangePicker(
@@ -985,7 +976,7 @@ private fun DarkDateRangePickerDialog(
                         letterSpacing = 0.8.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = InstitutionalBlue,
+                    color = FintechBlue,
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)
                 )
             },
@@ -1146,220 +1137,38 @@ fun FinancialSummaryView(metrics: FinancialSummaryMetrics) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        // 1. Portfolio Composition Card + Canvas Visualization
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(InstitutionalRadius.card))
-                .background(InstitutionalCardPrimary)
-                .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "PORTFOLIO OVERVIEW",
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-                fontWeight = FontWeight.Bold,
-                color = InstitutionalBlue
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            StatRow("Available Treasury Cash", metrics.availableTreasuryCash, highlight = true)
-            StatRow("Outstanding Loan Balance", metrics.outstandingLoanBalance)
-            StatRow("Total Assets", metrics.totalAssets, highlight = true)
-
-            val totalPool = (metrics.availableTreasuryCash.coerceAtLeast(0.0) + metrics.outstandingLoanBalance.coerceAtLeast(0.0))
-            val cashRatio = if (totalPool > 0.0) (metrics.availableTreasuryCash.coerceAtLeast(0.0) / totalPool).toFloat() else 0.5f
-            val loanRatio = if (totalPool > 0.0) (metrics.outstandingLoanBalance.coerceAtLeast(0.0) / totalPool).toFloat() else 0.5f
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-            ) {
-                val trackColor = InstitutionalCardSecondary
-                drawRoundRect(
-                    color = trackColor,
-                    size = size,
-                    cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
-                )
-                if (totalPool > 0.0) {
-                    val cashWidth = size.width * cashRatio
-                    if (cashWidth > 0f) {
-                        drawRoundRect(
-                            color = InstitutionalBlue,
-                            topLeft = Offset.Zero,
-                            size = Size(cashWidth, size.height),
-                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
-                        )
-                    }
-                    val loanWidth = (size.width - cashWidth).coerceAtLeast(0f)
-                    if (loanWidth > 0f) {
-                        drawRoundRect(
-                            color = InstitutionalGold,
-                            topLeft = Offset(cashWidth, 0f),
-                            size = Size(loanWidth, size.height),
-                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                ChartLegendItem(
-                    label = "Liquid Cash (${(cashRatio * 100).toInt()}%)",
-                    color = InstitutionalBlue
-                )
-                ChartLegendItem(
-                    label = "Loan Book (${(loanRatio * 100).toInt()}%)",
-                    color = InstitutionalGold
-                )
-            }
-        }
-
-        // 2. Period Cashflow Activity Chart
-        val maxMetric = maxOf(
-            metrics.totalContributions,
-            metrics.totalLoanRepayments,
-            metrics.totalLoansDisbursed,
-            metrics.totalInterestEarned,
-            1.0
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(InstitutionalRadius.card))
-                .background(InstitutionalCardPrimary)
-                .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "PERIOD FLOW ANALYTICS",
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-                fontWeight = FontWeight.Bold,
-                color = InstitutionalGold
-            )
-            CashflowBarMetric(
-                label = "Contributions",
-                value = metrics.totalContributions,
-                maxValue = maxMetric,
-                barColor = InstitutionalBlue
-            )
-            CashflowBarMetric(
-                label = "Loan Repayments",
-                value = metrics.totalLoanRepayments,
-                maxValue = maxMetric,
-                barColor = InstitutionalTeal
-            )
-            CashflowBarMetric(
-                label = "Loans Disbursed",
-                value = metrics.totalLoansDisbursed,
-                maxValue = maxMetric,
-                barColor = InstitutionalGold
-            )
-            CashflowBarMetric(
-                label = "Interest Earned",
-                value = metrics.totalInterestEarned,
-                maxValue = maxMetric,
-                barColor = InstitutionalPurple
-            )
-        }
-
-        // 3. Detailed Cashflow Ledger Breakdown
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(InstitutionalRadius.card))
-                .background(InstitutionalCardPrimary)
-                .border(1.dp, InstitutionalBorderSubtle, RoundedCornerShape(InstitutionalRadius.card))
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "CASHFLOW BREAKDOWN",
-                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
-                fontWeight = FontWeight.Bold,
-                color = InstitutionalBlue,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
-            StatRow("Opening Balance", metrics.openingBalance)
-            StatRow("Money Received", metrics.moneyReceived)
-            StatRow("Money Paid Out", metrics.moneyPaidOut)
-            StatRow("Total Contributions", metrics.totalContributions)
-            StatRow("Total Loans Disbursed", metrics.totalLoansDisbursed)
-            StatRow("Total Loan Repayments", metrics.totalLoanRepayments)
-            StatRow("Total Interest Earned", metrics.totalInterestEarned)
-            StatRow("Total Manual Adjustments", metrics.totalManualAdjustments)
-        }
-    }
-}
-
-@Composable
-private fun ChartLegendItem(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(color)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.tabular(),
-            color = InstitutionalTextSecondary
+            text = "PORTFOLIO OVERVIEW",
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+            fontWeight = FontWeight.Bold,
+            color = FintechBlue,
+            modifier = Modifier.padding(vertical = 4.dp)
         )
-    }
-}
-
-@Composable
-private fun CashflowBarMetric(
-    label: String,
-    value: Double,
-    maxValue: Double,
-    barColor: Color
-) {
-    val ratio = (value.coerceAtLeast(0.0) / maxValue).toFloat().coerceIn(0f, 1f)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = InstitutionalTextSecondary
-            )
-            Text(
-                text = "KSh ${String.format("%,.2f", value)}",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalTextPrimary
-            )
-        }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(7.dp)
-        ) {
-            drawRoundRect(
-                color = InstitutionalCardSecondary,
-                size = size,
-                cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
-            )
-            if (ratio > 0f) {
-                drawRoundRect(
-                    color = barColor,
-                    size = Size(size.width * ratio, size.height),
-                    cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
-                )
-            }
-        }
+        StatRow("Available Treasury Cash", metrics.availableTreasuryCash, highlight = true)
+        StatRow("Outstanding Loan Balance", metrics.outstandingLoanBalance)
+        StatRow("Total Assets", metrics.totalAssets, highlight = true)
+        HorizontalDivider(
+            color = GlassBorder.copy(alpha = 0.5f),
+            thickness = 0.5.dp,
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+        Text(
+            text = "CASHFLOW BREAKDOWN",
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.8.sp),
+            fontWeight = FontWeight.Bold,
+            color = FintechBlue,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
+        StatRow("Opening Balance", metrics.openingBalance)
+        StatRow("Money Received", metrics.moneyReceived)
+        StatRow("Money Paid Out", metrics.moneyPaidOut)
+        StatRow("Total Contributions", metrics.totalContributions)
+        StatRow("Total Loans Disbursed", metrics.totalLoansDisbursed)
+        StatRow("Total Loan Repayments", metrics.totalLoanRepayments)
+        StatRow("Total Interest Earned", metrics.totalInterestEarned)
+        StatRow("Total Manual Adjustments", metrics.totalManualAdjustments)
     }
 }
 
@@ -1375,12 +1184,12 @@ fun StatRow(label: String, value: Double, highlight: Boolean = false) {
         Text(
             text = label,
             style = if (highlight) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodyMedium,
-            color = if (highlight) InstitutionalTextPrimary else InstitutionalTextSecondary
+            color = if (highlight) PrimaryText else SecondaryText
         )
         Text(
             text = "KSh ${String.format("%,.2f", value)}",
             style = (if (highlight) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyMedium).tabular(),
-            color = if (highlight) InstitutionalBlue else InstitutionalTextPrimary
+            color = if (highlight) FintechBlue else PrimaryText
         )
     }
 }
@@ -1411,12 +1220,12 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(InstitutionalBlueTintBg)
+                    .background(FintechBlueContainer)
             ) {
                 Text(
                     text = initials,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalBlue
+                    color = FintechBlue
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -1424,7 +1233,7 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
                 Text(
                     text = user.fullName,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = InstitutionalTextPrimary,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1432,7 +1241,7 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
                 Text(
                     text = "${user.role} • ${user.status} • Loans KSh ${String.format("%,.0f", totalLoans)}",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp).tabular(),
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1443,13 +1252,13 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
             Text(
                 text = "KSh ${String.format("%,.0f", contrSum)}",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalBlue
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = if (remaining > 0) "Loan Bal KSh ${String.format("%,.0f", remaining)}" else "No loan bal",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = if (remaining > 0) InstitutionalGold else InstitutionalTextMuted
+                color = if (remaining > 0) WarmAmber else MutedText
             )
         }
     }
@@ -1481,12 +1290,12 @@ fun ContributionReportRow(contr: Contribution) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(InstitutionalBlueTintBg)
+                    .background(FintechBlueContainer)
             ) {
                 Text(
                     text = reportInitials(name, "CT"),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalBlue
+                    color = FintechBlue
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -1494,7 +1303,7 @@ fun ContributionReportRow(contr: Contribution) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = InstitutionalTextPrimary,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1502,7 +1311,7 @@ fun ContributionReportRow(contr: Contribution) {
                 Text(
                     text = "${contr.paymentMethod.ifBlank { "M-PESA" }} • Verified",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1513,13 +1322,13 @@ fun ContributionReportRow(contr: Contribution) {
             Text(
                 text = "+KSh ${String.format("%,.0f", contr.amount)}",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalBlue
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = dateStr,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = InstitutionalTextMuted
+                color = MutedText
             )
         }
     }
@@ -1528,10 +1337,9 @@ fun ContributionReportRow(contr: Contribution) {
 @Composable
 fun LoanReportRow(loan: Loan) {
     val (bg, fg) = when (loan.effectiveStatus) {
-        "CLEARED" -> InstitutionalTealContainer to InstitutionalTeal
-        "DENIED" -> InstitutionalCoralContainer to InstitutionalCoral
-        "PENDING" -> InstitutionalPurpleContainer to InstitutionalPurple
-        else -> InstitutionalGoldContainer to InstitutionalGold
+        "CLEARED" -> FintechBlueContainer to FintechBlue
+        "DENIED" -> SoftCoralContainer to SoftCoral
+        else -> WarmAmberContainer to WarmAmber
     }
     val name = loan.effectiveApplicantName
 
@@ -1564,7 +1372,7 @@ fun LoanReportRow(loan: Loan) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = InstitutionalTextPrimary,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1583,13 +1391,13 @@ fun LoanReportRow(loan: Loan) {
             Text(
                 text = "KSh ${String.format("%,.0f", loan.effectiveAmount)}",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalTextPrimary
+                color = PrimaryText
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = if (loan.remainingBalance > 0) "Bal KSh ${String.format("%,.0f", loan.remainingBalance)}" else loan.approvedExactDate.ifBlank { "Cleared" },
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = if (loan.remainingBalance > 0) InstitutionalGold else InstitutionalTextMuted
+                color = if (loan.remainingBalance > 0) FintechBlue else MutedText
             )
         }
     }
@@ -1615,12 +1423,12 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(InstitutionalTealContainer)
+                    .background(FintechBlueContainer)
             ) {
                 Text(
                     text = reportInitials(name, "RP"),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InstitutionalTeal
+                    color = FintechBlue
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -1628,7 +1436,7 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = InstitutionalTextPrimary,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1636,7 +1444,7 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
                 Text(
                     text = repayment.paymentMethod.ifBlank { "Loan Repayment" },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1647,13 +1455,13 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
             Text(
                 text = "+KSh ${String.format("%,.0f", repayment.amount)}",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalTeal
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${repayment.exactDate} ${repayment.exactTime}".trim(),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = InstitutionalTextMuted
+                color = MutedText
             )
         }
     }
@@ -1678,13 +1486,13 @@ fun LedgerReportRow(entry: LedgerEntry) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(InstitutionalBlueTintBg)
+                    .clip(CircleShape)
+                    .background(FintechBlueContainer)
             ) {
                 Icon(
                     imageVector = Icons.Default.ListAlt,
                     contentDescription = null,
-                    tint = InstitutionalBlue,
+                    tint = FintechBlue,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -1693,7 +1501,7 @@ fun LedgerReportRow(entry: LedgerEntry) {
                 Text(
                     text = entry.transactionType,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = InstitutionalTextPrimary,
+                    color = PrimaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1701,7 +1509,7 @@ fun LedgerReportRow(entry: LedgerEntry) {
                 Text(
                     text = "$who • After: KSh ${String.format("%,.0f", entry.treasuryBalanceAfter)}",
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp).tabular(),
-                    color = InstitutionalTextSecondary,
+                    color = SecondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1712,13 +1520,13 @@ fun LedgerReportRow(entry: LedgerEntry) {
             Text(
                 text = "KSh ${String.format("%,.0f", entry.amount)}",
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold).tabular(),
-                color = InstitutionalBlue
+                color = FintechBlue
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "${entry.exactDate} ${entry.exactTime}".trim(),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp).tabular(),
-                color = InstitutionalTextMuted
+                color = MutedText
             )
         }
     }
