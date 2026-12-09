@@ -305,7 +305,12 @@ class DashboardViewModel(
                     refreshTreasuryState()
                     onSuccess?.invoke()
                 } else {
-                    val msg = parseApiErrorMessage(response.errorBody()?.string(), "Failed to wipe app data (${response.code()})")
+                    val backendMsg = parseApiErrorMessage(response.errorBody()?.string(), "Failed to wipe app data (${response.code()})")
+                    val msg = if (response.code() == 403) {
+                        "$backendMsg. Please redeploy the updated backend on Render (or wait 15 minutes if the server still holds your previous cached role)."
+                    } else {
+                        backendMsg
+                    }
                     onFailure?.invoke(msg)
                 }
             } catch (e: Exception) {

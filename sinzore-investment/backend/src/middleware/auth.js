@@ -226,7 +226,7 @@ function requireRole(allowedRoles = []) {
             return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
           }
           if (freshProfile.role) {
-            req.user.role = String(freshProfile.role).toUpperCase();
+            req.user.role = String(freshProfile.role).trim().toUpperCase();
             req.user.profile = freshProfile;
           }
         }
