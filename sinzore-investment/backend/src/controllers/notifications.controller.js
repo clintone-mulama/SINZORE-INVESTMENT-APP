@@ -67,12 +67,76 @@ class NotificationsController {
   }
 
   /**
-   * Delete a notification
+   * Update a notification (Admin / Treasurer)
+   */
+  async updateNotification(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { title, message } = req.body || {};
+      const cleanTitle = typeof title === 'string' ? title.trim() : '';
+      const cleanMessage = typeof message === 'string' ? message.trim() : '';
+
+      if (!id || (!cleanTitle && !cleanMessage)) {
+        return errorResponse(res, 'Notification ID and non-empty title or message are required', 400);
+      }
+
+      const updated = await notificationService.updateNotification(id, {
+        title: cleanTitle,
+        message: cleanMessage,
+        updatedBy: req.user?.uid,
+      });
+
+      if (!updated) {
+        return errorResponse(res, 'Notification not found', 404);
+      }
+
+      const firebaseService = require('../services/firebase.service');
+      await firebaseService.logAuditEvent({
+        action: 'UPDATE_NOTIFICATION',
+        userId: req.user?.uid,
+        userEmail: req.user?.email,
+        details: { notificationId: id, title: updated.title },
+      });
+
+      return successResponse(res, updated, 'Notification updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Delete a notification permanently (Staff or recipient owner)
    */
   async deleteNotification(req, res, next) {
     try {
       const { id } = req.params;
+      if (!id || !String(id).trim()) {
+        return errorResponse(res, 'Notification ID is required', 400);
+      }
+
+      const existing = await notificationService.getNotificationById(id);
+      if (!existing) {
+        return errorResponse(res, 'Notification not found', 404);
+      }
+
+      const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
+      const isStaff = ['ADMIN', 'TREASURER', 'SECRETARY', 'CHAIRMAN'].includes(userRole);
+      const isRecipientOwner = existing.recipientId && existing.recipientId === req.user?.uid;
+
+      if (!isStaff && !isRecipientOwner) {
+        return errorResponse(res, 'Forbidden: Insufficient permissions to delete this notification', 403);
+      }
+
       const result = await notificationService.deleteNotification(id);
+
+      const firebaseService = require('../services/firebase.service');
+      await firebaseService.logAuditEvent({
+        action: 'DELETE_NOTIFICATION',
+        userId: req.user?.uid,
+        userEmail: req.user?.email,
+        details: { notificationId: id, type: existing.type || 'unknown' },
+      });
+
       return successResponse(res, result, 'Notification deleted');
     } catch (error) {
       next(error);

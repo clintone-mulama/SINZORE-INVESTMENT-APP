@@ -76,9 +76,13 @@ fun NotificationsScreen(
         viewModel.markAllNotificationsAsRead()
     }
 
-    val handleLongPressAnnouncement: (AppNotification) -> Unit = { notif ->
-        if (isAdmin && notif.type.equals("announcement", ignoreCase = true) && notif.id.isNotBlank()) {
-            actionTargetAnnouncement = notif
+    val handleLongPressNotification: (AppNotification) -> Unit = { notif ->
+        if (isAdmin && notif.id.isNotBlank()) {
+            if (notif.type.equals("announcement", ignoreCase = true)) {
+                actionTargetAnnouncement = notif
+            } else {
+                deletingAnnouncement = notif
+            }
         }
     }
 
@@ -119,7 +123,7 @@ fun NotificationsScreen(
                 notifications = notifications,
                 showSectionTitle = false,
                 isAdmin = isAdmin,
-                onLongPressAnnouncement = handleLongPressAnnouncement,
+                onLongPressNotification = handleLongPressNotification,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MidnightBackground)
@@ -132,7 +136,7 @@ fun NotificationsScreen(
             notifications = notifications,
             showSectionTitle = true,
             isAdmin = isAdmin,
-            onLongPressAnnouncement = handleLongPressAnnouncement,
+            onLongPressNotification = handleLongPressNotification,
             modifier = modifier
                 .fillMaxSize()
                 .background(MidnightBackground)
@@ -195,12 +199,17 @@ fun NotificationsScreen(
             },
             onConfirmDelete = {
                 isProcessingAction = true
-                viewModel.deleteAnnouncement(
+                viewModel.deleteNotification(
                     notificationId = target.id,
                     onSuccess = {
                         isProcessingAction = false
                         deletingAnnouncement = null
-                        Toast.makeText(context, "Announcement deleted.", Toast.LENGTH_SHORT).show()
+                        val label = if (target.type.equals("announcement", ignoreCase = true)) {
+                            "Announcement deleted."
+                        } else {
+                            "Notification deleted."
+                        }
+                        Toast.makeText(context, label, Toast.LENGTH_SHORT).show()
                     },
                     onFailure = { error ->
                         isProcessingAction = false
@@ -217,7 +226,7 @@ private fun NotificationsFeedContent(
     notifications: List<AppNotification>,
     showSectionTitle: Boolean,
     isAdmin: Boolean,
-    onLongPressAnnouncement: (AppNotification) -> Unit,
+    onLongPressNotification: (AppNotification) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -307,14 +316,12 @@ private fun NotificationsFeedContent(
                 items = notifications,
                 key = { notif -> notif.id.ifBlank { "${notif.timestamp}_${notif.title}" } }
             ) { notif ->
-                val allowAdminAnnouncementActions = isAdmin &&
-                    notif.type.equals("announcement", ignoreCase = true) &&
-                    notif.id.isNotBlank()
+                val allowAdminActions = isAdmin && notif.id.isNotBlank()
                 NotificationItemCard(
                     notification = notif,
-                    isLongClickable = allowAdminAnnouncementActions,
-                    onLongPress = if (allowAdminAnnouncementActions) {
-                        { onLongPressAnnouncement(notif) }
+                    isLongClickable = allowAdminActions,
+                    onLongPress = if (allowAdminActions) {
+                        { onLongPressNotification(notif) }
                     } else {
                         null
                     }
@@ -700,14 +707,19 @@ private fun DeleteAnnouncementConfirmDialog(
                 .fillMaxWidth()
                 .padding(24.dp)
         ) {
+            val isAnnouncement = announcement.type.equals("announcement", ignoreCase = true)
             Text(
-                text = "Delete Announcement?",
+                text = if (isAnnouncement) "Delete Announcement?" else "Delete Notification?",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = PrimaryText
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "This will permanently remove \"${announcement.title}\" for all members.",
+                text = if (isAnnouncement) {
+                    "This will permanently delete \"${announcement.title}\" for all members."
+                } else {
+                    "This will permanently delete notification \"${announcement.title}\" from the database."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = SecondaryText
             )

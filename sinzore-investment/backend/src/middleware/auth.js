@@ -26,6 +26,7 @@ function storeCachedUserProfile(uid, profile, fallbackRole = 'MEMBER') {
   userAuthCache.set(uid, {
     profile: {
       status: profile.status || 'ACTIVE',
+      isDeleted: Boolean(profile.isDeleted),
       role: profile.role || fallbackRole,
       fullName: profile.fullName || '',
       phoneNumber: profile.phoneNumber || '',
@@ -33,6 +34,13 @@ function storeCachedUserProfile(uid, profile, fallbackRole = 'MEMBER') {
     expiresAt: now + USER_AUTH_CACHE_TTL_MS,
     staleUntil: now + USER_AUTH_STALE_TTL_MS,
   });
+}
+
+function isBlockedProfile(profile) {
+  if (!profile) return false;
+  if (profile.isDeleted === true) return true;
+  const status = String(profile.status || '').toUpperCase();
+  return status === 'DISABLED' || status === 'REMOVED' || status === 'DELETED';
 }
 
 function refreshUserProfileInBackground(uid, fallbackRole = 'MEMBER') {
@@ -138,9 +146,9 @@ async function verifyToken(req, res, next) {
 
     if (cachedEntry && cachedEntry.expiresAt > now) {
       userProfile = cachedEntry.profile;
-      if (userProfile?.status && userProfile.status.toUpperCase() === 'DISABLED') {
-        logger.warn(`[AUTH MIDDLEWARE] Access blocked for disabled user: ${uid}`);
-        return errorResponse(res, 'Forbidden: User account has been disabled', 403);
+      if (isBlockedProfile(userProfile)) {
+        logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${uid}`);
+        return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
       }
       if (userProfile?.role) {
         userRole = userProfile.role.toUpperCase();
@@ -148,7 +156,7 @@ async function verifyToken(req, res, next) {
     } else if (
       cachedEntry &&
       cachedEntry.staleUntil > now &&
-      cachedEntry.profile?.status?.toUpperCase() !== 'DISABLED'
+      !isBlockedProfile(cachedEntry.profile)
     ) {
       // Stale-while-revalidate: serve immediately without blocking STK Push, refresh in background
       userProfile = cachedEntry.profile;
@@ -163,10 +171,10 @@ async function verifyToken(req, res, next) {
           userProfile = userDoc.data();
           storeCachedUserProfile(uid, userProfile, userRole);
 
-          // Reject users whose account status is DISABLED or INACTIVE
-          if (userProfile.status && userProfile.status.toUpperCase() === 'DISABLED') {
-            logger.warn(`[AUTH MIDDLEWARE] Access blocked for disabled user: ${uid}`);
-            return errorResponse(res, 'Forbidden: User account has been disabled', 403);
+          // Reject users whose account is removed or disabled
+          if (isBlockedProfile(userProfile)) {
+            logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${uid}`);
+            return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
           }
 
           if (userProfile.role) {
@@ -227,11 +235,13 @@ function requireRole(allowedRoles = []) {
  * Shortcut helper for Admin and Treasurer access
  */
 const requireAdmin = requireRole(['ADMIN', 'TREASURER', 'SECRETARY', 'CHAIRMAN']);
+const requireStrictAdmin = requireRole(['ADMIN']);
 
 module.exports = {
   verifyToken,
   requireRole,
   requireAdmin,
+  requireStrictAdmin,
   clearUserAuthCache,
   warmUserAuthFromHeader,
 };

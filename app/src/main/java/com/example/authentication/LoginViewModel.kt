@@ -69,7 +69,11 @@ class LoginViewModel(
         viewModelScope.launch {
             authRepository.loginUser(email, password)
                 .onSuccess { user ->
-                    if (user.status != "Active") {
+                    if (user.isRemovedUser) {
+                        authRepository.logout()
+                        _uiState.update { it.copy(isLoading = false, error = "This account has been removed by an Administrator.") }
+                    } else if (!user.status.equals("Active", ignoreCase = true)) {
+                        authRepository.logout()
                         _uiState.update { it.copy(isLoading = false, error = "This account is currently inactive. Please contact an Administrator.") }
                     } else {
                         // Save session details to DataStore Preferences

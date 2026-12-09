@@ -1,6 +1,7 @@
 const { successResponse, errorResponse } = require('../utils/response');
-const { auth, initialized } = require('../firebase/admin');
+const { auth, db, FieldValue, Timestamp, initialized } = require('../firebase/admin');
 const firebaseService = require('../services/firebase.service');
+const { clearUserAuthCache } = require('../middleware/auth');
 const logger = require('../utils/logger');
 
 /**
@@ -72,6 +73,8 @@ class AuthController {
         await auth.setCustomUserClaims(targetUid, { role: role.toUpperCase() });
       }
 
+      clearUserAuthCache(targetUid);
+
       await firebaseService.logAuditEvent({
         action: 'UPDATE_USER_ROLE',
         userId: req.user.uid,
@@ -80,6 +83,153 @@ class AuthController {
       });
 
       return successResponse(res, { targetUid, role: role.toUpperCase() }, 'User role updated successfully');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Permanently remove a user (Strict Admin only):
+   * 1. Deletes Firebase Authentication account so email/phone/ID can re-register later.
+   * 2. Wipes email, phone, phoneNumber, idNumber, FCM tokens from users & member_profiles.
+   * 3. Retains fullName with isDeleted: true and status: "REMOVED" for historical record attribution.
+   * 4. Recalculates active member count and clears auth cache.
+   */
+  async removeUser(req, res, next) {
+    try {
+      const targetUid = String(req.params?.uid || req.body?.targetUid || '').trim();
+      if (!targetUid) {
+        return errorResponse(res, 'Target user ID (targetUid) is required', 400);
+      }
+
+      if (targetUid === req.user.uid) {
+        return errorResponse(res, 'You cannot remove your own active Admin account', 400);
+      }
+
+      if (!initialized || !db) {
+        return errorResponse(res, 'Service Unavailable: Firebase Admin SDK is not initialized', 503);
+      }
+
+      const userRef = db.collection('users').doc(targetUid);
+      const profileRef = db.collection('member_profiles').doc(targetUid);
+      const [userSnap, profileSnap] = await Promise.all([userRef.get(), profileRef.get()]);
+
+      const userData = userSnap.exists ? (userSnap.data() || {}) : null;
+      const profileData = profileSnap.exists ? (profileSnap.data() || {}) : null;
+
+      if (!userData && !profileData && !auth) {
+        return errorResponse(res, 'Target user not found', 404);
+      }
+
+      const preservedName = String(
+        userData?.fullName || userData?.name || profileData?.memberName || profileData?.fullName || 'Former Member'
+      ).trim() || 'Former Member';
+
+      // Delete from Firebase Auth first so re-registration with same email/phone/ID works
+      let authDeleted = false;
+      if (auth) {
+        try {
+          await auth.deleteUser(targetUid);
+          authDeleted = true;
+        } catch (authError) {
+          const errorCode = authError?.code || authError?.errorInfo?.code || '';
+          if (errorCode === 'auth/user-not-found') {
+            authDeleted = false;
+          } else {
+            throw authError;
+          }
+        }
+      }
+
+      const deleteSentinel = FieldValue && typeof FieldValue.delete === 'function'
+        ? FieldValue.delete()
+        : undefined;
+
+      const deletedAtValue = Timestamp ? Timestamp.now() : Date.now();
+      const userUpdate = {
+        uid: targetUid,
+        fullName: preservedName,
+        role: userData?.role || 'Member',
+        status: 'REMOVED',
+        isDeleted: true,
+        deletedAt: deletedAtValue,
+        deletedBy: req.user.uid,
+      };
+
+      const piiFields = [
+        'email',
+        'phone',
+        'phoneNumber',
+        'idNumber',
+        'fcmToken',
+        'notificationToken',
+        'lastLogin',
+        'lastProfileUpdate',
+      ];
+      if (deleteSentinel !== undefined) {
+        for (const field of piiFields) {
+          userUpdate[field] = deleteSentinel;
+        }
+      }
+
+      await userRef.set(userUpdate, { merge: true });
+
+      if (profileSnap.exists) {
+        const profileUpdate = {
+          memberName: preservedName,
+          fullName: preservedName,
+          status: 'REMOVED',
+          isDeleted: true,
+          deletedAt: deletedAtValue,
+          deletedBy: req.user.uid,
+        };
+        if (deleteSentinel !== undefined) {
+          for (const field of ['email', 'phone', 'phoneNumber', 'idNumber']) {
+            profileUpdate[field] = deleteSentinel;
+          }
+        }
+        await profileRef.set(profileUpdate, { merge: true });
+      }
+
+      clearUserAuthCache(targetUid);
+
+      // Recompute active members count excluding removed/deleted users
+      let activeCount = 0;
+      const usersSnap = await db.collection('users').get();
+      for (const doc of usersSnap.docs) {
+        const data = doc.data() || {};
+        const status = String(data.status || 'ACTIVE').toUpperCase();
+        if (data.isDeleted !== true && status !== 'REMOVED' && status !== 'DELETED' && status !== 'DISABLED') {
+          activeCount += 1;
+        }
+      }
+
+      await Promise.all([
+        db.collection('config').doc('global').set({
+          registeredMembers: activeCount,
+          lastUpdated: Date.now(),
+        }, { merge: true }),
+        db.collection('summary').doc('statistics').set({
+          totalMembers: activeCount,
+          updatedAt: deletedAtValue,
+        }, { merge: true }),
+      ]);
+
+      await firebaseService.logAuditEvent({
+        action: 'REMOVE_USER',
+        userId: req.user.uid,
+        userEmail: req.user.email,
+        details: { targetUid, preservedName, authDeleted, activeMembersCount: activeCount },
+      });
+
+      return successResponse(res, {
+        targetUid,
+        fullName: preservedName,
+        status: 'REMOVED',
+        isDeleted: true,
+        authDeleted,
+        activeMembersCount: activeCount,
+      }, 'User permanently removed');
     } catch (error) {
       next(error);
     }

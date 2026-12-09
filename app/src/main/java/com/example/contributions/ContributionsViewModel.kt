@@ -17,7 +17,8 @@ sealed interface ContributionsUiState {
     data class Success(
         val currentUser: User,
         val config: GlobalConfig,
-        val contributions: List<Contribution>
+        val contributions: List<Contribution>,
+        val removedUserIds: Set<String> = emptySet()
     ) : ContributionsUiState
     data class Error(val message: String) : ContributionsUiState
 }
@@ -42,10 +43,12 @@ class ContributionsViewModel : ViewModel() {
     private var userListenerRegistration: ListenerRegistration? = null
     private var configListenerRegistration: ListenerRegistration? = null
     private var contributionsListenerRegistration: ListenerRegistration? = null
+    private var usersDirectoryListenerRegistration: ListenerRegistration? = null
 
     private var currentUser: User? = null
     private var currentConfig: GlobalConfig = GlobalConfig()
     private var currentContributions: List<Contribution> = emptyList()
+    private var removedUserIds: Set<String> = emptySet()
 
     init {
         startSync()
@@ -84,6 +87,12 @@ class ContributionsViewModel : ViewModel() {
                 if (snapshot != null && snapshot.exists()) {
                     val user = snapshot.toObject(User::class.java)
                     if (user != null) {
+                        if (user.isRemovedUser) {
+                            firebaseAuth.signOut()
+                            cleanupListeners()
+                            _uiState.value = ContributionsUiState.Error("Your account has been removed by an Administrator.")
+                            return@addSnapshotListener
+                        }
                         currentUser = user
                         updateState()
                     } else {
@@ -136,6 +145,23 @@ class ContributionsViewModel : ViewModel() {
                     updateState()
                 }
             }
+
+        // 4. Track removed user IDs so historical contributions show a Removed User badge
+        usersDirectoryListenerRegistration = firestore.collection("users")
+            .addSnapshotListener { snapshot, error ->
+                if (error == null && snapshot != null) {
+                    val removed = mutableSetOf<String>()
+                    for (doc in snapshot.documents) {
+                        val u = doc.toObject(User::class.java)
+                        val resolvedUid = u?.uid?.takeIf { it.isNotBlank() } ?: doc.id
+                        if (u?.isRemovedUser == true) {
+                            removed.add(resolvedUid)
+                        }
+                    }
+                    removedUserIds = removed
+                    updateState()
+                }
+            }
     }
 
     private fun updateState() {
@@ -144,7 +170,8 @@ class ContributionsViewModel : ViewModel() {
             _uiState.value = ContributionsUiState.Success(
                 currentUser = user,
                 config = currentConfig,
-                contributions = currentContributions
+                contributions = currentContributions,
+                removedUserIds = removedUserIds
             )
         }
     }
@@ -156,6 +183,8 @@ class ContributionsViewModel : ViewModel() {
         configListenerRegistration = null
         contributionsListenerRegistration?.remove()
         contributionsListenerRegistration = null
+        usersDirectoryListenerRegistration?.remove()
+        usersDirectoryListenerRegistration = null
     }
 
     override fun onCleared() {

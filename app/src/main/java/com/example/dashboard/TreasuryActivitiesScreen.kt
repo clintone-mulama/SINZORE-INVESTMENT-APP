@@ -25,6 +25,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.common.components.ClassicalBankUpperBackdrop
+import com.example.common.components.GlassBadgeTone
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.sculptedPillSlab
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
@@ -54,6 +56,7 @@ fun TreasuryActivitiesScreen(
     modifier: Modifier = Modifier
 ) {
     val activities by viewModel.treasuryActivities.collectAsState()
+    val removedUserIds by viewModel.removedUserIds.collectAsState()
 
     val treasuryTypes = listOf(
         "Manual Loan Record Added",
@@ -180,7 +183,10 @@ fun TreasuryActivitiesScreen(
                             )
                         }
                         itemsIndexed(dayActivities, key = { _, act -> act.id.ifBlank { "${act.timestamp}_${act.activityType}" } }) { index, activity ->
-                            TreasuryActivityItemCard(activity = activity)
+                            TreasuryActivityItemCard(
+                                activity = activity,
+                                isRemovedUser = activity.userId.isNotBlank() && activity.userId in removedUserIds
+                            )
                             if (index < dayActivities.lastIndex) {
                                 HorizontalDivider(
                                     color = GlassBorder.copy(alpha = 0.4f),
@@ -197,7 +203,7 @@ fun TreasuryActivitiesScreen(
 }
 
 @Composable
-fun TreasuryActivityItemCard(activity: UserActivity) {
+fun TreasuryActivityItemCard(activity: UserActivity, isRemovedUser: Boolean = false) {
     val cleanDetails = rememberSanitizedDetails(activity.details)
     val isDenial = activity.activityType.contains("Denial", ignoreCase = true)
     val isLoan = activity.activityType.contains("Loan", ignoreCase = true)
@@ -245,16 +251,28 @@ fun TreasuryActivityItemCard(activity: UserActivity) {
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = activity.activityType,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = activity.activityType,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = cleanDetails,

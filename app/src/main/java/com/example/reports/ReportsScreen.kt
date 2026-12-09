@@ -39,9 +39,11 @@ import com.example.common.PeriodFilter
 import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CompactGlassSearchBar
 import com.example.common.components.FinancialAssetIcon
+import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.HeroTreasuryCard
 import com.example.common.components.sculptedPillSlab
 import com.example.common.formatActivePeriodLabel
@@ -148,7 +150,11 @@ fun ReportsScreen(
                 contributionsList = contrSnapshot.toObjects(Contribution::class.java)
                 loansList = loansSnapshot.toObjects(Loan::class.java)
                 ledgerList = ledgerSnapshot.toObjects(LedgerEntry::class.java)
-                membersList = usersSnapshot.toObjects(User::class.java)
+                membersList = usersSnapshot.documents.mapNotNull { doc ->
+                    doc.toObject(User::class.java)?.let { parsed ->
+                        if (parsed.uid.isBlank()) parsed.copy(uid = doc.id) else parsed
+                    }
+                }
             } catch (e: Exception) {
                 Toast.makeText(context, "Error fetching report details: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
@@ -450,6 +456,16 @@ fun ReportsScreen(
                         }
                     }
 
+                    val removedUserIds = remember(membersList) {
+                        membersList
+                            .filter { it.isRemovedUser }
+                            .mapNotNull { it.uid.takeIf { uid -> uid.isNotBlank() } }
+                            .toSet()
+                    }
+                    val activeMembersCount = remember(filteredMembers) {
+                        filteredMembers.count { it.isActiveMember }
+                    }
+
                     val summaryMetrics = remember(
                         config,
                         filteredContributions,
@@ -502,7 +518,8 @@ fun ReportsScreen(
                                                 contributions = filteredContributions,
                                                 loans = filteredLoans,
                                                 repayments = filteredRepayments,
-                                                ledger = filteredLedger
+                                                ledger = filteredLedger,
+                                                removedUserIds = removedUserIds
                                             )
                                         )
                                     } else {
@@ -513,10 +530,10 @@ fun ReportsScreen(
                                             content = when (selectedReport) {
                                                 ReportType.FINANCIAL_SUMMARY -> generateFinancialSummaryHtml(summaryMetrics)
                                                 ReportType.MEMBER -> generateMemberReportHtml(filteredMembers, filteredContributions, filteredLoans, filteredRepayments)
-                                                ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions)
-                                                ReportType.LOANS -> generateLoansReportHtml(filteredLoans)
-                                                ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredRepayments)
-                                                ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger)
+                                                ReportType.CONTRIBUTIONS -> generateContributionsReportHtml(filteredContributions, removedUserIds)
+                                                ReportType.LOANS -> generateLoansReportHtml(filteredLoans, removedUserIds)
+                                                ReportType.REPAYMENTS -> generateRepaymentsReportHtml(filteredRepayments, removedUserIds)
+                                                ReportType.LEDGER -> generateLedgerReportHtml(filteredLedger, removedUserIds)
                                                 null -> ""
                                             }
                                         )
@@ -544,6 +561,9 @@ fun ReportsScreen(
                                 if (filteredMembers.isEmpty()) {
                                     item { ReportEmptyRow(activePeriodLabel) }
                                 } else {
+                                    item {
+                                        ActiveMembersSummaryBar(activeCount = activeMembersCount, totalRecords = filteredMembers.size)
+                                    }
                                     itemsIndexed(filteredMembers) { index, member ->
                                         MemberReportRow(member, filteredContributions, filteredLoans)
                                         if (index < filteredMembers.lastIndex) {
@@ -559,7 +579,11 @@ fun ReportsScreen(
                                     item { ReportEmptyRow(activePeriodLabel) }
                                 } else {
                                     itemsIndexed(filteredContributions) { index, contr ->
-                                        ContributionReportRow(contr)
+                                        val contrUid = contr.userId.ifBlank { contr.contributorUid }
+                                        ContributionReportRow(
+                                            contr = contr,
+                                            isRemovedUser = contrUid.isNotBlank() && contrUid in removedUserIds
+                                        )
                                         if (index < filteredContributions.lastIndex) {
                                             ReportRowDivider()
                                         }
@@ -573,7 +597,11 @@ fun ReportsScreen(
                                     item { ReportEmptyRow(activePeriodLabel) }
                                 } else {
                                     itemsIndexed(filteredLoans) { index, loan ->
-                                        LoanReportRow(loan)
+                                        val applicantId = loan.effectiveApplicantId
+                                        LoanReportRow(
+                                            loan = loan,
+                                            isRemovedUser = applicantId.isNotBlank() && applicantId in removedUserIds
+                                        )
                                         if (index < filteredLoans.lastIndex) {
                                             ReportRowDivider()
                                         }
@@ -587,7 +615,12 @@ fun ReportsScreen(
                                     item { ReportEmptyRow(activePeriodLabel) }
                                 } else {
                                     itemsIndexed(filteredRepayments) { index, (loan, repayment) ->
-                                        RepaymentReportRow(loan, repayment)
+                                        val applicantId = loan.effectiveApplicantId
+                                        RepaymentReportRow(
+                                            loan = loan,
+                                            repayment = repayment,
+                                            isRemovedUser = applicantId.isNotBlank() && applicantId in removedUserIds
+                                        )
                                         if (index < filteredRepayments.lastIndex) {
                                             ReportRowDivider()
                                         }
@@ -601,7 +634,10 @@ fun ReportsScreen(
                                     item { ReportEmptyRow(activePeriodLabel) }
                                 } else {
                                     itemsIndexed(filteredLedger) { index, entry ->
-                                        LedgerReportRow(entry)
+                                        LedgerReportRow(
+                                            entry = entry,
+                                            isRemovedUser = entry.memberId.isNotBlank() && entry.memberId in removedUserIds
+                                        )
                                         if (index < filteredLedger.lastIndex) {
                                             ReportRowDivider()
                                         }
@@ -616,6 +652,9 @@ fun ReportsScreen(
                                         if (filteredMembers.isEmpty()) {
                                             item { ReportEmptyState(activePeriodLabel) }
                                         } else {
+                                            item {
+                                                ActiveMembersSummaryBar(activeCount = activeMembersCount, totalRecords = filteredMembers.size)
+                                            }
                                             itemsIndexed(filteredMembers) { index, member ->
                                                 MemberReportRow(member, filteredContributions, filteredLoans)
                                                 if (index < filteredMembers.lastIndex) {
@@ -629,7 +668,11 @@ fun ReportsScreen(
                                             item { ReportEmptyState(activePeriodLabel) }
                                         } else {
                                             itemsIndexed(filteredContributions) { index, contr ->
-                                                ContributionReportRow(contr)
+                                                val contrUid = contr.userId.ifBlank { contr.contributorUid }
+                                                ContributionReportRow(
+                                                    contr = contr,
+                                                    isRemovedUser = contrUid.isNotBlank() && contrUid in removedUserIds
+                                                )
                                                 if (index < filteredContributions.lastIndex) {
                                                     ReportRowDivider()
                                                 }
@@ -641,7 +684,11 @@ fun ReportsScreen(
                                             item { ReportEmptyState(activePeriodLabel) }
                                         } else {
                                             itemsIndexed(filteredLoans) { index, loan ->
-                                                LoanReportRow(loan)
+                                                val applicantId = loan.effectiveApplicantId
+                                                LoanReportRow(
+                                                    loan = loan,
+                                                    isRemovedUser = applicantId.isNotBlank() && applicantId in removedUserIds
+                                                )
                                                 if (index < filteredLoans.lastIndex) {
                                                     ReportRowDivider()
                                                 }
@@ -653,7 +700,12 @@ fun ReportsScreen(
                                             item { ReportEmptyState(activePeriodLabel) }
                                         } else {
                                             itemsIndexed(filteredRepayments) { index, (loan, repayment) ->
-                                                RepaymentReportRow(loan, repayment)
+                                                val applicantId = loan.effectiveApplicantId
+                                                RepaymentReportRow(
+                                                    loan = loan,
+                                                    repayment = repayment,
+                                                    isRemovedUser = applicantId.isNotBlank() && applicantId in removedUserIds
+                                                )
                                                 if (index < filteredRepayments.lastIndex) {
                                                     ReportRowDivider()
                                                 }
@@ -665,7 +717,10 @@ fun ReportsScreen(
                                             item { ReportEmptyState(activePeriodLabel) }
                                         } else {
                                             itemsIndexed(filteredLedger) { index, entry ->
-                                                LedgerReportRow(entry)
+                                                LedgerReportRow(
+                                                    entry = entry,
+                                                    isRemovedUser = entry.memberId.isNotBlank() && entry.memberId in removedUserIds
+                                                )
                                                 if (index < filteredLedger.lastIndex) {
                                                     ReportRowDivider()
                                                 }
@@ -1265,6 +1320,30 @@ fun StatRow(label: String, value: Double, highlight: Boolean = false) {
 }
 
 @Composable
+private fun ActiveMembersSummaryBar(activeCount: Int, totalRecords: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Active Members: $activeCount",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold).tabular(),
+            color = FintechBlue
+        )
+        if (totalRecords > activeCount) {
+            Text(
+                text = "Includes ${totalRecords - activeCount} removed",
+                style = MaterialTheme.typography.labelSmall,
+                color = SecondaryText
+            )
+        }
+    }
+}
+
+@Composable
 fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<Loan>) {
     val contrSum = contributions.filter {
         it.userId == user.uid || (it.userId.isBlank() && it.contributorUid == user.uid)
@@ -1273,6 +1352,11 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
     val totalLoans = uLoans.sumOf { it.effectiveAmount }
     val remaining = uLoans.sumOf { it.remainingBalance }
     val initials = reportInitials(user.fullName, "MB")
+    val subtitleStatus = if (user.isRemovedUser) {
+        "Removed User • Loans KSh ${String.format("%,.0f", totalLoans)}"
+    } else {
+        "${user.role} • ${user.status} • Loans KSh ${String.format("%,.0f", totalLoans)}"
+    }
 
     Row(
         modifier = Modifier
@@ -1300,16 +1384,28 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = user.fullName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = user.fullName.ifBlank { "Member" },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (user.isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${user.role} • ${user.status} • Loans KSh ${String.format("%,.0f", totalLoans)}",
+                    text = subtitleStatus,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp).tabular(),
                     color = SecondaryText,
                     maxLines = 1,
@@ -1335,7 +1431,7 @@ fun MemberReportRow(user: User, contributions: List<Contribution>, loans: List<L
 }
 
 @Composable
-fun ContributionReportRow(contr: Contribution) {
+fun ContributionReportRow(contr: Contribution, isRemovedUser: Boolean = false) {
     val name = contr.userName.ifBlank { contr.contributorFullName }.ifBlank { "Member" }
     val ts = contr.resolvedTimestampMs()
     val dateStr = if (ts > 0L) {
@@ -1370,13 +1466,25 @@ fun ContributionReportRow(contr: Contribution) {
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${contr.paymentMethod.ifBlank { "M-PESA" }} • Verified",
@@ -1405,7 +1513,7 @@ fun ContributionReportRow(contr: Contribution) {
 }
 
 @Composable
-fun LoanReportRow(loan: Loan) {
+fun LoanReportRow(loan: Loan, isRemovedUser: Boolean = false) {
     val (bg, fg) = when (loan.effectiveStatus) {
         "CLEARED" -> FintechBlueContainer to FintechBlue
         "DENIED" -> SoftCoralContainer to SoftCoral
@@ -1439,13 +1547,25 @@ fun LoanReportRow(loan: Loan) {
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${loan.effectiveStatus} • Repaid KSh ${String.format("%,.0f", loan.totalPaid)} / ${String.format("%,.0f", loan.effectiveTotalRepayment)}",
@@ -1474,7 +1594,7 @@ fun LoanReportRow(loan: Loan) {
 }
 
 @Composable
-fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
+fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment, isRemovedUser: Boolean = false) {
     val name = loan.effectiveApplicantName
 
     Row(
@@ -1503,13 +1623,25 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = repayment.paymentMethod.ifBlank { "Loan Repayment" },
@@ -1538,7 +1670,7 @@ fun RepaymentReportRow(loan: Loan, repayment: com.example.models.Repayment) {
 }
 
 @Composable
-fun LedgerReportRow(entry: LedgerEntry) {
+fun LedgerReportRow(entry: LedgerEntry, isRemovedUser: Boolean = false) {
     val who = entry.memberName.ifBlank { entry.performedBy }.ifBlank { "Treasury" }
 
     Row(
@@ -1568,13 +1700,25 @@ fun LedgerReportRow(entry: LedgerEntry) {
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.transactionType,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = entry.transactionType,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "$who • After: KSh ${String.format("%,.0f", entry.treasuryBalanceAfter)}",
@@ -1818,7 +1962,9 @@ fun generateMemberReportHtml(
     loans: List<Loan>,
     repayments: List<Pair<Loan, Repayment>>
 ): String {
+    val activeCount = members.count { it.isActiveMember }
     val sb = StringBuilder()
+    sb.append("<p style=\"font-size:10px;color:#555555;margin:4px 0;\"><strong>Active Members:</strong> $activeCount</p>")
     sb.append("""
         <table class="report-table">
             <thead>
@@ -1842,12 +1988,15 @@ fun generateMemberReportHtml(
         val totalLoans = mLoans.sumOf { it.effectiveAmount }
         val outstanding = mLoans.sumOf { it.remainingBalance }
         val repaid = repayments.filter { it.first.effectiveApplicantId == m.uid }.sumOf { it.second.amount }
-        
+        val displayName = if (m.isRemovedUser) "${m.fullName.ifBlank { "Member" }} (Removed User)" else m.fullName
+        val displayStatus = if (m.isRemovedUser) "Removed User" else m.status
+        val displayRole = if (m.isRemovedUser) "Removed" else m.role
+
         sb.append("""
             <tr>
-                <td>${m.fullName}</td>
-                <td>${m.role}</td>
-                <td>${m.status}</td>
+                <td>$displayName</td>
+                <td>$displayRole</td>
+                <td>$displayStatus</td>
                 <td>Ksh ${String.format("%,.2f", mContr)}</td>
                 <td>Ksh ${String.format("%,.2f", totalLoans)}</td>
                 <td>Ksh ${String.format("%,.2f", outstanding)}</td>
@@ -1859,7 +2008,10 @@ fun generateMemberReportHtml(
     return sb.toString()
 }
 
-fun generateContributionsReportHtml(contributions: List<Contribution>): String {
+fun generateContributionsReportHtml(
+    contributions: List<Contribution>,
+    removedUserIds: Set<String> = emptySet()
+): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1878,9 +2030,12 @@ fun generateContributionsReportHtml(contributions: List<Contribution>): String {
     for (c in contributions) {
         val ts = c.resolvedTimestampMs()
         val dateStr = if (ts > 0L) sdf.format(Date(ts)) else "Pending"
+        val contrUid = c.userId.ifBlank { c.contributorUid }
+        val rawName = c.userName.ifBlank { c.contributorFullName }.ifBlank { "Member" }
+        val displayName = if (contrUid.isNotBlank() && contrUid in removedUserIds) "$rawName (Removed User)" else rawName
         sb.append("""
             <tr>
-                <td>${c.userName.ifBlank { c.contributorFullName }}</td>
+                <td>$displayName</td>
                 <td>Ksh ${String.format("%,.2f", c.amount)}</td>
                 <td>${c.paymentMethod}</td>
                 <td>$dateStr</td>
@@ -1892,7 +2047,10 @@ fun generateContributionsReportHtml(contributions: List<Contribution>): String {
     return sb.toString()
 }
 
-fun generateLoansReportHtml(loans: List<Loan>): String {
+fun generateLoansReportHtml(
+    loans: List<Loan>,
+    removedUserIds: Set<String> = emptySet()
+): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1919,9 +2077,15 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
                 if (ts > 0L) sdf.format(Date(ts)) else "N/A"
             }
         }
+        val applicantId = l.effectiveApplicantId
+        val displayName = if (applicantId.isNotBlank() && applicantId in removedUserIds) {
+            "${l.effectiveApplicantName} (Removed User)"
+        } else {
+            l.effectiveApplicantName
+        }
         sb.append("""
             <tr>
-                <td>${l.effectiveApplicantName}</td>
+                <td>$displayName</td>
                 <td>Ksh ${String.format("%,.2f", l.effectiveAmount)}</td>
                 <td>Ksh ${String.format("%,.2f", interest)}</td>
                 <td>Ksh ${String.format("%,.2f", l.effectiveTotalRepayment)}</td>
@@ -1936,7 +2100,10 @@ fun generateLoansReportHtml(loans: List<Loan>): String {
     return sb.toString()
 }
 
-fun generateRepaymentsReportHtml(repayments: List<Pair<Loan, Repayment>>): String {
+fun generateRepaymentsReportHtml(
+    repayments: List<Pair<Loan, Repayment>>,
+    removedUserIds: Set<String> = emptySet()
+): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1957,9 +2124,15 @@ fun generateRepaymentsReportHtml(repayments: List<Pair<Loan, Repayment>>): Strin
         val ts = r.resolvedTimestampMs()
         val dateText = r.exactDate.ifBlank { if (ts > 0L) dateFmt.format(Date(ts)) else "" }
         val timeText = r.exactTime.ifBlank { if (ts > 0L) timeFmt.format(Date(ts)) else "" }
+        val applicantId = l.effectiveApplicantId
+        val displayName = if (applicantId.isNotBlank() && applicantId in removedUserIds) {
+            "${l.effectiveApplicantName} (Removed User)"
+        } else {
+            l.effectiveApplicantName
+        }
         sb.append("""
             <tr>
-                <td>${l.effectiveApplicantName}</td>
+                <td>$displayName</td>
                 <td>Ksh ${String.format("%,.2f", r.amount)}</td>
                 <td>${r.paymentMethod}</td>
                 <td>$dateText</td>
@@ -1971,7 +2144,10 @@ fun generateRepaymentsReportHtml(repayments: List<Pair<Loan, Repayment>>): Strin
     return sb.toString()
 }
 
-fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
+fun generateLedgerReportHtml(
+    ledger: List<LedgerEntry>,
+    removedUserIds: Set<String> = emptySet()
+): String {
     val sb = StringBuilder()
     sb.append("""
         <table class="report-table">
@@ -1995,10 +2171,15 @@ fun generateLedgerReportHtml(ledger: List<LedgerEntry>): String {
         val ts = entry.resolvedTimestampMs()
         val dateText = entry.exactDate.ifBlank { if (ts > 0L) dateFmt.format(Date(ts)) else "" }
         val timeText = entry.exactTime.ifBlank { if (ts > 0L) timeFmt.format(Date(ts)) else "" }
+        val displayMember = if (entry.memberId.isNotBlank() && entry.memberId in removedUserIds) {
+            "${entry.memberName.ifBlank { "Member" }} (Removed User)"
+        } else {
+            entry.memberName
+        }
         sb.append("""
             <tr>
                 <td>${entry.transactionType}</td>
-                <td>${entry.memberName}</td>
+                <td>$displayMember</td>
                 <td>${entry.performedBy}</td>
                 <td>Ksh ${String.format("%,.2f", entry.amount)}</td>
                 <td>Ksh ${String.format("%,.2f", entry.treasuryBalanceBefore)}</td>
@@ -2018,27 +2199,28 @@ fun generateGeneralReportHtml(
     contributions: List<Contribution>,
     loans: List<Loan>,
     repayments: List<Pair<Loan, Repayment>>,
-    ledger: List<LedgerEntry>
+    ledger: List<LedgerEntry>,
+    removedUserIds: Set<String> = emptySet()
 ): String {
     val sb = StringBuilder()
-    
+
     sb.append("<div class=\"section-title\">1. Financial Summary</div>")
     sb.append(generateFinancialSummaryHtml(metrics))
-    
+
     sb.append("<div class=\"section-title\">2. Members</div>")
     sb.append(generateMemberReportHtml(members, contributions, loans, repayments))
-    
+
     sb.append("<div class=\"section-title\">3. Contributions</div>")
-    sb.append(generateContributionsReportHtml(contributions))
-    
+    sb.append(generateContributionsReportHtml(contributions, removedUserIds))
+
     sb.append("<div class=\"section-title\">4. Loans</div>")
-    sb.append(generateLoansReportHtml(loans))
-    
+    sb.append(generateLoansReportHtml(loans, removedUserIds))
+
     sb.append("<div class=\"section-title\">5. Repayments</div>")
-    sb.append(generateRepaymentsReportHtml(repayments))
-    
+    sb.append(generateRepaymentsReportHtml(repayments, removedUserIds))
+
     sb.append("<div class=\"section-title\">6. Ledger</div>")
-    sb.append(generateLedgerReportHtml(ledger))
-    
+    sb.append(generateLedgerReportHtml(ledger, removedUserIds))
+
     return sb.toString()
 }

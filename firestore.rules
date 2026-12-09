@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Helpers
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Fetches user profile from Firestore to inspect their assigned role
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isNotRemoved() {
+      return (!('isDeleted' in getUserData()) || getUserData().isDeleted != true) &&
+             (!('status' in getUserData()) || !(getUserData().status is string) ||
+              (getUserData().status.lower() != 'removed' &&
+               getUserData().status.lower() != 'deleted' &&
+               getUserData().status.lower() != 'disabled'));
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
+        getUserData().role is string &&
+        getUserData().role.lower() == 'admin';
+    }
+
+    function isTreasurer() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
+        getUserData().role is string &&
+        getUserData().role.lower() == 'treasurer';
+    }
+
+    function isStaff() {
+      return isAdmin() || isTreasurer();
+    }
+
+    // --- USERS COLLECTION ---
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        (!('role' in request.resource.data) ||
+          (request.resource.data.role is string && request.resource.data.role.lower() == 'member')) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false)
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // --- MEMBER PROFILES COLLECTION ---
+    match /member_profiles/{memberId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // --- GLOBAL CONFIG COLLECTION ---
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // --- LOANS COLLECTION ---
+    match /loans/{loanId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.applicantId == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.memberId == request.auth.uid ||
+        request.resource.data.applicantUid == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- CONTRIBUTIONS COLLECTION ---
+    match /contributions/{contributionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.contributorUid == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- REPAYMENTS COLLECTION ---
+    match /repayments/{repaymentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.memberId == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- PAYMENTS COLLECTION ---
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.memberId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- IMMUTABLE LEDGER COLLECTION ---
+    match /ledger/{ledgerId} {
+      allow read: if isAuthenticated();
+      allow create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // --- MANUAL RECORDS LOGS ---
+    match /manual_records/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // --- ACTIVITIES COLLECTION ---
+    match /activities/{activityId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- NOTIFICATIONS COLLECTION ---
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isStaff() || (isAuthenticated() && resource.data.recipientId == request.auth.uid);
+    }
+
+    // --- MPESA TRANSACTIONS COLLECTION ---
+    match /mpesa_transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // --- PAYMENT TRANSACTIONS COLLECTION ---
+    match /payment_transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+  }
+}

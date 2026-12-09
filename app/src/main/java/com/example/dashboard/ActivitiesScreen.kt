@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import com.example.common.components.ClassicalBankUpperBackdrop
+import com.example.common.components.GlassBadgeTone
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.sculptedPillSlab
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
@@ -51,6 +53,7 @@ fun ActivitiesScreen(
     modifier: Modifier = Modifier
 ) {
     val activities by viewModel.userActivities.collectAsState()
+    val removedUserIds by viewModel.removedUserIds.collectAsState()
     val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
 
     val sortedActivities = remember(activities) {
@@ -168,7 +171,10 @@ fun ActivitiesScreen(
                             )
                         }
                         itemsIndexed(dayActivities, key = { _, act -> act.id.ifBlank { "${act.timestamp}_${act.activityType}" } }) { index, activity ->
-                            ActivityItemCard(activity = activity)
+                            ActivityItemCard(
+                                activity = activity,
+                                isRemovedUser = activity.userId.isNotBlank() && activity.userId in removedUserIds
+                            )
                             if (index < dayActivities.lastIndex) {
                                 HorizontalDivider(
                                     color = GlassBorder.copy(alpha = 0.4f),
@@ -185,7 +191,7 @@ fun ActivitiesScreen(
 }
 
 @Composable
-fun ActivityItemCard(activity: UserActivity) {
+fun ActivityItemCard(activity: UserActivity, isRemovedUser: Boolean = false) {
     val cleanDetails = rememberSanitizedDetails(activity.details)
     val ts = activity.serverTimestamp?.time ?: activity.timestamp
     val timeText = if (ts > 0L) {
@@ -231,16 +237,28 @@ fun ActivityItemCard(activity: UserActivity) {
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = activity.activityType,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = activity.activityType,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = cleanDetails,

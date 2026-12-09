@@ -576,7 +576,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (user.role == "Admin" || user.role == "Treasurer") {
+                    if (user.role.equals("Admin", ignoreCase = true)) {
                         Spacer(modifier = Modifier.height(20.dp))
                         GlassSlabCard(
                             containerColor = Color(0xFF281218),
@@ -606,14 +606,14 @@ fun ProfileScreen(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Reset all transactions and balances to zero.",
+                                    text = "Permanently wipe all app records, balances, and non-admin member accounts, and reset all totals to 0.00.",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = SecondaryText
                                     )
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 GlassDangerPillButton(
-                                    text = "Wipe All Test Data & Reset to 0.00",
+                                    text = "Wipe Entire App Data & Reset to 0.00",
                                     onClick = { showWipeDataDialog = true },
                                     leadingIcon = {
                                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -651,6 +651,9 @@ fun ProfileScreen(
     }
 
     if (showWipeDataDialog) {
+        var wipeConfirmationText by remember { mutableStateOf("") }
+        val isWipeConfirmed = wipeConfirmationText.trim().equals("WIPE", ignoreCase = true)
+
         AnimatedGlassDialog(
             onDismissRequest = { if (!isWipingData) showWipeDataDialog = false },
             dismissOnBackPress = !isWipingData,
@@ -668,18 +671,31 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Reset Data",
+                    text = "Wipe Entire App Data",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = PrimaryText
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Delete all records and reset balances to zero?",
+                    text = "This permanently deletes all contributions, loans, repayments, ledger entries, activities, notifications, M-Pesa transactions, and non-admin member accounts, resetting all balances to 0.00. Type WIPE below to confirm.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText,
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedTextField(
+                    value = wipeConfirmationText,
+                    onValueChange = { wipeConfirmationText = it },
+                    label = { Text("Type WIPE to confirm") },
+                    singleLine = true,
+                    enabled = !isWipingData,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = glassOutlinedTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("wipe_confirm_input")
+                )
+                Spacer(modifier = Modifier.height(20.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -691,14 +707,14 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f)
                     )
                     GlassDangerPillButton(
-                        text = "Yes, Wipe All Data",
+                        text = "Wipe All Data",
                         onClick = {
                             isWipingData = true
                             viewModel.wipeAllTestDataAndResetToZero(
                                 onSuccess = {
                                     isWipingData = false
                                     showWipeDataDialog = false
-                                    Toast.makeText(context, "System successfully reset to clean 0.00 state!", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "All app data wiped and reset to clean 0.00 state!", Toast.LENGTH_LONG).show()
                                 },
                                 onFailure = { err ->
                                     isWipingData = false
@@ -706,7 +722,7 @@ fun ProfileScreen(
                                 }
                             )
                         },
-                        enabled = !isWipingData,
+                        enabled = !isWipingData && isWipeConfirmed,
                         isLoading = isWipingData,
                         modifier = Modifier
                             .weight(1f)

@@ -14,6 +14,7 @@ const jobsRoutes = require('./jobs.routes');
 const integrityRoutes = require('./integrity.routes');
 const backupRoutes = require('./backup.routes');
 const healthRoutes = require('./health.routes');
+const adminRoutes = require('./admin.routes');
 
 // Legacy & Detailed Health Endpoint
 router.get('/health', (req, res, next) => {
@@ -34,6 +35,7 @@ router.use('/notifications', notificationsRoutes);
 router.use('/jobs', jobsRoutes);
 router.use('/integrity', integrityRoutes);
 router.use('/backup', backupRoutes);
+router.use('/admin', adminRoutes);
 router.use('/system/health', healthRoutes);
 
 module.exports = router;

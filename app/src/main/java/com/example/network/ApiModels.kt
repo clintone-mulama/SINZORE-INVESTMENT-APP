@@ -130,3 +130,20 @@ data class DashboardSummaryDto(
     @Json(name = "pendingLoans") val pendingLoans: Double? = 0.0,
     @Json(name = "registeredMembers") val registeredMembers: Int? = 0
 )
+
+@JsonClass(generateAdapter = true)
+data class RemoveUserRequest(
+    @Json(name = "targetUid") val targetUid: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AdminWipeRequest(
+    @Json(name = "confirmation") val confirmation: String = "WIPE",
+    @Json(name = "preserveCurrentAdmin") val preserveCurrentAdmin: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateNotificationRequest(
+    @Json(name = "title") val title: String,
+    @Json(name = "message") val message: String
+)

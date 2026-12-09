@@ -25,7 +25,8 @@ sealed interface LoansUiState {
         val currentUser: User,
         val config: GlobalConfig,
         val loans: List<Loan>,
-        val members: List<User> = emptyList()
+        val members: List<User> = emptyList(),
+        val removedUserIds: Set<String> = emptySet()
     ) : LoansUiState
     data class Error(val message: String) : LoansUiState
 }
@@ -59,6 +60,7 @@ class LoansViewModel(
     private var currentConfig: GlobalConfig = GlobalConfig()
     private var currentLoans: List<Loan> = emptyList()
     private var currentMembers: List<User> = emptyList()
+    private var removedUserIds: Set<String> = emptySet()
     private var isSyncActive = false
 
     init {
@@ -102,6 +104,12 @@ class LoansViewModel(
                 if (snapshot != null && snapshot.exists()) {
                     val user = snapshot.toObject(User::class.java)
                     if (user != null) {
+                        if (user.isRemovedUser) {
+                            firebaseAuth.signOut()
+                            cleanupListeners()
+                            _uiState.value = LoansUiState.Error("Your account has been removed by an Administrator.")
+                            return@addSnapshotListener
+                        }
                         currentUser = user
                         updateState()
                     } else {
@@ -168,7 +176,7 @@ class LoansViewModel(
                 }
             }
 
-        // 4. Sync Registered Members (for Treasurer Manual Loan creation and selector)
+        // 4. Sync Registered Members (active members for Manual Loan selector + removed IDs for labels)
         membersListenerRegistration = firestore.collection("users")
             .orderBy("fullName")
             .addSnapshotListener { snapshot, error ->
@@ -176,14 +184,22 @@ class LoansViewModel(
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
-                    val list = mutableListOf<User>()
+                    val activeList = mutableListOf<User>()
+                    val removedIds = mutableSetOf<String>()
                     for (doc in snapshot.documents) {
-                        val u = doc.toObject(User::class.java)
+                        val u = doc.toObject(User::class.java)?.let { parsed ->
+                            if (parsed.uid.isBlank()) parsed.copy(uid = doc.id) else parsed
+                        }
                         if (u != null) {
-                            list.add(u)
+                            if (u.isRemovedUser) {
+                                removedIds.add(u.uid)
+                            } else if (u.isActiveMember) {
+                                activeList.add(u)
+                            }
                         }
                     }
-                    currentMembers = list
+                    currentMembers = activeList
+                    removedUserIds = removedIds
                     updateState()
                 }
             }
@@ -196,7 +212,8 @@ class LoansViewModel(
                 currentUser = user,
                 config = currentConfig,
                 loans = currentLoans,
-                members = currentMembers
+                members = currentMembers,
+                removedUserIds = removedUserIds
             )
         }
     }

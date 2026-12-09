@@ -16,9 +16,18 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function isNotRemoved() {
+      return (!('isDeleted' in getUserData()) || getUserData().isDeleted != true) &&
+             (!('status' in getUserData()) || !(getUserData().status is string) ||
+              (getUserData().status.lower() != 'removed' &&
+               getUserData().status.lower() != 'deleted' &&
+               getUserData().status.lower() != 'disabled'));
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
         getUserData().role is string &&
         getUserData().role.lower() == 'admin';
     }
@@ -26,6 +35,7 @@ service cloud.firestore {
     function isTreasurer() {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
         getUserData().role is string &&
         getUserData().role.lower() == 'treasurer';
     }
@@ -40,11 +50,13 @@ service cloud.firestore {
       allow create: if isAdmin() || (
         isOwner(userId) &&
         (!('role' in request.resource.data) ||
-          (request.resource.data.role is string && request.resource.data.role.lower() == 'member'))
+          (request.resource.data.role is string && request.resource.data.role.lower() == 'member')) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false)
       );
       allow update: if isAdmin() || (
         isOwner(userId) &&
-        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role)
+        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted)
       );
       allow delete: if isAdmin();
     }
@@ -135,7 +147,7 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated();
-      allow update, delete: if isStaff();
+      allow update, delete: if isStaff() || (isAuthenticated() && resource.data.recipientId == request.auth.uid);
     }
 
     // --- MPESA TRANSACTIONS COLLECTION ---

@@ -71,6 +71,22 @@ interface ApiService {
     @POST("notifications/broadcast")
     suspend fun broadcastNotification(@Body request: BroadcastNotificationRequest): Response<ApiResponse<Any>>
 
+    @PUT("notifications/{id}")
+    suspend fun updateNotification(
+        @Path("id") id: String,
+        @Body request: UpdateNotificationRequest
+    ): Response<ApiResponse<Map<String, Any>>>
+
+    @DELETE("notifications/{id}")
+    suspend fun deleteNotification(@Path("id") id: String): Response<ApiResponse<Any>>
+
+    // --- Admin Actions ---
+    @POST("auth/remove-user")
+    suspend fun removeUser(@Body request: RemoveUserRequest): Response<ApiResponse<Map<String, Any>>>
+
+    @POST("admin/wipe")
+    suspend fun wipeAllAppData(@Body request: AdminWipeRequest): Response<ApiResponse<Map<String, Any>>>
+
     // --- Reports & Statements ---
     @GET("statements/my-statement")
     suspend fun getMyStatement(): Response<ApiResponse<Map<String, Any>>>

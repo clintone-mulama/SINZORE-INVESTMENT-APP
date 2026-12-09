@@ -213,6 +213,11 @@ class BackgroundJobSystem {
     }
 
     const membersSnap = await db.collection('users').get();
+    const activeMembersCount = membersSnap.docs.filter((doc) => {
+      const data = doc.data() || {};
+      const status = String(data.status || '').toUpperCase();
+      return data.isDeleted !== true && status !== 'REMOVED' && status !== 'DELETED';
+    }).length;
     const loansSnap = await db.collection('loans').get();
     const contribSnap = await db.collection('contributions').get();
 
@@ -229,7 +234,7 @@ class BackgroundJobSystem {
 
     const summaryRef = db.collection('summary').doc('statistics');
     await summaryRef.set({
-      totalMembers: membersSnap.size,
+      totalMembers: activeMembersCount,
       pendingLoans,
       approvedLoans,
       lastStatisticsVerification: Timestamp.now(),
@@ -237,7 +242,7 @@ class BackgroundJobSystem {
 
     return {
       verified: true,
-      totalMembers: membersSnap.size,
+      totalMembers: activeMembersCount,
       totalContributionsCalculated: totalContrib,
       pendingLoansCount: pendingLoans,
       approvedLoansCount: approvedLoans,

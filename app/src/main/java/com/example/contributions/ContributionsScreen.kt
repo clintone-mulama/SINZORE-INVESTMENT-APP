@@ -64,9 +64,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CompactGlassSearchBar
+import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.tactilePopAnimation
 import com.example.models.Contribution
 import com.example.ui.theme.FintechBlue
@@ -227,6 +229,7 @@ fun ContributionsScreen(
                 is ContributionsUiState.Success -> {
                     ContributionsLogList(
                         contributions = state.contributions,
+                        removedUserIds = state.removedUserIds,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -254,6 +257,7 @@ private fun extractInitials(name: String): String {
 @Composable
 fun ContributionsLogList(
     contributions: List<Contribution>,
+    removedUserIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -485,7 +489,9 @@ fun ContributionsLogList(
                             item.id.ifBlank { "${item.effectiveTimeMs()}_${item.amount}_${item.userName}" }
                         }
                     ) { index, item ->
-                        ContributionRowItem(item)
+                        val contributorId = item.userId.ifBlank { item.contributorUid }
+                        val isRemoved = contributorId.isNotBlank() && contributorId in removedUserIds
+                        ContributionRowItem(item = item, isRemovedUser = isRemoved)
                         if (index < dayItems.lastIndex) {
                             HorizontalDivider(
                                 color = GlassBorder.copy(alpha = 0.4f),
@@ -502,7 +508,7 @@ fun ContributionsLogList(
 }
 
 @Composable
-fun ContributionRowItem(item: Contribution) {
+fun ContributionRowItem(item: Contribution, isRemovedUser: Boolean = false) {
     val displayName = item.userName.ifBlank { item.contributorFullName }.ifBlank { "Member" }
     val initials = extractInitials(displayName)
 
@@ -551,16 +557,28 @@ fun ContributionRowItem(item: Contribution) {
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,

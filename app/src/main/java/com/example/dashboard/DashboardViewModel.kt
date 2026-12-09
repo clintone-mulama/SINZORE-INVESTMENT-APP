@@ -106,6 +106,9 @@ class DashboardViewModel(
     private val _members = MutableStateFlow<List<User>>(emptyList())
     val members: StateFlow<List<User>> = _members.asStateFlow()
 
+    private val _removedUserIds = MutableStateFlow<Set<String>>(emptySet())
+    val removedUserIds: StateFlow<Set<String>> = _removedUserIds.asStateFlow()
+
     private val _pendingLoans = MutableStateFlow<List<com.example.models.Loan>>(emptyList())
     val pendingLoans: StateFlow<List<com.example.models.Loan>> = _pendingLoans.asStateFlow()
 
@@ -157,6 +160,7 @@ class DashboardViewModel(
 
     private var currentUser: User? = null
     private var currentConfig: GlobalConfig? = null
+    private var membersLoaded = false
     private var isSyncActive = false
 
     init {
@@ -217,6 +221,13 @@ class DashboardViewModel(
             .addOnSuccessListener { snapshot ->
                 val user = snapshot?.toObject(User::class.java)
                 if (user != null) {
+                    if (user.isRemovedUser) {
+                        viewModelScope.launch { preferencesManager.clearSession() }
+                        firebaseAuth.signOut()
+                        cleanupListeners()
+                        _uiState.value = DashboardUiState.Error("Your account has been removed by an Administrator.")
+                        return@addOnSuccessListener
+                    }
                     currentUser = user
                     updateSuccessState()
                 }
@@ -253,29 +264,65 @@ class DashboardViewModel(
     }
 
     fun wipeAllTestDataAndResetToZero(onSuccess: (() -> Unit)? = null, onFailure: ((String) -> Unit)? = null) {
-        val user = currentUser ?: return
-        if (!user.role.equals("Admin", ignoreCase = true) && !user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure?.invoke("Only Admins or Treasurers can reset system data.")
+        val user = currentUser ?: run {
+            onFailure?.invoke("User profile is not loaded.")
+            return
+        }
+        if (!user.role.equals("Admin", ignoreCase = true)) {
+            onFailure?.invoke("Permission denied. Only an Administrator can wipe all app data.")
             return
         }
 
         viewModelScope.launch {
             try {
-                resetGlobalConfigToZero()
-
-                val collectionsToClean = listOf("contributions", "loans", "ledger", "activities", "notifications")
-                for (collName in collectionsToClean) {
-                    val docs = firestore.collection(collName).get().await()
-                    for (doc in docs.documents) {
-                        doc.reference.delete().await()
-                    }
+                val response = com.example.network.ApiClient.apiService.wipeAllAppData(
+                    com.example.network.AdminWipeRequest(
+                        confirmation = "WIPE",
+                        preserveCurrentAdmin = true
+                    )
+                )
+                if (response.isSuccessful) {
+                    val activeAdminCount = 1
+                    currentConfig = GlobalConfig(
+                        totalBalance = 0.0,
+                        totalExpectedBalance = 0.0,
+                        activeLoans = 0.0,
+                        numActiveLoans = 0,
+                        numPendingLoans = 0,
+                        totalContributions = 0.0,
+                        pendingLoans = 0.0,
+                        registeredMembers = activeAdminCount,
+                        lastUpdated = System.currentTimeMillis()
+                    )
+                    _pendingLoans.value = emptyList()
+                    _activeLoans.value = emptyList()
+                    _contributions.value = emptyList()
+                    _notifications.value = emptyList()
+                    _userActivities.value = emptyList()
+                    _treasuryActivities.value = emptyList()
+                    _removedUserIds.value = emptySet()
+                    updateSuccessState()
+                    refreshTreasuryState()
+                    onSuccess?.invoke()
+                } else {
+                    val msg = parseApiErrorMessage(response.errorBody()?.string(), "Failed to wipe app data (${response.code()})")
+                    onFailure?.invoke(msg)
                 }
-
-                updateSuccessState()
-                onSuccess?.invoke()
             } catch (e: Exception) {
                 onFailure?.invoke(e.localizedMessage ?: "Failed to reset system data")
             }
+        }
+    }
+
+    private fun parseApiErrorMessage(rawErrorBody: String?, fallback: String): String {
+        if (rawErrorBody.isNullOrBlank()) return fallback
+        return try {
+            val json = org.json.JSONObject(rawErrorBody)
+            json.optString("message").takeIf { it.isNotBlank() }
+                ?: json.optString("error").takeIf { it.isNotBlank() }
+                ?: fallback
+        } catch (_: Exception) {
+            fallback
         }
     }
 
@@ -307,8 +354,15 @@ class DashboardViewModel(
                 if (snapshot != null && snapshot.exists()) {
                     val user = snapshot.toObject(User::class.java)
                     if (user != null) {
+                        if (user.isRemovedUser) {
+                            viewModelScope.launch { preferencesManager.clearSession() }
+                            firebaseAuth.signOut()
+                            cleanupListeners()
+                            _uiState.value = DashboardUiState.Error("Your account has been removed by an Administrator.")
+                            return@addSnapshotListener
+                        }
                         currentUser = user
-                        
+
                         // Async update local DataStore session to keep everything synchronized
                         viewModelScope.launch {
                             preferencesManager.saveSession(
@@ -368,19 +422,29 @@ class DashboardViewModel(
                 }
             }
 
-        // 4. Real-time Registered Members sync (for Treasurer selection)
+        // 4. Real-time Registered Members sync (active members for directory & dropdowns + removed IDs for history labels)
         membersListenerRegistration = firestore.collection("users")
             .orderBy("fullName")
             .addSnapshotListener { snapshot, error ->
                 if (error == null && snapshot != null) {
-                    val list = mutableListOf<User>()
+                    val activeList = mutableListOf<User>()
+                    val removedIds = mutableSetOf<String>()
                     for (doc in snapshot.documents) {
-                        val u = doc.toObject(User::class.java)
+                        val u = doc.toObject(User::class.java)?.let { parsed ->
+                            if (parsed.uid.isBlank()) parsed.copy(uid = doc.id) else parsed
+                        }
                         if (u != null) {
-                            list.add(u)
+                            if (u.isRemovedUser) {
+                                removedIds.add(u.uid)
+                            } else if (u.isActiveMember) {
+                                activeList.add(u)
+                            }
                         }
                     }
-                    _members.value = list
+                    membersLoaded = true
+                    _members.value = activeList
+                    _removedUserIds.value = removedIds
+                    updateSuccessState()
                 }
             }
 
@@ -505,7 +569,7 @@ class DashboardViewModel(
                 numActiveLoans = numActiveLoansCount,
                 numPendingLoans = numPendingLoansCount,
                 pendingLoans = pendingLoansAmount,
-                registeredMembers = if (memberCount > 0) memberCount else config.registeredMembers,
+                registeredMembers = if (membersLoaded) memberCount else config.registeredMembers,
                 totalExpectedBalance = authoritativeTotalBalance + activeLoansAmount
             )
             _uiState.value = DashboardUiState.Success(user, updatedConfig)
@@ -1744,9 +1808,17 @@ class DashboardViewModel(
         val now = Date()
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
 
-        firestore.collection("users").document(member.uid)
-            .delete()
-            .addOnSuccessListener {
+        viewModelScope.launch {
+            try {
+                val response = com.example.network.ApiClient.apiService.removeUser(
+                    com.example.network.RemoveUserRequest(targetUid = member.uid)
+                )
+                if (!response.isSuccessful) {
+                    val err = parseApiErrorMessage(response.errorBody()?.string(), "Failed to remove member (${response.code()}).")
+                    onFailure(err)
+                    return@launch
+                }
+
                 addNotification(
                     title = "Member Removed",
                     message = "Admin ${user.fullName} permanently removed member ${member.fullName} from the group.",
@@ -1760,20 +1832,20 @@ class DashboardViewModel(
                     userName = user.fullName,
                     activityType = "Member Removed",
                     amount = 0.0,
-                    details = "Admin ${user.fullName} permanently removed member ${member.fullName} (${member.email}) from the system.",
+                    details = "Admin ${user.fullName} permanently removed member ${member.fullName} from the system.",
                     timestamp = System.currentTimeMillis(),
                     dateStr = exactDateStr,
                     isTreasuryAction = true,
                     serverTimestamp = null
                 )
-                firestore.collection("activities").document(treasuryActivityDocRef.id).set(treasuryActivity)
-                    .addOnCompleteListener {
-                        onSuccess()
-                    }
-            }
-            .addOnFailureListener { e ->
+                runCatching {
+                    firestore.collection("activities").document(treasuryActivityDocRef.id).set(treasuryActivity).await()
+                }
+                onSuccess()
+            } catch (e: Exception) {
                 onFailure(e.localizedMessage ?: "Failed to remove member.")
             }
+        }
     }
 
     fun changeMemberRole(member: com.example.models.User, newRole: String, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
@@ -1934,7 +2006,7 @@ class DashboardViewModel(
             }
     }
 
-    fun deleteAnnouncement(
+    fun deleteNotification(
         notificationId: String,
         onSuccess: () -> Unit,
         onFailure: (String) -> Unit
@@ -1944,11 +2016,11 @@ class DashboardViewModel(
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Admins can delete group announcements.")
+            onFailure("Permission denied. Only Admins can delete notifications.")
             return
         }
         if (notificationId.isBlank()) {
-            onFailure("Invalid announcement identifier.")
+            onFailure("Invalid notification identifier.")
             return
         }
 
@@ -1956,25 +2028,29 @@ class DashboardViewModel(
         docRef.get()
             .addOnSuccessListener { snapshot ->
                 if (!snapshot.exists()) {
-                    onFailure("Announcement no longer exists.")
-                    return@addOnSuccessListener
-                }
-                val docType = snapshot.getString("type") ?: ""
-                if (!docType.equals("announcement", ignoreCase = true)) {
-                    onFailure("System notifications cannot be deleted.")
+                    onFailure("Notification no longer exists.")
                     return@addOnSuccessListener
                 }
                 docRef.delete()
                     .addOnSuccessListener {
+                        notifiedIds.remove(notificationId)
                         onSuccess()
                     }
                     .addOnFailureListener { e ->
-                        onFailure(e.localizedMessage ?: "Failed to delete announcement.")
+                        onFailure(e.localizedMessage ?: "Failed to delete notification.")
                     }
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
+                onFailure(e.localizedMessage ?: "Failed to verify notification.")
             }
+    }
+
+    fun deleteAnnouncement(
+        notificationId: String,
+        onSuccess: () -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        deleteNotification(notificationId, onSuccess, onFailure)
     }
 
     fun updateProfile(

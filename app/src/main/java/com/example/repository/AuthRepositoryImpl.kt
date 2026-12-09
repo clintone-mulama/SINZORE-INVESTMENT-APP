@@ -22,39 +22,7 @@ class AuthRepositoryImpl @Inject constructor(
         password: CharSequence
     ): Result<User> {
         return try {
-            // 1. Verify ID Number is unique in Firestore (with timeout to prevent infinite loading)
-            val idQuery = try {
-                withTimeout(8000L) {
-                    firestore.collection("users")
-                        .whereEqualTo("idNumber", idNumber)
-                        .get()
-                        .await()
-                }
-            } catch (ex: Exception) {
-                return Result.failure(Exception("National ID validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please make sure your Firestore Database is initialized and active in your Firebase Console, and that your phone has an active internet connection."))
-            }
-
-            if (!idQuery.isEmpty) {
-                return Result.failure(Exception("National ID Number is already in use by another account."))
-            }
-
-            // 2. Verify Phone Number is unique in Firestore
-            val phoneQuery = try {
-                withTimeout(8000L) {
-                    firestore.collection("users")
-                        .whereEqualTo("phoneNumber", phoneNumber)
-                        .get()
-                        .await()
-                }
-            } catch (ex: Exception) {
-                return Result.failure(Exception("Phone number validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please make sure your Firestore Database is initialized and active in your Firebase Console, and that your phone has an active internet connection."))
-            }
-
-            if (!phoneQuery.isEmpty) {
-                return Result.failure(Exception("Phone Number is already in use by another account."))
-            }
-
-            // 3. Create Firebase Authentication Account
+            // 1. Create Firebase Authentication Account first so Firestore uniqueness checks run authenticated
             val authResult = try {
                 withTimeout(10000L) {
                     firebaseAuth.createUserWithEmailAndPassword(email, password.toString()).await()
@@ -63,6 +31,50 @@ class AuthRepositoryImpl @Inject constructor(
                 return Result.failure(Exception("Authentication failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and verify that 'Email/Password' is enabled in the 'Sign-in method' tab under Authentication in your Firebase Console."))
             }
             val firebaseUser = authResult.user ?: return Result.failure(Exception("Registration failed: Account creation failed."))
+
+            // 2. Verify ID Number is not held by another active (non-removed) user
+            val idQuery = try {
+                withTimeout(8000L) {
+                    firestore.collection("users")
+                        .whereEqualTo("idNumber", idNumber)
+                        .get()
+                        .await()
+                }
+            } catch (ex: Exception) {
+                runCatching { firebaseUser.delete().await() }
+                return Result.failure(Exception("National ID validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and try again."))
+            }
+
+            val idUsedByActiveUser = idQuery.documents.any { doc ->
+                val existing = doc.toObject(User::class.java)
+                doc.id != firebaseUser.uid && existing?.isRemovedUser != true
+            }
+            if (idUsedByActiveUser) {
+                runCatching { firebaseUser.delete().await() }
+                return Result.failure(Exception("National ID Number is already in use by another account."))
+            }
+
+            // 3. Verify Phone Number is not held by another active (non-removed) user
+            val phoneQuery = try {
+                withTimeout(8000L) {
+                    firestore.collection("users")
+                        .whereEqualTo("phoneNumber", phoneNumber)
+                        .get()
+                        .await()
+                }
+            } catch (ex: Exception) {
+                runCatching { firebaseUser.delete().await() }
+                return Result.failure(Exception("Phone number validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and try again."))
+            }
+
+            val phoneUsedByActiveUser = phoneQuery.documents.any { doc ->
+                val existing = doc.toObject(User::class.java)
+                doc.id != firebaseUser.uid && existing?.isRemovedUser != true
+            }
+            if (phoneUsedByActiveUser) {
+                runCatching { firebaseUser.delete().await() }
+                return Result.failure(Exception("Phone Number is already in use by another account."))
+            }
 
             // 4. Create Firestore Document
             val user = User(
@@ -73,6 +85,7 @@ class AuthRepositoryImpl @Inject constructor(
                 email = email,
                 role = "Member", // Default role
                 status = "Active",
+                isDeleted = false,
                 createdAt = System.currentTimeMillis(),
                 lastLogin = System.currentTimeMillis()
             )
@@ -84,7 +97,7 @@ class AuthRepositoryImpl @Inject constructor(
                         .set(user)
                         .await()
                 }
-                
+
                 // Create a shared notification for the new member
                 val notifId = firestore.collection("notifications").document().id
                 val notif = com.example.models.AppNotification(
@@ -134,10 +147,19 @@ class AuthRepositoryImpl @Inject constructor(
             }
 
             if (!userDoc.exists()) {
+                firebaseAuth.signOut()
                 return Result.failure(Exception("User record not found in the database."))
             }
 
-            val user = userDoc.toObject(User::class.java) ?: return Result.failure(Exception("Failed to decode user profile."))
+            val user = userDoc.toObject(User::class.java) ?: run {
+                firebaseAuth.signOut()
+                return Result.failure(Exception("Failed to decode user profile."))
+            }
+
+            if (user.isRemovedUser) {
+                firebaseAuth.signOut()
+                return Result.failure(Exception("This account has been removed by an Administrator. Please register a new account if you wish to rejoin."))
+            }
 
             // 3. Update lastLogin timestamp in Firestore
             val updatedUser = user.copy(lastLogin = System.currentTimeMillis())
@@ -187,7 +209,8 @@ class AuthRepositoryImpl @Inject constructor(
                     .get()
                     .await()
             }
-            userDoc.toObject(User::class.java)
+            val user = userDoc.toObject(User::class.java)
+            if (user == null || user.isRemovedUser) null else user
         } catch (e: Exception) {
             null
         }

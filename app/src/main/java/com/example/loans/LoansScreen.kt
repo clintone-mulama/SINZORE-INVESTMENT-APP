@@ -30,11 +30,13 @@ import androidx.compose.ui.window.Dialog
 import com.example.common.components.AnimatedGlassProgressBar
 import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CurrencyFormatter
+import com.example.common.components.GlassBadgeTone
 import com.example.common.components.GlassDangerPillButton
 import com.example.common.components.GlassModalCard
 import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSecondaryPillButton
 import com.example.common.components.GlassSlabCard
+import com.example.common.components.GlassStatusBadge
 import com.example.common.components.glassOutlinedTextFieldColors
 import com.example.models.Loan
 import com.example.models.User
@@ -264,6 +266,7 @@ fun LoansScreen(
                         LoansListContent(
                             currentUser = state.currentUser,
                             loans = state.loans,
+                            removedUserIds = state.removedUserIds,
                             onApprove = { loanToApprove = it },
                             onDenyPrompt = { loanToDeny = it },
                             onRepayClick = { loanForRepayment = it }
@@ -399,6 +402,7 @@ fun LoansScreen(
 fun LoansListContent(
     currentUser: User,
     loans: List<Loan>,
+    removedUserIds: Set<String> = emptySet(),
     onApprove: (Loan) -> Unit,
     onDenyPrompt: (Loan) -> Unit,
     onRepayClick: (Loan) -> Unit
@@ -468,9 +472,11 @@ fun LoansListContent(
                     )
                 }
                 itemsIndexed(dayLoans, key = { _, item -> item.id }) { index, loan ->
+                    val isRemoved = loan.effectiveApplicantId.isNotBlank() && loan.effectiveApplicantId in removedUserIds
                     LoanItemCard(
                         currentUser = currentUser,
                         loan = loan,
+                        isRemovedUser = isRemoved,
                         isExpanded = expandedLoanId == loan.id,
                         onToggleExpand = {
                             expandedLoanId = if (expandedLoanId == loan.id) null else loan.id
@@ -496,6 +502,7 @@ fun LoansListContent(
 fun LoanItemCard(
     currentUser: User,
     loan: Loan,
+    isRemovedUser: Boolean = false,
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     onApprove: () -> Unit,
@@ -582,16 +589,28 @@ fun LoanItemCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = PrimaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isRemovedUser) {
+                        GlassStatusBadge(
+                            text = "Removed User",
+                            tone = GlassBadgeTone.CORAL
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitleText,

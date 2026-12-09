@@ -128,7 +128,53 @@ class NotificationService {
   }
 
   /**
-   * Delete a notification
+   * Fetch a single notification by ID
+   */
+  async getNotificationById(notificationId) {
+    if (!notificationId) return null;
+    if (initialized && db) {
+      const doc = await db.collection('notifications').doc(notificationId).get();
+      return doc.exists ? { id: doc.id, ...doc.data() } : null;
+    }
+    return inMemoryNotifications.get(notificationId) || null;
+  }
+
+  /**
+   * Update notification content cleanly in Firestore or in-memory store
+   */
+  async updateNotification(notificationId, { title, message, updatedBy }) {
+    const updates = {
+      edited: true,
+      editedAt: Date.now(),
+      updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
+    };
+    if (typeof title === 'string' && title.trim().length > 0) {
+      updates.title = title.trim();
+    }
+    if (typeof message === 'string' && message.trim().length > 0) {
+      updates.message = message.trim();
+    }
+    if (updatedBy) {
+      updates.updatedBy = updatedBy;
+    }
+
+    if (initialized && db) {
+      const docRef = db.collection('notifications').doc(notificationId);
+      const existing = await docRef.get();
+      if (!existing.exists) return null;
+      await docRef.update(updates);
+      return { id: existing.id, ...existing.data(), ...updates };
+    }
+
+    const existing = inMemoryNotifications.get(notificationId);
+    if (!existing) return null;
+    const updated = { ...existing, ...updates };
+    inMemoryNotifications.set(notificationId, updated);
+    return updated;
+  }
+
+  /**
+   * Delete a notification permanently
    */
   async deleteNotification(notificationId) {
     if (initialized && db) {
@@ -137,6 +183,13 @@ class NotificationService {
       inMemoryNotifications.delete(notificationId);
     }
     return { success: true, notificationId };
+  }
+
+  /**
+   * Clear in-memory notifications cache (used during full data wipe)
+   */
+  clearInMemoryNotifications() {
+    inMemoryNotifications.clear();
   }
 }
 

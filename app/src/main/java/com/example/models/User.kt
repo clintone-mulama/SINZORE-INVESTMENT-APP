@@ -1,6 +1,7 @@
 package com.example.models
 
 import com.google.firebase.firestore.Exclude
+import com.google.firebase.firestore.PropertyName
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -14,13 +15,28 @@ data class User(
     val fullName: String = "",
     val idNumber: String = "",
     val phoneNumber: String = "",
+    val phone: String = "",
     val email: String = "",
     val role: String = "Member", // "Member", "Treasurer", "Admin"
     val status: String = "Active",
+    @get:PropertyName("isDeleted")
+    @PropertyName("isDeleted")
+    val isDeleted: Boolean = false,
+    val deletedAt: Any? = null,
     val createdAt: Any? = System.currentTimeMillis(),
     val lastLogin: Any? = System.currentTimeMillis(),
     val lastProfileUpdate: Any? = 0L
 ) {
+    @get:Exclude
+    val isRemovedUser: Boolean
+        get() = isDeleted ||
+            status.equals("REMOVED", ignoreCase = true) ||
+            status.equals("DELETED", ignoreCase = true)
+
+    @get:Exclude
+    val isActiveMember: Boolean
+        get() = !isRemovedUser && !status.equals("DISABLED", ignoreCase = true)
+
     @get:Exclude
     val createdAtLong: Long
         get() = resolveUserTimestampMs(createdAt)
