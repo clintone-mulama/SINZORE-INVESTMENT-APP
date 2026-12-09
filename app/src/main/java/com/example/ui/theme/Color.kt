@@ -45,3 +45,37 @@ val SubtleGoldBorder = Color(0x47F4B343) // #F4B343 at ~28% alpha
 val InstitutionalTeal = Color(0xFF16C79A)
 val InstitutionalPurple = Color(0xFF9670E8)
 
+// Institutional Token Aliases (shared across Theme.kt & common/components)
+val InstitutionalBgMain = MidnightBackground
+val InstitutionalBgSecondary = SurfaceContainerLow
+val InstitutionalBgElevated = SurfaceContainerHighest
+val InstitutionalCardPrimary = SurfaceContainer
+val InstitutionalCardSecondary = SurfaceContainerHigh
+val InstitutionalCardAlt = SurfaceContainerHighest
+val InstitutionalChevronBg = SurfaceContainerHighest
+val InstitutionalBlue = FintechBlue
+val InstitutionalBlueDeep = Color(0xFF1A3A63)
+val InstitutionalBlueTintBg = FintechBlueContainer
+val InstitutionalBorderStrong = HeroBlueBorder
+val InstitutionalBorderSubtle = GlassBorder
+val InstitutionalCoral = SoftCoral
+val InstitutionalCoralContainer = SoftCoralContainer
+val InstitutionalGoldContainer = WarmAmberContainer
+val InstitutionalGoldSecondary = WarmAmber
+val InstitutionalTealContainer = Color(0xFF0B2A23)
+val InstitutionalPurpleContainer = Color(0xFF221A38)
+val InstitutionalNeutralGrey = MutedText
+val InstitutionalTextPrimary = PrimaryText
+val InstitutionalTextSecondary = SecondaryText
+val InstitutionalTextMuted = MutedText
+
+object InstitutionalRadius {
+    val chip = androidx.compose.ui.unit.Dp(8f)
+    val button = androidx.compose.ui.unit.Dp(12f)
+    val input = androidx.compose.ui.unit.Dp(12f)
+    val card = androidx.compose.ui.unit.Dp(16f)
+    val heroCard = androidx.compose.ui.unit.Dp(24f)
+    val modal = androidx.compose.ui.unit.Dp(24f)
+    val navTop = androidx.compose.ui.unit.Dp(20f)
+}
+

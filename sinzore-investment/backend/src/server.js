@@ -72,6 +72,7 @@ if (require.main === module) {
   const shutdown = () => {
     logger.info('Shutting down backend server gracefully...');
     jobsService.stopScheduler();
+    darajaClient.stopProactiveRefresh();
     server.close(() => {
       logger.info('Backend server process terminated cleanly.');
       process.exit(0);

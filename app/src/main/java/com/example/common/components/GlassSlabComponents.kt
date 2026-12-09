@@ -250,7 +250,7 @@ fun Modifier.sculptedGlassSlab(
     isCircle: Boolean = false,
     isPressed: Boolean = false,
     leftAccentColor: Color? = null,
-    leftAccentWidth: Dp = 5.dp
+    leftAccentWidth: Dp = 3.dp
 ): Modifier {
     val shape: Shape = if (isCircle) CircleShape else RoundedCornerShape(cornerRadius)
     val effectiveElevation = if (isPressed) elevation + 3.dp else elevation
@@ -268,19 +268,12 @@ fun Modifier.sculptedGlassSlab(
             drawContent()
 
             if (leftAccentColor != null && !isCircle) {
-                val accentPx = leftAccentWidth.toPx().coerceAtLeast(2f)
-                val glowWidth = (accentPx * 2.8f).coerceAtMost(size.width * 0.18f)
+                val accentPx = leftAccentWidth.coerceIn(1.dp, 3.dp).toPx()
+                val outerStrokePx = 1.dp.toPx()
                 drawRect(
-                    brush = Brush.horizontalGradient(
-                        0.0f to leftAccentColor.copy(alpha = 0.92f),
-                        0.32f to leftAccentColor.copy(alpha = 0.78f),
-                        0.62f to leftAccentColor.copy(alpha = 0.16f),
-                        1.0f to Color.Transparent,
-                        startX = 0f,
-                        endX = glowWidth
-                    ),
-                    topLeft = Offset.Zero,
-                    size = Size(glowWidth, size.height)
+                    color = leftAccentColor,
+                    topLeft = Offset(outerStrokePx, 0f),
+                    size = Size(accentPx, size.height)
                 )
             }
 
@@ -365,7 +358,7 @@ fun Modifier.sculptedHeroSlab(
     isCircle: Boolean = false,
     isPressed: Boolean = false,
     leftAccentColor: Color? = null,
-    leftAccentWidth: Dp = 10.dp
+    leftAccentWidth: Dp = 3.dp
 ): Modifier = sculptedGlassSlab(
     cornerRadius = cornerRadius,
     containerColor = containerColor,
@@ -441,7 +434,7 @@ fun GlassSlabCard(
     enableTouchAnimation: Boolean = true,
     pressedScale: Float = 1.04f,
     leftAccentColor: Color? = null,
-    leftAccentWidth: Dp = 4.dp,
+    leftAccentWidth: Dp = 3.dp,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -524,7 +517,7 @@ fun HeroTreasuryCard(
     enableTouchAnimation: Boolean = true,
     borderColor: Color = HeroBlueBorder,
     leftAccentColor: Color? = null,
-    leftAccentWidth: Dp = 10.dp,
+    leftAccentWidth: Dp = 3.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isTouchActive by remember { mutableStateOf(false) }

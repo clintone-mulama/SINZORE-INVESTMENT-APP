@@ -469,8 +469,6 @@ fun ProfileScreen(
                                 containerColor = SurfaceContainer,
                                 borderColor = SubtleGoldBorder,
                                 cornerRadius = 16.dp,
-                                leftAccentColor = InstitutionalGold,
-                                leftAccentWidth = 3.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -772,8 +770,6 @@ fun ProfileStatCard(
         borderColor = if (isGoldStat) InstitutionalGoldBorder else AccentBlueBorder,
         cornerRadius = 16.dp,
         elevation = 6.dp,
-        leftAccentColor = if (isGoldStat) InstitutionalGold else null,
-        leftAccentWidth = 3.dp,
         modifier = modifier
     ) {
         Column(

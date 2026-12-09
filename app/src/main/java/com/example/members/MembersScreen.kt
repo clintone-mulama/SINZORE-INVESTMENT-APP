@@ -134,8 +134,6 @@ fun MembersScreen(
                 val activeCount = members.size
                 HeroTreasuryCard(
                     borderColor = HeroBlueBorder,
-                    leftAccentColor = InstitutionalGold,
-                    leftAccentWidth = 8.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("members_count_banner")
@@ -235,8 +233,6 @@ fun MembersScreen(
                                 borderColor = if (member.role == "Admin" || member.role == "Treasurer") InstitutionalGoldBorder else SubtleGoldBorder,
                                 cornerRadius = 16.dp,
                                 elevation = 4.dp,
-                                leftAccentColor = if (member.role == "Admin" || member.role == "Treasurer") InstitutionalGold else null,
-                                leftAccentWidth = 3.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("member_card_${member.uid}")

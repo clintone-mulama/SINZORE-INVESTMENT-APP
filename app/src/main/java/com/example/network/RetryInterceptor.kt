@@ -14,9 +14,12 @@ class RetryInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        // Never blindly retry non-idempotent STK Push initiation requests
-        if (request.method.equals("POST", ignoreCase = true) &&
-            request.url.encodedPath.endsWith("mpesa/stkpush")
+        // Never blindly retry non-idempotent STK Push initiation requests or fire-and-forget warm-up pings
+        if ((request.method.equals("POST", ignoreCase = true) &&
+                request.url.encodedPath.endsWith("mpesa/stkpush")) ||
+            (request.method.equals("GET", ignoreCase = true) &&
+                request.url.encodedPath.endsWith("health") &&
+                request.url.queryParameter("warmup") == "1")
         ) {
             return chain.proceed(request)
         }

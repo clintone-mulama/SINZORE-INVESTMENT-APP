@@ -7,11 +7,58 @@ import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
 /**
- * OkHttp Interceptor providing automatic Firebase ID Token attachment and token refresh handling.
+ * OkHttp Interceptor providing automatic Firebase ID Token caching, pre-warming, and 401 refresh handling.
  */
 class AuthInterceptor(
     private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : Interceptor {
+
+    private data class CachedAuthToken(
+        val uid: String,
+        val token: String,
+        val expiresAtMillis: Long
+    )
+
+    @Volatile
+    private var cachedAuthToken: CachedAuthToken? = null
+
+    private fun toExpiryMillis(expirationTimestamp: Long): Long {
+        if (expirationTimestamp <= 0L) {
+            return System.currentTimeMillis() + 45 * 60 * 1000L
+        }
+        return if (expirationTimestamp < 10_000_000_000L) {
+            expirationTimestamp * 1000L
+        } else {
+            expirationTimestamp
+        }
+    }
+
+    private fun getValidCachedToken(uid: String): String? {
+        val cached = cachedAuthToken ?: return null
+        return if (cached.uid == uid && System.currentTimeMillis() < cached.expiresAtMillis - 120_000L) {
+            cached.token
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Non-blocking token warm-up called on Dashboard load or payment dialog open.
+     */
+    fun preWarmToken() {
+        val currentUser = firebaseAuth.currentUser ?: return
+        if (getValidCachedToken(currentUser.uid) != null) return
+        currentUser.getIdToken(false).addOnSuccessListener { result ->
+            val token = result?.token
+            if (!token.isNullOrEmpty()) {
+                cachedAuthToken = CachedAuthToken(
+                    uid = currentUser.uid,
+                    token = token,
+                    expiresAtMillis = toExpiryMillis(result.expirationTimestamp)
+                )
+            }
+        }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
@@ -19,12 +66,22 @@ class AuthInterceptor(
 
         var token: String? = null
         if (currentUser != null) {
-            try {
-                val task = currentUser.getIdToken(false)
-                val tokenResult = Tasks.await(task, 10, TimeUnit.SECONDS)
-                token = tokenResult?.token
-            } catch (e: Exception) {
-                // Ignore transient token fetch errors
+            token = getValidCachedToken(currentUser.uid)
+            if (token == null) {
+                try {
+                    val task = currentUser.getIdToken(false)
+                    val tokenResult = Tasks.await(task, 10, TimeUnit.SECONDS)
+                    token = tokenResult?.token
+                    if (!token.isNullOrEmpty()) {
+                        cachedAuthToken = CachedAuthToken(
+                            uid = currentUser.uid,
+                            token = token,
+                            expiresAtMillis = toExpiryMillis(tokenResult.expirationTimestamp)
+                        )
+                    }
+                } catch (_: Exception) {
+                    // Ignore transient token fetch errors
+                }
             }
         }
 
@@ -37,18 +94,24 @@ class AuthInterceptor(
 
         // Handle 401 Unauthorized by forcing a token refresh and retrying once
         if (response.code == 401 && currentUser != null) {
+            cachedAuthToken = null
             response.close()
             try {
                 val refreshTask = currentUser.getIdToken(true)
                 val refreshTokenResult = Tasks.await(refreshTask, 10, TimeUnit.SECONDS)
                 val refreshedToken = refreshTokenResult?.token
                 if (!refreshedToken.isNullOrEmpty()) {
+                    cachedAuthToken = CachedAuthToken(
+                        uid = currentUser.uid,
+                        token = refreshedToken,
+                        expiresAtMillis = toExpiryMillis(refreshTokenResult.expirationTimestamp)
+                    )
                     val retryRequest = originalRequest.newBuilder()
                         .header("Authorization", "Bearer $refreshedToken")
                         .build()
                     response = chain.proceed(retryRequest)
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Refresh failed
             }
         }

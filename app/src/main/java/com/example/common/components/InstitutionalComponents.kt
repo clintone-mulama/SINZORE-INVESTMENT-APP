@@ -376,15 +376,6 @@ fun TreasuryBalanceCard(
             .border(1.dp, InstitutionalBorderStrong, RoundedCornerShape(InstitutionalRadius.heroCard))
             .testTag(testTag)
     ) {
-        // Left solid gold institutional accent bar
-        Box(
-            modifier = Modifier
-                .width(6.dp)
-                .matchParentSize()
-                .align(Alignment.CenterStart)
-                .background(InstitutionalGold)
-        )
-
         // Subtle classical bank silhouette watermark on right
         Image(
             painter = painterResource(id = R.drawable.ic_fin_bank_watermark),

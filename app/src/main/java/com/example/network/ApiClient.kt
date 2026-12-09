@@ -3,6 +3,9 @@ package com.example.network
 import com.example.BuildConfig
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -12,12 +15,18 @@ import java.util.concurrent.TimeUnit
 object ApiClient {
 
     private const val DEFAULT_BASE_URL = "https://sinzore-backend-v2.onrender.com/api/"
+    private const val WARMUP_COOLDOWN_MS = 30_000L
 
     @Volatile
     private var currentBaseUrl: String = DEFAULT_BASE_URL
 
     @Volatile
     private var retrofitInstance: Retrofit? = null
+
+    @Volatile
+    private var lastWarmUpAtMs: Long = 0L
+
+    private val authInterceptor = AuthInterceptor()
 
     fun setBaseUrl(url: String) {
         val formattedUrl = if (url.endsWith("/")) url else "$url/"
@@ -46,7 +55,8 @@ object ApiClient {
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .addInterceptor(AuthInterceptor())
+            .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
+            .addInterceptor(authInterceptor)
             .addInterceptor(RetryInterceptor(maxRetries = 3, initialDelayMs = 500L))
             .addInterceptor(loggingInterceptor)
             .build()
@@ -64,4 +74,22 @@ object ApiClient {
                     .create(ApiService::class.java)
             }
         }
+
+    /**
+     * Best-effort non-blocking pre-warm for Firebase ID token, HTTPS keep-alive socket,
+     * backend instance wake-up, and Daraja OAuth cache before user submits M-Pesa STK Push.
+     */
+    suspend fun warmUp(force: Boolean = false) {
+        authInterceptor.preWarmToken()
+        val now = System.currentTimeMillis()
+        if (!force && now - lastWarmUpAtMs < WARMUP_COOLDOWN_MS) return
+        lastWarmUpAtMs = now
+        withContext(Dispatchers.IO) {
+            try {
+                apiService.warmUp("1")
+            } catch (_: Exception) {
+                // Best-effort warm-up only
+            }
+        }
+    }
 }

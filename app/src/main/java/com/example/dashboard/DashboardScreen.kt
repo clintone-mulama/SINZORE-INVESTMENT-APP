@@ -427,11 +427,9 @@ fun DashboardSuccessState(
             }
         }
 
-        // Hero Treasury Balance Card (dark sculpted surface + partial gold left accent edge + watermark)
+        // Hero Treasury Balance Card (dark sculpted surface + HeroBlueBorder + watermark)
         HeroTreasuryCard(
             borderColor = HeroBlueBorder,
-            leftAccentColor = InstitutionalGold,
-            leftAccentWidth = 9.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 14.dp)
@@ -2221,7 +2219,13 @@ fun MakeContributionDialog(
         content = {
             GlassModalCard(modifier = Modifier.fillMaxWidth()) {
                 AnimatedContent(
-                    targetState = paymentState::class,
+                    targetState = when (paymentState) {
+                        is ContributionPaymentState.Input,
+                        is ContributionPaymentState.Dispatching -> 0
+                        is ContributionPaymentState.WaitingForConfirmation -> 1
+                        is ContributionPaymentState.Success -> 2
+                        is ContributionPaymentState.Failed -> 3
+                    },
                     transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
                     label = "ContributionStateTransition"
                 ) { _ ->
@@ -2676,7 +2680,13 @@ fun RepayLoanDialog(
         content = {
             GlassModalCard(modifier = Modifier.fillMaxWidth()) {
                 AnimatedContent(
-                    targetState = paymentState::class,
+                    targetState = when (paymentState) {
+                        is RepaymentPaymentState.Input,
+                        is RepaymentPaymentState.Dispatching -> 0
+                        is RepaymentPaymentState.WaitingForConfirmation -> 1
+                        is RepaymentPaymentState.Success -> 2
+                        is RepaymentPaymentState.Failed -> 3
+                    },
                     transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
                     label = "RepaymentStateTransition"
                 ) { _ ->

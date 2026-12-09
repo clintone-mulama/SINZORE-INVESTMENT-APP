@@ -5,7 +5,9 @@ const logger = require('../utils/logger');
 
 const safaricomHttpsAgent = new https.Agent({
   keepAlive: true,
+  keepAliveMsecs: 15000,
   maxSockets: 20,
+  scheduling: 'lifo',
 });
 
 class DarajaClient {
@@ -30,32 +32,27 @@ class DarajaClient {
       b2c: `${this.baseUrl}/mpesa/b2c/v1/paymentrequest`,
     };
 
-    // OAuth token caching + in-flight deduplication
+    // OAuth token caching + in-flight deduplication + background proactive refresh
     this.accessToken = null;
     this.tokenExpiresAt = 0;
     this.tokenInFlightPromise = null;
+    this.refreshTimer = null;
   }
 
   /**
    * Generates Safaricom Daraja timestamp in East Africa Time (UTC+3, YYYYMMDDHHmmss)
    */
   getDarajaTimestamp() {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Africa/Nairobi',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(new Date());
-    const map = {};
-    for (const part of parts) {
-      map[part.type] = part.value;
-    }
-    const hour = map.hour === '24' ? '00' : map.hour;
-    return `${map.year}${map.month}${map.day}${hour}${map.minute}${map.second}`;
+    const eat = new Date(Date.now() + 3 * 60 * 60 * 1000);
+    const pad = (n) => (n < 10 ? `0${n}` : String(n));
+    return (
+      `${eat.getUTCFullYear()}` +
+      `${pad(eat.getUTCMonth() + 1)}` +
+      `${pad(eat.getUTCDate())}` +
+      `${pad(eat.getUTCHours())}` +
+      `${pad(eat.getUTCMinutes())}` +
+      `${pad(eat.getUTCSeconds())}`
+    );
   }
 
   /**
@@ -68,9 +65,37 @@ class DarajaClient {
     return Buffer.from(`${this.shortcode}${this.passkey}${timestamp}`).toString('base64');
   }
 
+  _clearRefreshTimer() {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+  }
+
+  stopProactiveRefresh() {
+    this._clearRefreshTimer();
+  }
+
+  _scheduleTokenRefresh(expiresInSeconds) {
+    this._clearRefreshTimer();
+    if (env.mpesa.developmentMode || !this.consumerKey || !this.consumerSecret) return;
+    if (!Number.isFinite(expiresInSeconds) || expiresInSeconds <= 360) return;
+
+    const refreshDelayMs = Math.max(30000, (expiresInSeconds - 300) * 1000);
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      this.getAccessToken('PREFETCH', true).catch((err) => {
+        logger.warn(`[DARAJA OAUTH PREFETCH] Background refresh deferred: ${err.message}`);
+      });
+    }, refreshDelayMs);
+    if (typeof this.refreshTimer.unref === 'function') {
+      this.refreshTimer.unref();
+    }
+  }
+
   /**
    * Generates or fetches cached OAuth token from Safaricom Daraja API
-   * (with 120-second safety margin and concurrent request coalescing)
+   * (with proactive background refresh, 30s hard margin, and concurrent request coalescing)
    */
   async getAccessToken(correlationId = '', forceRefresh = false) {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
@@ -79,9 +104,19 @@ class DarajaClient {
       throw new Error('Daraja Consumer Key and Consumer Secret are not configured');
     }
 
-    // Reuse valid token if available (with 120-second safety margin)
-    if (!forceRefresh && this.accessToken && Date.now() < this.tokenExpiresAt - 120000) {
+    const now = Date.now();
+    // Reuse valid token immediately if available (>120s left)
+    if (!forceRefresh && this.accessToken && now < this.tokenExpiresAt - 120000) {
       logger.info(`${logPrefix}[DARAJA OAUTH] Using cached access token`);
+      return this.accessToken;
+    }
+
+    // Soft-refresh window (30s..120s remaining): return still-valid token immediately and refresh in background
+    if (!forceRefresh && this.accessToken && now < this.tokenExpiresAt - 30000) {
+      if (!this.tokenInFlightPromise) {
+        this.getAccessToken('PREFETCH', true).catch(() => {});
+      }
+      logger.info(`${logPrefix}[DARAJA OAUTH] Returning valid token while refreshing in background`);
       return this.accessToken;
     }
 
@@ -111,12 +146,14 @@ class DarajaClient {
         this.accessToken = response.data.access_token;
         const expiresInSeconds = parseInt(response.data.expires_in, 10) || 3599;
         this.tokenExpiresAt = Date.now() + (expiresInSeconds * 1000);
+        this._scheduleTokenRefresh(expiresInSeconds);
 
         logger.info(`${logPrefix}[DARAJA OAUTH] New access token cached. Valid for ${expiresInSeconds}s`);
         return this.accessToken;
       } catch (error) {
         this.accessToken = null;
         this.tokenExpiresAt = 0;
+        this._clearRefreshTimer();
         const errMsg = error.response?.data?.errorMessage || error.message || 'OAuth request failed';
         logger.error(`${logPrefix}[DARAJA OAUTH ERROR] Failed to fetch access token: ${errMsg}`);
         throw new Error(`Daraja Authentication Failed: ${errMsg}`);
@@ -132,7 +169,7 @@ class DarajaClient {
   }
 
   /**
-   * Non-blocking OAuth token warm-up (called on server start)
+   * Non-blocking OAuth token warm-up (called on server start and warmup ping)
    */
   async warmAccessToken() {
     if (!env.mpesa.developmentMode && this.consumerKey && this.consumerSecret) {

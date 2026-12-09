@@ -61,6 +61,10 @@ object DarajaService {
         }
     }
 
+    suspend fun warmUp(force: Boolean = false) {
+        ApiClient.warmUp(force)
+    }
+
     /**
      * Dispatches a production M-Pesa STK Push via the authenticated Render backend service.
      */

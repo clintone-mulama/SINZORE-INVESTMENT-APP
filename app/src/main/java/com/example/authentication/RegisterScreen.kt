@@ -146,8 +146,6 @@ fun RegisterScreen(
                     borderColor = SubtleGoldBorder,
                     cornerRadius = 20.dp,
                     elevation = 8.dp,
-                    leftAccentColor = InstitutionalGold,
-                    leftAccentWidth = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                 Column(modifier = Modifier.padding(20.dp)) {

@@ -199,8 +199,6 @@ fun ReportsScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         HeroTreasuryCard(
                             borderColor = HeroBlueBorder,
-                            leftAccentColor = InstitutionalGold,
-                            leftAccentWidth = 8.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Box(modifier = Modifier.fillMaxWidth()) {
@@ -280,10 +278,10 @@ fun ReportsScreen(
                             ReportType.REPAYMENTS -> R.drawable.ic_fin_repay
                             ReportType.LEDGER -> R.drawable.ic_fin_history
                         }
-                        val (cardBorder, wellBorder, leftAccent) = when (type) {
-                            ReportType.FINANCIAL_SUMMARY -> Triple(InstitutionalGoldBorder, FintechBlue.copy(alpha = 0.70f), InstitutionalGold)
-                            ReportType.LOANS -> Triple(SubtleGoldBorder, InstitutionalGoldBorder, null)
-                            else -> Triple(AccentBlueBorder, FintechBlue.copy(alpha = 0.62f), null)
+                        val (cardBorder, wellBorder) = when (type) {
+                            ReportType.FINANCIAL_SUMMARY -> InstitutionalGoldBorder to FintechBlue.copy(alpha = 0.70f)
+                            ReportType.LOANS -> SubtleGoldBorder to InstitutionalGoldBorder
+                            else -> AccentBlueBorder to FintechBlue.copy(alpha = 0.62f)
                         }
 
                         GlassSlabCard(
@@ -293,8 +291,6 @@ fun ReportsScreen(
                             borderColor = cardBorder,
                             cornerRadius = 16.dp,
                             elevation = 8.dp,
-                            leftAccentColor = leftAccent,
-                            leftAccentWidth = 4.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("report_button_${type.name.lowercase()}")

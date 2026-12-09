@@ -201,34 +201,37 @@ class MpesaService {
 
     const transactionId = `TX_${Date.now()}_${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
-    const buildTransactionDoc = ({ merchantRequestId, checkoutRequestId, status = 'PENDING', resultDesc = null }) => ({
-      transactionId,
-      memberId: userId || 'ANONYMOUS',
-      memberName: memberName || 'Member',
-      phoneNumber: formattedPhone,
-      transactionType: type, // CONTRIBUTION | REPAYMENT
-      loanId: loanId || null,
-      amount: numericAmount,
-      MerchantRequestID: merchantRequestId,
-      CheckoutRequestID: checkoutRequestId,
-      ConversationID: null,
-      OriginatorConversationID: null,
-      MpesaReceiptNumber: null,
-      ResultCode: null,
-      ResultDescription: resultDesc,
-      Status: status,
-      retryCount: 0,
-      isCallbackReceived: false,
-      isFinancialRecorded: false,
-      callbackPayload: null,
-      isDevMode,
-      correlationId: cid,
-      createdAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-      updatedAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
-      exactDate,
-      exactTime,
-      serverTimestamp: Timestamp ? Timestamp.now() : new Date().toISOString(),
-    });
+    const buildTransactionDoc = ({ merchantRequestId, checkoutRequestId, status = 'PENDING', resultDesc = null }) => {
+      const nowTimestamp = Timestamp ? Timestamp.now() : new Date().toISOString();
+      return {
+        transactionId,
+        memberId: userId || 'ANONYMOUS',
+        memberName: memberName || 'Member',
+        phoneNumber: formattedPhone,
+        transactionType: type, // CONTRIBUTION | REPAYMENT
+        loanId: loanId || null,
+        amount: numericAmount,
+        MerchantRequestID: merchantRequestId,
+        CheckoutRequestID: checkoutRequestId,
+        ConversationID: null,
+        OriginatorConversationID: null,
+        MpesaReceiptNumber: null,
+        ResultCode: null,
+        ResultDescription: resultDesc,
+        Status: status,
+        retryCount: 0,
+        isCallbackReceived: false,
+        isFinancialRecorded: false,
+        callbackPayload: null,
+        isDevMode,
+        correlationId: cid,
+        createdAt: nowTimestamp,
+        updatedAt: nowTimestamp,
+        exactDate,
+        exactTime,
+        serverTimestamp: nowTimestamp,
+      };
+    };
 
     if (isDevMode) {
       const merchantRequestId = `MR_${Date.now()}`;

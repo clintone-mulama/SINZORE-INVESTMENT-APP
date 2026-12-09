@@ -9,6 +9,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -163,6 +166,13 @@ class DashboardViewModel(
             }
         }
         startListeners()
+        warmUpPaymentGateway()
+    }
+
+    fun warmUpPaymentGateway(force: Boolean = false) {
+        viewModelScope.launch {
+            com.example.payments.DarajaService.warmUp(force)
+        }
     }
 
     fun retry() {
@@ -534,11 +544,13 @@ class DashboardViewModel(
     fun retryContributionPayment() {
         stopContributionTracking()
         _contributionPaymentState.value = ContributionPaymentState.Input
+        warmUpPaymentGateway()
     }
 
     fun resetContributionPaymentState() {
         stopContributionTracking()
         _contributionPaymentState.value = ContributionPaymentState.Input
+        warmUpPaymentGateway()
     }
 
     private fun stopRepaymentTracking() {
@@ -551,11 +563,13 @@ class DashboardViewModel(
     fun retryRepaymentPayment() {
         stopRepaymentTracking()
         _repaymentPaymentState.value = RepaymentPaymentState.Input
+        warmUpPaymentGateway()
     }
 
     fun resetRepaymentPaymentState() {
         stopRepaymentTracking()
         _repaymentPaymentState.value = RepaymentPaymentState.Input
+        warmUpPaymentGateway()
     }
 
     fun applyLoan(amount: Double, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
@@ -844,18 +858,23 @@ class DashboardViewModel(
             }
         }
 
+        warmUpPaymentGateway()
         viewModelScope.launch {
             try {
                 val fields = listOf("userId", "applicantId", "memberId", "applicantUid")
-                val snapshots = fields.map { field ->
-                    try {
-                        firestore.collection("loans")
-                            .whereEqualTo(field, user.uid)
-                            .get(com.google.firebase.firestore.Source.SERVER)
-                            .await()
-                    } catch (_: Exception) {
-                        null
-                    }
+                val snapshots = coroutineScope {
+                    fields.map { field ->
+                        async {
+                            try {
+                                firestore.collection("loans")
+                                    .whereEqualTo(field, user.uid)
+                                    .get(com.google.firebase.firestore.Source.SERVER)
+                                    .await()
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                    }.awaitAll()
                 }
 
                 if (snapshots.all { it == null }) {

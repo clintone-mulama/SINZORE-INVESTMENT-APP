@@ -354,21 +354,12 @@ fun NotificationItemCard(
             else -> Triple(Icons.Default.Notifications, SecondaryText, GlassBorder)
         }
     }
-    val leftAccent = remember(notification.type) {
-        when (notification.type) {
-            "announcement", "loan_decision", "balance_update" -> InstitutionalGold
-            else -> null
-        }
-    }
-
     GlassSlabCard(
         containerColor = SurfaceContainer,
         pressedContainerColor = SurfaceContainerHigh,
         borderColor = cardBorder,
         cornerRadius = 16.dp,
         elevation = 8.dp,
-        leftAccentColor = leftAccent,
-        leftAccentWidth = 4.dp,
         onLongClick = if (isLongClickable && onLongPress != null) {
             {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

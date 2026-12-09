@@ -90,7 +90,10 @@ interface ApiService {
     @GET("reports/repayments")
     suspend fun getRepaymentReport(): Response<ApiResponse<Map<String, Any>>>
 
-    // --- System Health ---
+    // --- System Health & Connection Warm-Up ---
     @GET("health")
     suspend fun getSystemHealth(): Response<ApiResponse<Map<String, Any>>>
+
+    @GET("health")
+    suspend fun warmUp(@Query("warmup") warmup: String = "1"): Response<ApiResponse<Map<String, Any>>>
 }

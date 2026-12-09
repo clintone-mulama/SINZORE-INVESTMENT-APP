@@ -30,7 +30,6 @@ import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.ui.theme.FintechBlue
 import com.example.ui.theme.GlassBorder
-import com.example.ui.theme.InstitutionalGold
 import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
 import com.example.ui.theme.PrimaryText
@@ -96,8 +95,6 @@ fun AdminScreen(
                 GlassSlabCard(
                     containerColor = SurfaceContainer,
                     borderColor = InstitutionalGoldBorder,
-                    leftAccentColor = InstitutionalGold,
-                    leftAccentWidth = 5.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {

@@ -2,10 +2,12 @@ const { auth, db, initialized } = require('../firebase/admin');
 const { errorResponse } = require('../utils/response');
 const logger = require('../utils/logger');
 
-// Short-lived auth profile metadata cache (30s TTL, auth role/status only — never caches financial balances)
-const USER_AUTH_CACHE_TTL_MS = 30 * 1000;
+// Auth profile metadata cache (5m fresh, 15m stale-while-revalidate — never caches financial balances)
+const USER_AUTH_CACHE_TTL_MS = 5 * 60 * 1000;
+const USER_AUTH_STALE_TTL_MS = 15 * 60 * 1000;
 const USER_AUTH_CACHE_MAX_SIZE = 500;
 const userAuthCache = new Map();
+const userProfileRefreshInFlight = new Set();
 
 function clearUserAuthCache(uid = null) {
   if (uid) {
@@ -13,6 +15,61 @@ function clearUserAuthCache(uid = null) {
   } else {
     userAuthCache.clear();
   }
+}
+
+function storeCachedUserProfile(uid, profile, fallbackRole = 'MEMBER') {
+  if (userAuthCache.size >= USER_AUTH_CACHE_MAX_SIZE) {
+    const oldestKey = userAuthCache.keys().next().value;
+    if (oldestKey) userAuthCache.delete(oldestKey);
+  }
+  const now = Date.now();
+  userAuthCache.set(uid, {
+    profile: {
+      status: profile.status || 'ACTIVE',
+      role: profile.role || fallbackRole,
+      fullName: profile.fullName || '',
+      phoneNumber: profile.phoneNumber || '',
+    },
+    expiresAt: now + USER_AUTH_CACHE_TTL_MS,
+    staleUntil: now + USER_AUTH_STALE_TTL_MS,
+  });
+}
+
+function refreshUserProfileInBackground(uid, fallbackRole = 'MEMBER') {
+  if (!db || userProfileRefreshInFlight.has(uid)) return;
+  userProfileRefreshInFlight.add(uid);
+  db.collection('users')
+    .doc(uid)
+    .get()
+    .then((userDoc) => {
+      if (userDoc.exists) {
+        storeCachedUserProfile(uid, userDoc.data() || {}, fallbackRole);
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      userProfileRefreshInFlight.delete(uid);
+    });
+}
+
+/**
+ * Best-effort non-blocking cache warm-up during /api/health?warmup=1
+ */
+function warmUserAuthFromHeader(authHeader) {
+  if (!initialized || !auth || !authHeader || !authHeader.startsWith('Bearer ')) return;
+  const token = authHeader.split('Bearer ')[1]?.trim();
+  if (!token || token === 'DEV_MOCK_TOKEN') return;
+
+  auth.verifyIdToken(token)
+    .then((decodedToken) => {
+      const uid = decodedToken?.uid;
+      if (!uid) return;
+      const existing = userAuthCache.get(uid);
+      if (!existing || existing.expiresAt <= Date.now()) {
+        refreshUserProfileInBackground(uid, (decodedToken.role || 'MEMBER').toUpperCase());
+      }
+    })
+    .catch(() => {});
 }
 
 /**
@@ -73,7 +130,7 @@ async function verifyToken(req, res, next) {
     const uid = decodedToken.uid;
     const email = decodedToken.email || '';
 
-    // 2. Load User Profile metadata from short-lived cache or Firestore (`users` collection)
+    // 2. Load User Profile metadata from cache or Firestore (`users` collection)
     let userRole = (decodedToken.role || 'MEMBER').toUpperCase();
     let userProfile = null;
     const now = Date.now();
@@ -88,25 +145,23 @@ async function verifyToken(req, res, next) {
       if (userProfile?.role) {
         userRole = userProfile.role.toUpperCase();
       }
+    } else if (
+      cachedEntry &&
+      cachedEntry.staleUntil > now &&
+      cachedEntry.profile?.status?.toUpperCase() !== 'DISABLED'
+    ) {
+      // Stale-while-revalidate: serve immediately without blocking STK Push, refresh in background
+      userProfile = cachedEntry.profile;
+      if (userProfile?.role) {
+        userRole = userProfile.role.toUpperCase();
+      }
+      refreshUserProfileInBackground(uid, userRole);
     } else if (db) {
       try {
         const userDoc = await db.collection('users').doc(uid).get();
         if (userDoc.exists) {
           userProfile = userDoc.data();
-
-          if (userAuthCache.size >= USER_AUTH_CACHE_MAX_SIZE) {
-            const oldestKey = userAuthCache.keys().next().value;
-            if (oldestKey) userAuthCache.delete(oldestKey);
-          }
-          userAuthCache.set(uid, {
-            profile: {
-              status: userProfile.status || 'ACTIVE',
-              role: userProfile.role || userRole,
-              fullName: userProfile.fullName || '',
-              phoneNumber: userProfile.phoneNumber || '',
-            },
-            expiresAt: now + USER_AUTH_CACHE_TTL_MS,
-          });
+          storeCachedUserProfile(uid, userProfile, userRole);
 
           // Reject users whose account status is DISABLED or INACTIVE
           if (userProfile.status && userProfile.status.toUpperCase() === 'DISABLED') {
@@ -178,4 +233,5 @@ module.exports = {
   requireRole,
   requireAdmin,
   clearUserAuthCache,
+  warmUserAuthFromHeader,
 };
