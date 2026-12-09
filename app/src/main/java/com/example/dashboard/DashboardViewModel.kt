@@ -363,6 +363,20 @@ class DashboardViewModel(
                         }
                         currentUser = user
 
+                        if (user.role.equals("Admin", ignoreCase = true)) {
+                            firestore.collection("config").document("admin_lock").get()
+                                .addOnSuccessListener { lockSnap ->
+                                    if (!lockSnap.exists()) {
+                                        firestore.collection("config").document("admin_lock").set(
+                                            mapOf(
+                                                "adminUid" to user.uid,
+                                                "initializedAt" to System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                }
+                        }
+
                         // Async update local DataStore session to keep everything synchronized
                         viewModelScope.launch {
                             preferencesManager.saveSession(
@@ -2028,7 +2042,12 @@ class DashboardViewModel(
         docRef.get()
             .addOnSuccessListener { snapshot ->
                 if (!snapshot.exists()) {
-                    onFailure("Notification no longer exists.")
+                    onFailure("Announcement no longer exists.")
+                    return@addOnSuccessListener
+                }
+                val docType = snapshot.getString("type") ?: ""
+                if (!docType.equals("announcement", ignoreCase = true)) {
+                    onFailure("System-generated notifications cannot be deleted.")
                     return@addOnSuccessListener
                 }
                 docRef.delete()
@@ -2037,11 +2056,11 @@ class DashboardViewModel(
                         onSuccess()
                     }
                     .addOnFailureListener { e ->
-                        onFailure(e.localizedMessage ?: "Failed to delete notification.")
+                        onFailure(e.localizedMessage ?: "Failed to delete announcement.")
                     }
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to verify notification.")
+                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
             }
     }
 

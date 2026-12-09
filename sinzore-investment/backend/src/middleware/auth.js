@@ -210,9 +210,29 @@ async function verifyToken(req, res, next) {
  * Middleware to enforce role-based access control (e.g. MEMBER, TREASURER, ADMIN)
  */
 function requireRole(allowedRoles = []) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     if (!req.user) {
       return errorResponse(res, 'Unauthorized: User authentication required', 401);
+    }
+
+    if (initialized && db && req.user.uid && req.user.uid !== 'dev_user_123') {
+      try {
+        const freshDoc = await db.collection('users').doc(req.user.uid).get();
+        if (freshDoc.exists) {
+          const freshProfile = freshDoc.data() || {};
+          storeCachedUserProfile(req.user.uid, freshProfile, req.user.role || 'MEMBER');
+          if (isBlockedProfile(freshProfile)) {
+            logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${req.user.uid}`);
+            return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
+          }
+          if (freshProfile.role) {
+            req.user.role = String(freshProfile.role).toUpperCase();
+            req.user.profile = freshProfile;
+          }
+        }
+      } catch (dbError) {
+        logger.warn(`[AUTH MIDDLEWARE] Role refresh check failed for ${req.user.uid}: ${dbError.message}`);
+      }
     }
 
     const roles = Array.isArray(allowedRoles)

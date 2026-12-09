@@ -134,6 +134,10 @@ class AdminService {
     const resetBatch = db.batch();
     if (preservedAdminDoc) {
       resetBatch.set(db.collection('users').doc(adminUid), preservedAdminDoc);
+      resetBatch.set(db.collection('config').doc('admin_lock'), {
+        adminUid,
+        initializedAt: Date.now(),
+      });
     }
 
     resetBatch.set(db.collection('config').doc('global'), {
@@ -145,6 +149,7 @@ class AdminService {
       totalContributions: 0.0,
       pendingLoans: 0.0,
       registeredMembers: initialMemberCount,
+      hasAdmin: Boolean(preservedAdminDoc),
       lastUpdated: Date.now(),
     });
 

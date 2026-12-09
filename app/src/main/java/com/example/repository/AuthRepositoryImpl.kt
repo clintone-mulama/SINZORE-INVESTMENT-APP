@@ -76,34 +76,78 @@ class AuthRepositoryImpl @Inject constructor(
                 return Result.failure(Exception("Phone Number is already in use by another account."))
             }
 
-            // 4. Create Firestore Document
+            // 4. Determine initial role: first active registrant when no Admin & no admin_lock exist becomes Admin (any credentials)
+            val adminLockRef = firestore.collection("config").document("admin_lock")
+            val adminLockExists = runCatching {
+                withTimeout(5000L) { adminLockRef.get().await().exists() }
+            }.getOrDefault(false)
+
+            val hasActiveAdmin = runCatching {
+                withTimeout(5000L) {
+                    firestore.collection("users")
+                        .whereIn("role", listOf("Admin", "admin", "ADMIN"))
+                        .get()
+                        .await()
+                        .documents
+                        .any { doc ->
+                            val existing = doc.toObject(User::class.java)
+                            doc.id != firebaseUser.uid && existing?.isRemovedUser != true
+                        }
+                }
+            }.getOrDefault(false)
+
+            val isFirstAdminSetup = !hasActiveAdmin && !adminLockExists
+            val assignedRole = if (isFirstAdminSetup) "Admin" else "Member"
+
+            // 5. Create Firestore Document (and atomic config/admin_lock for first Admin)
+            val nowMs = System.currentTimeMillis()
             val user = User(
                 uid = firebaseUser.uid,
                 fullName = fullName,
                 idNumber = idNumber,
                 phoneNumber = phoneNumber,
                 email = email,
-                role = "Member", // Default role
+                role = assignedRole,
                 status = "Active",
                 isDeleted = false,
-                createdAt = System.currentTimeMillis(),
-                lastLogin = System.currentTimeMillis()
+                createdAt = nowMs,
+                lastLogin = nowMs
             )
 
             try {
                 withTimeout(8000L) {
-                    firestore.collection("users")
-                        .document(firebaseUser.uid)
-                        .set(user)
-                        .await()
+                    val userDocRef = firestore.collection("users").document(firebaseUser.uid)
+                    if (isFirstAdminSetup) {
+                        val batch = firestore.batch()
+                        batch.set(userDocRef, user)
+                        batch.set(
+                            adminLockRef,
+                            mapOf(
+                                "adminUid" to firebaseUser.uid,
+                                "initializedAt" to nowMs
+                            )
+                        )
+                        batch.commit().await()
+                    } else {
+                        userDocRef.set(user).await()
+                    }
                 }
+            } catch (ex: Exception) {
+                runCatching { firebaseUser.delete().await() }
+                return Result.failure(Exception("Account profile setup failed: ${ex.localizedMessage ?: "Permission or network error"}."))
+            }
 
+            try {
                 // Create a shared notification for the new member
                 val notifId = firestore.collection("notifications").document().id
                 val notif = com.example.models.AppNotification(
                     id = notifId,
-                    title = "New Member Joined",
-                    message = "$fullName has joined Sinzore Investment Group.",
+                    title = if (isFirstAdminSetup) "System Administrator Registered" else "New Member Joined",
+                    message = if (isFirstAdminSetup) {
+                        "$fullName registered as the initial System Administrator."
+                    } else {
+                        "$fullName has joined Sinzore Investment Group."
+                    },
                     timestamp = System.currentTimeMillis(),
                     senderName = fullName,
                     type = "member_joined"

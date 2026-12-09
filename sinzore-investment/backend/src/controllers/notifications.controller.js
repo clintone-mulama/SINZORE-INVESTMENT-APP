@@ -67,7 +67,7 @@ class NotificationsController {
   }
 
   /**
-   * Update a notification (Admin / Treasurer)
+   * Update an announcement notification (Strict Admin only)
    */
   async updateNotification(req, res, next) {
     try {
@@ -77,7 +77,21 @@ class NotificationsController {
       const cleanMessage = typeof message === 'string' ? message.trim() : '';
 
       if (!id || (!cleanTitle && !cleanMessage)) {
-        return errorResponse(res, 'Notification ID and non-empty title or message are required', 400);
+        return errorResponse(res, 'Announcement ID and non-empty title or message are required', 400);
+      }
+
+      const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
+      if (userRole !== 'ADMIN') {
+        return errorResponse(res, 'Forbidden: Only Administrators can edit announcements', 403);
+      }
+
+      const existing = await notificationService.getNotificationById(id);
+      if (!existing) {
+        return errorResponse(res, 'Notification not found', 404);
+      }
+
+      if (String(existing.type || '').toLowerCase() !== 'announcement') {
+        return errorResponse(res, 'System-generated notifications cannot be edited or deleted', 403);
       }
 
       const updated = await notificationService.updateNotification(id, {
@@ -86,26 +100,22 @@ class NotificationsController {
         updatedBy: req.user?.uid,
       });
 
-      if (!updated) {
-        return errorResponse(res, 'Notification not found', 404);
-      }
-
       const firebaseService = require('../services/firebase.service');
       await firebaseService.logAuditEvent({
-        action: 'UPDATE_NOTIFICATION',
+        action: 'UPDATE_ANNOUNCEMENT',
         userId: req.user?.uid,
         userEmail: req.user?.email,
         details: { notificationId: id, title: updated.title },
       });
 
-      return successResponse(res, updated, 'Notification updated');
+      return successResponse(res, updated, 'Announcement updated');
     } catch (error) {
       next(error);
     }
   }
 
   /**
-   * Delete a notification permanently (Staff or recipient owner)
+   * Delete an announcement notification permanently (Strict Admin only; system notifications are immutable)
    */
   async deleteNotification(req, res, next) {
     try {
@@ -114,30 +124,31 @@ class NotificationsController {
         return errorResponse(res, 'Notification ID is required', 400);
       }
 
+      const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
+      if (userRole !== 'ADMIN') {
+        return errorResponse(res, 'Forbidden: Only Administrators can delete announcements', 403);
+      }
+
       const existing = await notificationService.getNotificationById(id);
       if (!existing) {
         return errorResponse(res, 'Notification not found', 404);
       }
 
-      const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
-      const isStaff = ['ADMIN', 'TREASURER', 'SECRETARY', 'CHAIRMAN'].includes(userRole);
-      const isRecipientOwner = existing.recipientId && existing.recipientId === req.user?.uid;
-
-      if (!isStaff && !isRecipientOwner) {
-        return errorResponse(res, 'Forbidden: Insufficient permissions to delete this notification', 403);
+      if (String(existing.type || '').toLowerCase() !== 'announcement') {
+        return errorResponse(res, 'System-generated notifications cannot be edited or deleted', 403);
       }
 
       const result = await notificationService.deleteNotification(id);
 
       const firebaseService = require('../services/firebase.service');
       await firebaseService.logAuditEvent({
-        action: 'DELETE_NOTIFICATION',
+        action: 'DELETE_ANNOUNCEMENT',
         userId: req.user?.uid,
         userEmail: req.user?.email,
-        details: { notificationId: id, type: existing.type || 'unknown' },
+        details: { notificationId: id, type: existing.type },
       });
 
-      return successResponse(res, result, 'Notification deleted');
+      return successResponse(res, result, 'Announcement deleted');
     } catch (error) {
       next(error);
     }

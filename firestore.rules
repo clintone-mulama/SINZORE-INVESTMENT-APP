@@ -49,14 +49,24 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow create: if isAdmin() || (
         isOwner(userId) &&
-        (!('role' in request.resource.data) ||
-          (request.resource.data.role is string && request.resource.data.role.lower() == 'member')) &&
-        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false)
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false) &&
+        (
+          !('role' in request.resource.data) ||
+          (request.resource.data.role is string && request.resource.data.role.lower() == 'member') ||
+          (request.resource.data.role is string &&
+           request.resource.data.role.lower() == 'admin' &&
+           !exists(/databases/$(database)/documents/config/admin_lock))
+        )
       );
+      // Temporary development role-switcher allowance for owner (to be locked down before final release)
       allow update: if isAdmin() || (
         isOwner(userId) &&
-        (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
-        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted)
+        (!('isDeleted' in resource.data) || resource.data.isDeleted != true) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
+        (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
+        (!('role' in request.resource.data) ||
+          (request.resource.data.role is string &&
+           request.resource.data.role.lower() in ['member', 'treasurer', 'admin']))
       );
       allow delete: if isAdmin();
     }
@@ -68,6 +78,18 @@ service cloud.firestore {
     }
 
     // --- GLOBAL CONFIG COLLECTION ---
+    match /config/admin_lock {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        !exists(/databases/$(database)/documents/config/admin_lock) &&
+        request.resource.data.adminUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role is string &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'admin'
+      );
+      allow update, delete: if isAdmin();
+    }
+
     match /config/{docId} {
       allow read: if isAuthenticated();
       allow write: if isStaff();
@@ -147,7 +169,16 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated();
-      allow update, delete: if isStaff() || (isAuthenticated() && resource.data.recipientId == request.auth.uid);
+      // Only Admin-created announcements can be edited or deleted;
+      // system-generated notifications are immutable and only removed by a full system wipe.
+      allow update: if isAdmin() &&
+        resource.data.type is string &&
+        resource.data.type.lower() == 'announcement' &&
+        (!('type' in request.resource.data) ||
+          (request.resource.data.type is string && request.resource.data.type.lower() == 'announcement'));
+      allow delete: if isAdmin() &&
+        resource.data.type is string &&
+        resource.data.type.lower() == 'announcement';
     }
 
     // --- MPESA TRANSACTIONS COLLECTION ---

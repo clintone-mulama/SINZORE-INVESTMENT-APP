@@ -346,15 +346,15 @@ function setupAdminDeletionTestContext() {
   }
 }
 
-test('Notifications: real Firestore delete, recipient-vs-staff authorization, and announcement edit', async () => {
+test('Notifications: system-generated notifications are immutable; only Admin announcements can be edited or deleted', async () => {
   const ctx = setupAdminDeletionTestContext();
   try {
     await ctx.mockDb.collection('users').doc('admin_1').set({ uid: 'admin_1', fullName: 'Admin One', role: 'Admin', status: 'Active' });
+    await ctx.mockDb.collection('users').doc('treasurer_1').set({ uid: 'treasurer_1', fullName: 'Treasurer One', role: 'Treasurer', status: 'Active' });
     await ctx.mockDb.collection('users').doc('member_1').set({ uid: 'member_1', fullName: 'Member One', role: 'Member', status: 'Active' });
-    await ctx.mockDb.collection('users').doc('member_2').set({ uid: 'member_2', fullName: 'Member Two', role: 'Member', status: 'Active' });
 
-    await ctx.mockDb.collection('notifications').doc('NOTIF_A').set({
-      notificationId: 'NOTIF_A',
+    await ctx.mockDb.collection('notifications').doc('NOTIF_SYS').set({
+      notificationId: 'NOTIF_SYS',
       recipientId: 'member_1',
       title: 'Personal Alert',
       message: 'Your loan was reviewed',
@@ -368,38 +368,57 @@ test('Notifications: real Firestore delete, recipient-vs-staff authorization, an
       type: 'announcement',
     });
 
-    // 1. Member 2 cannot delete Member 1's notification -> 403
-    const resForbidden1 = makeRes();
+    // 1. Even Admin CANNOT edit a system-generated notification -> 403
+    const resSysEdit = makeRes();
     await runMiddlewareChain(
       [
         ctx.authMiddleware.verifyToken,
-        (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.notificationsController.updateNotification(req, res, next),
       ],
-      { headers: { authorization: 'Bearer token:member_2:m2@sinzore.org' }, params: { id: 'NOTIF_A' } },
-      resForbidden1
+      {
+        headers: { authorization: 'Bearer token:admin_1:admin@sinzore.org' },
+        params: { id: 'NOTIF_SYS' },
+        body: { title: 'Tampered', message: 'Should fail' },
+      },
+      resSysEdit
     );
-    assert.equal(resForbidden1.out.statusCode, 403);
-    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_A').get()).exists, true);
+    assert.equal(resSysEdit.out.statusCode, 403);
+    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_SYS').get()).data().title, 'Personal Alert');
 
-    // 2. Member 1 CAN delete their own notification -> permanently deleted from Firestore
-    const resOwnerDelete = makeRes();
+    // 2. Even Admin or owner CANNOT delete a system-generated notification -> 403
+    const resAdminSysDelete = makeRes();
     await runMiddlewareChain(
       [
         ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
         (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
       ],
-      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' }, params: { id: 'NOTIF_A' } },
-      resOwnerDelete
+      { headers: { authorization: 'Bearer token:admin_1:admin@sinzore.org' }, params: { id: 'NOTIF_SYS' } },
+      resAdminSysDelete
     );
-    assert.equal(resOwnerDelete.out.statusCode, 200);
-    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_A').get()).exists, false);
+    assert.equal(resAdminSysDelete.out.statusCode, 403);
+    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_SYS').get()).exists, true);
 
-    // 3. Member 1 cannot update broadcast announcement -> 403
+    const resOwnerSysDelete = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
+      ],
+      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' }, params: { id: 'NOTIF_SYS' } },
+      resOwnerSysDelete
+    );
+    assert.equal(resOwnerSysDelete.out.statusCode, 403);
+    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_SYS').get()).exists, true);
+
+    // 3. Member & Treasurer cannot update or delete announcements -> 403
     const resMemberEdit = makeRes();
     await runMiddlewareChain(
       [
         ctx.authMiddleware.verifyToken,
-        ctx.authMiddleware.requireAdmin,
+        ctx.authMiddleware.requireStrictAdmin,
         (req, res, next) => ctx.notificationsController.updateNotification(req, res, next),
       ],
       {
@@ -411,12 +430,24 @@ test('Notifications: real Firestore delete, recipient-vs-staff authorization, an
     );
     assert.equal(resMemberEdit.out.statusCode, 403);
 
+    const resTreasDelete = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
+      ],
+      { headers: { authorization: 'Bearer token:treasurer_1:treas@sinzore.org' }, params: { id: 'NOTIF_BCAST' } },
+      resTreasDelete
+    );
+    assert.equal(resTreasDelete.out.statusCode, 403);
+
     // 4. Admin can update broadcast announcement -> Firestore doc reflects edit fields
     const resAdminEdit = makeRes();
     await runMiddlewareChain(
       [
         ctx.authMiddleware.verifyToken,
-        ctx.authMiddleware.requireAdmin,
+        ctx.authMiddleware.requireStrictAdmin,
         (req, res, next) => ctx.notificationsController.updateNotification(req, res, next),
       ],
       {
@@ -432,11 +463,12 @@ test('Notifications: real Firestore delete, recipient-vs-staff authorization, an
     assert.equal(updatedBcast.message, 'Meeting moved to 5pm');
     assert.equal(updatedBcast.edited, true);
 
-    // 5. Admin deletes broadcast notification -> permanently removed
+    // 5. Admin deletes announcement -> permanently removed, while system notification remains
     const resAdminDelete = makeRes();
     await runMiddlewareChain(
       [
         ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
         (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
       ],
       { headers: { authorization: 'Bearer token:admin_1:admin@sinzore.org' }, params: { id: 'NOTIF_BCAST' } },
@@ -444,6 +476,73 @@ test('Notifications: real Firestore delete, recipient-vs-staff authorization, an
     );
     assert.equal(resAdminDelete.out.statusCode, 200);
     assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_BCAST').get()).exists, false);
+    assert.equal((await ctx.mockDb.collection('notifications').doc('NOTIF_SYS').get()).exists, true);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Dev role switcher: requireStrictAdmin sees immediate Firestore role change even when auth cache is warm', async () => {
+  const ctx = setupAdminDeletionTestContext();
+  try {
+    await ctx.mockDb.collection('users').doc('dev_user').set({
+      uid: 'dev_user',
+      fullName: 'Dev Tester',
+      role: 'Member',
+      status: 'Active',
+    });
+    await ctx.mockDb.collection('notifications').doc('ANN_1').set({
+      notificationId: 'ANN_1',
+      title: 'Test Notice',
+      message: 'Body',
+      type: 'announcement',
+    });
+
+    // Warm auth cache while role is Member
+    const resWarm = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken],
+      { headers: { authorization: 'Bearer token:dev_user:dev@sinzore.org' } },
+      resWarm
+    );
+    assert.equal(resWarm.out.statusCode, 200);
+
+    // Switch role in Firestore directly (simulating DevelopmentRoleSwitcherDialog)
+    await ctx.mockDb.collection('users').doc('dev_user').update({ role: 'Admin' });
+
+    // Strict admin endpoint immediately sees the updated Admin role
+    const resEdit = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.notificationsController.updateNotification(req, res, next),
+      ],
+      {
+        headers: { authorization: 'Bearer token:dev_user:dev@sinzore.org' },
+        params: { id: 'ANN_1' },
+        body: { title: 'Updated by Dev', message: 'Works immediately' },
+      },
+      resEdit
+    );
+    assert.equal(resEdit.out.statusCode, 200);
+
+    // Switch back to Member in Firestore -> immediately denied (403)
+    await ctx.mockDb.collection('users').doc('dev_user').update({ role: 'Member' });
+    const resDenied = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.notificationsController.deleteNotification(req, res, next),
+      ],
+      {
+        headers: { authorization: 'Bearer token:dev_user:dev@sinzore.org' },
+        params: { id: 'ANN_1' },
+      },
+      resDenied
+    );
+    assert.equal(resDenied.out.statusCode, 403);
   } finally {
     ctx.restore();
   }
@@ -568,7 +667,7 @@ test('User removal: strict Admin only, deletes Auth user, wipes PII, retains ful
   }
 });
 
-test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs, wipes non-admin Auth users, resets to 0.00, preserves calling Admin', async () => {
+test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs, wipes non-admin Auth users, resets to 0.00, manages admin_lock', async () => {
   const ctx = setupAdminDeletionTestContext();
   try {
     ctx.authUsers.set('admin_1', { uid: 'admin_1', email: 'admin@sinzore.org' });
@@ -669,6 +768,7 @@ test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs
     assert.equal(adminDoc.fullName, 'Chief Admin');
     assert.equal(adminDoc.role, 'Admin');
     assert.equal(adminDoc.isDeleted, false);
+    assert.equal((await ctx.mockDb.collection('config').doc('admin_lock').get()).exists, true);
 
     assert.equal(ctx.authUsers.has('admin_1'), true);
     assert.equal(ctx.authUsers.has('treasurer_1'), false);
@@ -679,8 +779,30 @@ test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs
     assert.equal(cfg.totalBalance, 0);
     assert.equal(cfg.activeLoans, 0);
     assert.equal(cfg.registeredMembers, 1);
+    assert.equal(cfg.hasAdmin, true);
     assert.equal(sum.availableTreasuryCash, 0);
     assert.equal(sum.totalMembers, 1);
+
+    // 4. Wipe without preserving admin clears users and admin_lock so next registrant becomes Admin
+    const resFullZeroWipe = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.adminController.wipeAllData(req, res, next),
+      ],
+      {
+        headers: { authorization: 'Bearer token:admin_1:admin@sinzore.org' },
+        body: { confirmation: 'WIPE', preserveCurrentAdmin: false },
+      },
+      resFullZeroWipe
+    );
+    assert.equal(resFullZeroWipe.out.statusCode, 200);
+    assert.equal(ctx.mockDb._dump('users').size, 0);
+    assert.equal((await ctx.mockDb.collection('config').doc('admin_lock').get()).exists, false);
+    const cfgZero = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(cfgZero.hasAdmin, false);
+    assert.equal(cfgZero.registeredMembers, 0);
   } finally {
     ctx.restore();
   }

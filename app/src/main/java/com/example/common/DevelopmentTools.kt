@@ -16,7 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,9 +58,12 @@ fun DevelopmentRoleSwitcherDialog(
     var isUpdating by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(uid) {
-        if (uid != null) {
-            firestore.collection("users").document(uid)
+    DisposableEffect(uid) {
+        if (uid == null) {
+            currentDbRole = "No Session"
+            onDispose {}
+        } else {
+            val registration = firestore.collection("users").document(uid)
                 .addSnapshotListener { snapshot, error ->
                     if (error == null && snapshot != null && snapshot.exists()) {
                         val role = snapshot.getString("role") ?: "Member"
@@ -70,8 +73,7 @@ fun DevelopmentRoleSwitcherDialog(
                         }
                     }
                 }
-        } else {
-            currentDbRole = "No Session"
+            onDispose { registration.remove() }
         }
     }
 
