@@ -356,7 +356,7 @@ class FinancialService {
   async initializeTreasuryBalance({ amount, performedBy = 'ADMIN' }) {
     const initialAmount = this.roundCurrency(Number(amount));
     if (isNaN(initialAmount) || initialAmount < 0) {
-      throw new Error('Initial treasury amount must be a non-negative number');
+      throw new Error('Invalid amount.');
     }
 
     logger.info(`[FINANCIAL CORE] Initializing Treasury Balance: Ksh ${initialAmount}`);
@@ -453,11 +453,11 @@ class FinancialService {
   }) {
     const numericAmount = Number(amount);
     if (!numericAmount || numericAmount <= 0) {
-      throw new Error('Contribution amount must be a positive number');
+      throw new Error('Enter a valid amount.');
     }
 
     if (!memberId) {
-      throw new Error('Valid Member ID is required for recording contribution');
+      throw new Error('Member required.');
     }
 
     const cleanReceipt = (receiptNumber || referenceId || '').trim();
@@ -487,10 +487,10 @@ class FinancialService {
         ]);
 
         if (receiptLockDoc && receiptLockDoc.exists) {
-          throw new Error(`Duplicate transaction or receipt number detected: ${cleanReceipt}`);
+          throw new Error('Duplicate transaction.');
         }
         if (refLockDoc && refLockDoc.exists) {
-          throw new Error(`Duplicate transaction reference detected: ${cleanRefId}`);
+          throw new Error('Duplicate transaction.');
         }
 
         // --- COMPUTE UPDATES (Authoritative balance from config/global.totalBalance) ---
@@ -645,7 +645,7 @@ class FinancialService {
     const disbursementFee = calculateBuyGoodsToMobileFee(principal);
 
     if (!memberId) {
-      throw new Error('Member ID is required to apply for a loan');
+      throw new Error('Member required.');
     }
 
     logger.info(`[FINANCIAL CORE] Member applying for loan: ${memberName} (${memberId}), Principal: Ksh ${principal}, Buy Goods Fee: Ksh ${disbursementFee}`);
@@ -691,7 +691,7 @@ class FinancialService {
         ]);
 
         if (!activeByMemberSnap.empty || !activeByApplicantSnap.empty) {
-          throw new Error('Member already has an active loan application or outstanding loan balance.');
+          throw new Error('Active loan exists.');
         }
 
         const {
@@ -701,7 +701,7 @@ class FinancialService {
         const currentConfig = configDoc.exists ? configDoc.data() : {};
 
         if (availableTreasury < totalRequiredFromTreasury) {
-          const err = new Error('Insufficient balance for loan plus transaction.');
+          const err = new Error('Insufficient funds.');
           err.statusCode = 400;
           throw err;
         }
@@ -783,7 +783,7 @@ class FinancialService {
    */
   async approveLoan({ loanId, performedBy = 'ADMIN' }) {
     if (!loanId) {
-      const err = new Error('Loan ID is required for approval');
+      const err = new Error('Loan required.');
       err.statusCode = 400;
       throw err;
     }
@@ -807,7 +807,7 @@ class FinancialService {
         ]);
 
         if (!loanDoc.exists) {
-          const err = new Error(`Loan with ID ${loanId} does not exist`);
+          const err = new Error('Loan not found.');
           err.statusCode = 404;
           throw err;
         }
@@ -815,7 +815,7 @@ class FinancialService {
         const loan = loanDoc.data();
         const statusUpper = String(loan.status || 'PENDING').trim().toUpperCase();
         if (statusUpper !== 'PENDING') {
-          const err = new Error(`Loan #${loanId} has already been processed (status: ${loan.status})`);
+          const err = new Error('Loan has already been processed.');
           err.statusCode = 409;
           throw err;
         }
@@ -850,7 +850,7 @@ class FinancialService {
         } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
         if (before < totalDeductedFromTreasury) {
-          const err = new Error('Insufficient balance for loan plus transaction.');
+          const err = new Error('Insufficient funds.');
           err.statusCode = 400;
           throw err;
         }
@@ -1016,7 +1016,7 @@ class FinancialService {
    * 5. Deny Loan (Treasurer / Admin)
    */
   async denyLoan({ loanId, reason = 'Requirements not met', performedBy = 'ADMIN' }) {
-    if (!loanId) throw new Error('Loan ID is required for denial');
+    if (!loanId) throw new Error('Loan required.');
     logger.info(`[FINANCIAL CORE] Denying Loan: ${loanId} by ${performedBy}`);
 
     if (!initialized || !db) {
@@ -1029,12 +1029,12 @@ class FinancialService {
         const loanDoc = await transaction.get(loanRef);
 
         if (!loanDoc.exists) {
-          throw new Error(`Loan with ID ${loanId} does not exist`);
+          throw new Error('Loan not found.');
         }
 
         const loan = loanDoc.data();
         if (loan.status !== 'PENDING') {
-          throw new Error(`Cannot deny loan #${loanId} because its status is '${loan.status}'`);
+          throw new Error('Loan already processed.');
         }
 
         // Read summary & config first before any writes
@@ -1137,7 +1137,7 @@ class FinancialService {
     const disbursementFee = calculateBuyGoodsToMobileFee(principal);
 
     if (!memberId) {
-      throw new Error('Member ID is required to issue a manual loan');
+      throw new Error('Member required.');
     }
 
     logger.info(`[FINANCIAL CORE] Recording Manual Loan for ${memberName} (${memberId}), Principal: Ksh ${principal}, Buy Goods Fee: Ksh ${disbursementFee}`);
@@ -1186,7 +1186,7 @@ class FinancialService {
         ]);
 
         if (!activeByMemberSnap.empty || !activeByApplicantSnap.empty) {
-          throw new Error('Member already has an active outstanding loan');
+          throw new Error('Active loan exists.');
         }
 
         const {
@@ -1197,7 +1197,7 @@ class FinancialService {
 
         const totalDeductedFromTreasury = this.roundCurrency(principal + disbursementFee);
         if (before < totalDeductedFromTreasury) {
-          const err = new Error('Insufficient balance for loan plus transaction.');
+          const err = new Error('Insufficient funds.');
           err.statusCode = 400;
           throw err;
         }
@@ -1351,11 +1351,11 @@ class FinancialService {
   }) {
     const repaymentAmount = Number(amount);
     if (!repaymentAmount || repaymentAmount <= 0) {
-      throw new Error('Repayment amount must be a positive number');
+      throw new Error('Enter a valid amount.');
     }
 
     if (!loanId) {
-      throw new Error('Target Loan ID is required for recording repayment');
+      throw new Error('Loan required.');
     }
 
     if (loanId === 'POOLED') {
@@ -1399,20 +1399,20 @@ class FinancialService {
         ]);
 
         if (receiptLockDoc && receiptLockDoc.exists) {
-          throw new Error(`Duplicate repayment transaction or receipt number detected: ${cleanReceipt}`);
+          throw new Error('Duplicate transaction.');
         }
         if (refLockDoc && refLockDoc.exists) {
-          throw new Error(`Duplicate repayment reference detected: ${cleanRefId}`);
+          throw new Error('Duplicate transaction.');
         }
 
         if (!loanDoc.exists) {
-          throw new Error(`Loan #${loanId} does not exist`);
+          throw new Error('Loan not found.');
         }
 
         const loan = loanDoc.data();
         const loanStatusUpper = (loan.status || '').toUpperCase();
         if (loanStatusUpper !== 'APPROVED' && loanStatusUpper !== 'DISBURSED') {
-          throw new Error(`Cannot record repayment on loan #${loanId} because status is '${loan.status}'`);
+          throw new Error('Loan is not active.');
         }
 
         const breakdown = this.resolveLoanBreakdown(loan);
@@ -1420,7 +1420,7 @@ class FinancialService {
 
         // Allow up to 1.00 KES tolerance for M-Pesa integer STK rounding on fractional full clearance
         if (repaymentAmount > currentBalance + 1.0) {
-          throw new Error(`Repayment amount (Ksh ${repaymentAmount}) exceeds remaining loan balance of Ksh ${currentBalance}`);
+          throw new Error('Exceeds loan balance.');
         }
 
         const targetMemberId = memberId || loan.memberId || loan.userId || loan.applicantId || loan.applicantUid;
@@ -1662,7 +1662,7 @@ class FinancialService {
   }) {
     const repaymentAmount = Number(amount);
     if (!Number.isFinite(repaymentAmount) || repaymentAmount <= 0) {
-      throw new Error('Repayment amount must be a positive number');
+      throw new Error('Enter a valid amount.');
     }
 
     const cleanPrimaryLoanId = primaryLoanId && primaryLoanId !== 'POOLED' ? String(primaryLoanId).trim() : null;
@@ -1717,7 +1717,7 @@ class FinancialService {
 
       const candidateLoanIds = Array.from(candidateLoanIdSet);
       if (candidateLoanIds.length === 0) {
-        throw new Error('No active unpaid loans found for repayment');
+        throw new Error('No active loans.');
       }
 
       return await db.runTransaction(async (transaction) => {
@@ -1744,10 +1744,10 @@ class FinancialService {
         ]);
 
         if (receiptLockDoc && receiptLockDoc.exists) {
-          throw new Error(`Duplicate repayment transaction or receipt number detected: ${cleanReceipt}`);
+          throw new Error('Duplicate transaction.');
         }
         if (refLockDoc && refLockDoc.exists) {
-          throw new Error(`Duplicate repayment reference detected: ${cleanRefId}`);
+          throw new Error('Duplicate transaction.');
         }
 
         const activeLoans = [];
@@ -1768,7 +1768,7 @@ class FinancialService {
         }
 
         if (activeLoans.length === 0) {
-          throw new Error('No active unpaid loans found for repayment');
+          throw new Error('No active loans.');
         }
 
         // Sort strictly FIFO: oldest loan first, tie-break deterministically
@@ -1787,9 +1787,7 @@ class FinancialService {
 
         // Allow up to 1.00 KES tolerance for M-Pesa integer STK rounding on fractional full clearance
         if (repaymentAmount > totalPooledBalance + 1.0) {
-          throw new Error(
-            `Repayment amount (Ksh ${repaymentAmount}) exceeds total outstanding loan balance of Ksh ${totalPooledBalance}`
-          );
+          throw new Error('Exceeds loan balance.');
         }
 
         const firstLoan = activeLoans[0].loan;
@@ -2111,7 +2109,7 @@ class FinancialService {
    * 8. Clear Loan (Treasurer / Admin)
    */
   async clearLoan({ loanId, notes = 'Loan Cleared', performedBy = 'ADMIN' }) {
-    if (!loanId) throw new Error('Loan ID is required');
+    if (!loanId) throw new Error('Loan required.');
     logger.info(`[FINANCIAL CORE] Clearing Loan #${loanId} by ${performedBy}`);
 
     if (!initialized || !db) {
@@ -2131,11 +2129,11 @@ class FinancialService {
           transaction.get(configRef),
         ]);
 
-        if (!loanDoc.exists) throw new Error(`Loan #${loanId} not found`);
+        if (!loanDoc.exists) throw new Error('Loan not found.');
 
         const loan = loanDoc.data();
         if (String(loan.status || '').toUpperCase() === 'CLEARED') {
-          throw new Error(`Loan #${loanId} has already been cleared`);
+          throw new Error('Loan already cleared.');
         }
 
         const remaining = this.roundCurrency(Number(loan.balanceRemaining || 0));
@@ -2239,7 +2237,7 @@ class FinancialService {
    */
   async manualTreasuryAdjustment({ amount, reason = 'Adjustment', type = 'CREDIT', performedBy = 'ADMIN' }) {
     const adjAmount = this.roundCurrency(Math.abs(Number(amount)));
-    if (!adjAmount) throw new Error('Adjustment amount must be greater than zero');
+    if (!adjAmount) throw new Error('Enter a valid amount.');
 
     logger.info(`[FINANCIAL CORE] Manual Treasury Adjustment (${type}): Ksh ${adjAmount}`);
 
@@ -2264,7 +2262,7 @@ class FinancialService {
 
         const isCredit = type.toUpperCase() === 'CREDIT';
         if (!isCredit && before < adjAmount) {
-          throw new Error(`Insufficient treasury funds for debit adjustment. Available: Ksh ${before}, Requested: Ksh ${adjAmount}`);
+          throw new Error('Insufficient funds.');
         }
 
         const after = this.roundCurrency(isCredit ? before + adjAmount : before - adjAmount);
@@ -2327,7 +2325,7 @@ class FinancialService {
    * 10. Get Member Financial Statement
    */
   async getMemberFinancialStatement(memberId) {
-    if (!memberId) throw new Error('Member ID is required to retrieve financial statement');
+    if (!memberId) throw new Error('Member required.');
 
     if (!initialized || !db) {
       return {

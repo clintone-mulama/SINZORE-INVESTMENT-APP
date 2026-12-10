@@ -14,7 +14,7 @@ class LoansController {
       try {
         calculateBuyGoodsToMobileFee(principalAmount);
       } catch (feeErr) {
-        return errorResponse(res, feeErr.message || 'Invalid principal amount', 400);
+        return errorResponse(res, feeErr.message || 'Invalid amount.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'MEMBER';
@@ -30,7 +30,7 @@ class LoansController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Loan application submitted successfully', 201);
+      return successResponse(res, result, 'Loan submitted.', 201);
     } catch (error) {
       next(error);
     }
@@ -43,7 +43,7 @@ class LoansController {
     try {
       const { loanId } = req.body;
       if (!loanId) {
-        return errorResponse(res, 'Loan ID is required', 400);
+        return errorResponse(res, 'Loan required.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';
@@ -52,7 +52,7 @@ class LoansController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Loan approved successfully');
+      return successResponse(res, result, 'Loan approved.');
     } catch (error) {
       next(error);
     }
@@ -68,7 +68,7 @@ class LoansController {
       try {
         calculateBuyGoodsToMobileFee(principalAmount);
       } catch (feeErr) {
-        return errorResponse(res, feeErr.message || 'Invalid principal amount', 400);
+        return errorResponse(res, feeErr.message || 'Invalid amount.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';
@@ -85,7 +85,7 @@ class LoansController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Manual loan recorded successfully');
+      return successResponse(res, result, 'Loan recorded.');
     } catch (error) {
       next(error);
     }
@@ -98,7 +98,7 @@ class LoansController {
     try {
       const { loanId, reason } = req.body;
       if (!loanId) {
-        return errorResponse(res, 'Loan ID is required', 400);
+        return errorResponse(res, 'Loan required.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';
@@ -108,7 +108,7 @@ class LoansController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Loan application denied');
+      return successResponse(res, result, 'Loan denied.');
     } catch (error) {
       next(error);
     }
@@ -121,7 +121,7 @@ class LoansController {
     try {
       const { loanId, notes } = req.body;
       if (!loanId) {
-        return errorResponse(res, 'Loan ID is required', 400);
+        return errorResponse(res, 'Loan required.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';
@@ -131,7 +131,7 @@ class LoansController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Loan cleared successfully');
+      return successResponse(res, result, 'Loan cleared.');
     } catch (error) {
       next(error);
     }

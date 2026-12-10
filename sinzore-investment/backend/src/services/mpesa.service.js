@@ -176,13 +176,13 @@ class MpesaService {
 
     const rawNumeric = Number(amount);
     if (!phoneNumber || !Number.isFinite(rawNumeric) || rawNumeric <= 0) {
-      const err = new Error('Valid phone number and amount of at least KES 1 are required');
+      const err = new Error('Minimum is KES 1.');
       err.statusCode = 400;
       throw err;
     }
     const numericAmount = Math.ceil(rawNumeric);
     if (numericAmount < 1) {
-      const err = new Error('Valid phone number and amount of at least KES 1 are required');
+      const err = new Error('Minimum is KES 1.');
       err.statusCode = 400;
       throw err;
     }
@@ -190,7 +190,7 @@ class MpesaService {
     const isDevMode = env.mpesa.developmentMode;
     const formattedPhone = darajaClient.formatPhoneNumber(phoneNumber);
     if (!/^254[17]\d{8}$/.test(formattedPhone)) {
-      const err = new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
+      const err = new Error('Invalid phone number.');
       err.statusCode = 400;
       throw err;
     }
@@ -251,8 +251,8 @@ class MpesaService {
         checkoutRequestId,
         merchantRequestId,
         responseCode: '0',
-        responseDescription: 'Success. Request accepted for processing (Dev Mode)',
-        customerMessage: `Success. Request accepted for processing. Check your phone (${formattedPhone}) for M-Pesa PIN prompt.`,
+        responseDescription: 'Request sent.',
+        customerMessage: 'Enter M-Pesa PIN on your phone.',
         isDevMode: true,
         correlationId: cid,
       };
@@ -462,7 +462,7 @@ class MpesaService {
     const logPrefix = `[${cid}]`;
 
     if (!checkoutRequestId && !transactionId) {
-      throw new Error('checkoutRequestId or transactionId is required to query STK Push status');
+      throw new Error('Payment reference required.');
     }
 
     const { txDocRef, txData } = await this.findPaymentTransaction({
@@ -502,7 +502,7 @@ class MpesaService {
     }
 
     if (!targetCheckoutId) {
-      throw new Error('CheckoutRequestID not found for this transaction');
+      throw new Error('Payment not found.');
     }
 
     const isDevMode = env.mpesa.developmentMode;
@@ -515,7 +515,7 @@ class MpesaService {
         transactionId: txData?.transactionId || transactionId || null,
         checkoutRequestId: targetCheckoutId,
         resultCode: null,
-        resultDesc: 'Transaction is pending in development mode',
+        resultDesc: 'Payment pending.',
         mpesaReceiptNumber: null,
       };
     }
@@ -661,7 +661,7 @@ class MpesaService {
 
     const numericAmount = Number(amount);
     if (!phoneNumber || !loanId || isNaN(numericAmount) || numericAmount <= 0) {
-      throw new Error('Valid phone number, loan ID, and positive amount are required for B2C disbursal');
+      throw new Error('Invalid disbursement details.');
     }
 
     const isDevMode = env.mpesa.developmentMode;
@@ -964,23 +964,23 @@ class MpesaService {
     }
 
     if (!txData) {
-      throw new Error(`Payment transaction #${transactionId} not found`);
+      throw new Error('Transaction not found.');
     }
 
     // NEVER retry: SUCCESS, CANCELLED (1032), WRONG_PIN (2001), or already completed callbacks
     if (txData.Status === 'SUCCESS') {
-      throw new Error('Cannot retry a successful transaction.');
+      throw new Error('Already completed.');
     }
     if (txData.Status === 'CANCELLED' || txData.ResultCode === 1032) {
-      throw new Error('Cannot retry a user-cancelled transaction.');
+      throw new Error('Cancelled by user.');
     }
     if (txData.ResultCode === 2001) {
-      throw new Error('Cannot retry a transaction failed due to wrong PIN.');
+      throw new Error('Wrong PIN entered.');
     }
 
     const currentRetries = txData.retryCount || 0;
     if (currentRetries >= 3) {
-      throw new Error('Maximum retry limit (3) exceeded for this transaction.');
+      throw new Error('Retry limit reached.');
     }
 
     logger.info(`${logPrefix} [RETRY EXECUTING] Attempt ${currentRetries + 1} for transaction #${transactionId}`);

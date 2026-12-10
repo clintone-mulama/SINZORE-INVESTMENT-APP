@@ -25,7 +25,7 @@ import com.example.ui.theme.InstitutionalTextSecondary
 
 @Composable
 fun LoadingDialog(
-    message: String = "Loading, please wait...",
+    message: String = "Loading...",
     onDismissRequest: () -> Unit = {}
 ) {
     Dialog(

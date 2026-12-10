@@ -63,7 +63,7 @@ class AdminService {
    */
   async wipeAllAppData({ adminUser, preserveCurrentAdmin = true }) {
     if (!initialized || !db) {
-      const err = new Error('Firebase Admin SDK is not initialized');
+      const err = new Error('Service unavailable.');
       err.statusCode = 503;
       throw err;
     }

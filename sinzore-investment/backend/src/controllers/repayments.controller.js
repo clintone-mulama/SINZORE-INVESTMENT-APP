@@ -11,7 +11,7 @@ class RepaymentsController {
       const { loanId, amount, paymentMethod, transactionReference, memberId, memberName, notes } = req.body;
 
       if (!loanId || !amount || Number(amount) <= 0) {
-        return errorResponse(res, 'Loan ID and a positive repayment amount are required', 400);
+        return errorResponse(res, 'Enter a valid amount.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'MEMBER';
@@ -26,7 +26,7 @@ class RepaymentsController {
         performedBy,
       });
 
-      return successResponse(res, result, 'Loan repayment recorded successfully');
+      return successResponse(res, result, 'Repayment recorded.');
     } catch (error) {
       next(error);
     }

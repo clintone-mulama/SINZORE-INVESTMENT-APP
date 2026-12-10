@@ -43,14 +43,14 @@ sealed interface ContributionPaymentState {
         val phoneNumber: String,
         val transactionId: String? = null,
         val checkoutRequestId: String? = null,
-        val statusMessage: String = "M-Pesa prompt sent to your phone. Enter your M-Pesa PIN to confirm.",
+        val statusMessage: String = "Enter your M-Pesa PIN to confirm.",
         val elapsedSeconds: Int = 0
     ) : ContributionPaymentState
     data class Success(
         val amount: Double,
         val phoneNumber: String,
         val receiptNumber: String? = null,
-        val message: String = "Your contribution has been confirmed and recorded."
+        val message: String = "Contribution recorded."
     ) : ContributionPaymentState
     data class Failed(
         val amount: Double,
@@ -72,7 +72,7 @@ sealed interface RepaymentPaymentState {
         val phoneNumber: String,
         val transactionId: String? = null,
         val checkoutRequestId: String? = null,
-        val statusMessage: String = "M-Pesa prompt sent to your phone. Enter your M-Pesa PIN to confirm.",
+        val statusMessage: String = "Enter your M-Pesa PIN to confirm.",
         val elapsedSeconds: Int = 0
     ) : RepaymentPaymentState
     data class Success(
@@ -80,7 +80,7 @@ sealed interface RepaymentPaymentState {
         val amount: Double,
         val phoneNumber: String,
         val receiptNumber: String? = null,
-        val message: String = "Your loan repayment has been confirmed and recorded."
+        val message: String = "Repayment recorded."
     ) : RepaymentPaymentState
     data class Failed(
         val loanId: String,
@@ -229,7 +229,7 @@ class DashboardViewModel(
                         viewModelScope.launch { preferencesManager.clearSession() }
                         firebaseAuth.signOut()
                         cleanupListeners()
-                        _uiState.value = DashboardUiState.Error("Your account has been removed by an Administrator.")
+                        _uiState.value = DashboardUiState.Error("Account removed.")
                         return@addOnSuccessListener
                     }
                     currentUser = user
@@ -269,11 +269,11 @@ class DashboardViewModel(
 
     fun wipeAllTestDataAndResetToZero(onSuccess: (() -> Unit)? = null, onFailure: ((String) -> Unit)? = null) {
         val user = currentUser ?: run {
-            onFailure?.invoke("User profile is not loaded.")
+            onFailure?.invoke("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure?.invoke("Permission denied. Only an Administrator can wipe all app data.")
+            onFailure?.invoke(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
 
@@ -310,16 +310,11 @@ class DashboardViewModel(
                     refreshTreasuryState()
                     onSuccess?.invoke()
                 } else {
-                    val backendMsg = parseApiErrorMessage(response.errorBody()?.string(), "Failed to wipe app data (${response.code()})")
-                    val msg = if (response.code() == 403) {
-                        "$backendMsg. Please redeploy the updated backend on Render (or wait 15 minutes if the server still holds your previous cached role)."
-                    } else {
-                        backendMsg
-                    }
-                    onFailure?.invoke(msg)
+                    val backendMsg = parseApiErrorMessage(response.errorBody()?.string(), "Wipe failed.")
+                    onFailure?.invoke(com.example.common.UserErrorMapper.sanitize(backendMsg, "Wipe failed."))
                 }
             } catch (e: Exception) {
-                onFailure?.invoke(e.localizedMessage ?: "Failed to reset system data")
+                onFailure?.invoke(com.example.common.UserErrorMapper.fromException(e, "Wipe failed."))
             }
         }
     }
@@ -344,7 +339,7 @@ class DashboardViewModel(
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             isSyncActive = false
-            _uiState.value = DashboardUiState.Error("Session expired or user not logged in. Please log in again.")
+            _uiState.value = DashboardUiState.Error(com.example.common.UserErrorMapper.SESSION_EXPIRED)
             return
         }
 
@@ -357,7 +352,7 @@ class DashboardViewModel(
             .document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = DashboardUiState.Error("Failed to sync profile: ${error.localizedMessage}")
+                    _uiState.value = DashboardUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Sync failed."))
                     return@addSnapshotListener
                 }
 
@@ -368,7 +363,7 @@ class DashboardViewModel(
                             viewModelScope.launch { preferencesManager.clearSession() }
                             firebaseAuth.signOut()
                             cleanupListeners()
-                            _uiState.value = DashboardUiState.Error("Your account has been removed by an Administrator.")
+                            _uiState.value = DashboardUiState.Error("Account removed.")
                             return@addSnapshotListener
                         }
                         currentUser = user
@@ -429,10 +424,10 @@ class DashboardViewModel(
 
                         updateSuccessState()
                     } else {
-                        _uiState.value = DashboardUiState.Error("User profile document in database is empty or invalid.")
+                        _uiState.value = DashboardUiState.Error("Profile not found.")
                     }
                 } else {
-                    _uiState.value = DashboardUiState.Error("Profile not found in Firestore. Please register or verify database connection.")
+                    _uiState.value = DashboardUiState.Error("Profile not found.")
                 }
             }
 
@@ -441,7 +436,7 @@ class DashboardViewModel(
             .document("global")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = DashboardUiState.Error("Failed to sync financial data: ${error.localizedMessage}")
+                    _uiState.value = DashboardUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Sync failed."))
                     return@addSnapshotListener
                 }
 
@@ -710,13 +705,13 @@ class DashboardViewModel(
 
     fun applyLoan(amount: Double, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         val disbursementFee = try {
             com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(amount)
         } catch (e: IllegalArgumentException) {
-            onFailure(e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000.")
+            onFailure(e.message ?: "Enter a valid amount.")
             return
         }
 
@@ -733,7 +728,7 @@ class DashboardViewModel(
         val interestAmount = kotlin.math.round(amount * 0.10 * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
         val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
-        val insufficientBalanceMessage = "Insufficient balance for loan plus transaction."
+        val insufficientBalanceMessage = com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
 
         currentConfig?.let { cfg ->
             if (totalRequiredFromTreasury > cfg.totalBalance) {
@@ -798,7 +793,7 @@ class DashboardViewModel(
             val msg = if (e.message == insufficientBalanceMessage) {
                 insufficientBalanceMessage
             } else {
-                e.localizedMessage ?: "Failed to submit loan request."
+                com.example.common.UserErrorMapper.fromException(e, "Request failed.")
             }
             onFailure(msg)
         }
@@ -820,7 +815,7 @@ class DashboardViewModel(
             _contributionPaymentState.value = ContributionPaymentState.Failed(
                 amount = amount,
                 phoneNumber = phoneNumber,
-                errorMessage = "User profile is not loaded. Please try again."
+                errorMessage = "Profile not ready."
             )
             return
         }
@@ -829,7 +824,7 @@ class DashboardViewModel(
             _contributionPaymentState.value = ContributionPaymentState.Failed(
                 amount = amount,
                 phoneNumber = phoneNumber,
-                errorMessage = "Contribution amount must be at least Ksh 1."
+                errorMessage = "Minimum is Ksh 1."
             )
             return
         }
@@ -874,7 +869,7 @@ class DashboardViewModel(
                 phoneNumber = phoneNumber,
                 transactionId = backendTxId,
                 checkoutRequestId = checkoutReqId,
-                statusMessage = "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm.",
+                statusMessage = "Prompt sent. Enter M-Pesa PIN.",
                 elapsedSeconds = 0
             )
 
@@ -994,9 +989,9 @@ class DashboardViewModel(
                     _contributionPaymentState.value = waitingState.copy(
                         elapsedSeconds = elapsedSec,
                         statusMessage = if (elapsedSec >= 15) {
-                            "Waiting for M-Pesa confirmation... Please complete the PIN prompt on your phone."
+                            "Waiting for confirmation..."
                         } else {
-                            "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm."
+                            "Prompt sent. Enter M-Pesa PIN."
                         }
                     )
                 }
@@ -1007,7 +1002,7 @@ class DashboardViewModel(
                 _contributionPaymentState.value = ContributionPaymentState.Failed(
                     amount = roundedAmount,
                     phoneNumber = phoneNumber,
-                    errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your balance will update shortly once Safaricom confirms."
+                    errorMessage = "Payment timed out."
                 )
             }
         }
@@ -1015,7 +1010,7 @@ class DashboardViewModel(
 
     fun checkActiveLoans(onSuccess: (List<com.example.models.Loan>) -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
 
@@ -1049,7 +1044,7 @@ class DashboardViewModel(
                 }
 
                 if (snapshots.all { it == null }) {
-                    onFailure("Failed to retrieve active loans. Please check your connection and try again.")
+                    onFailure(com.example.common.UserErrorMapper.OFFLINE_MESSAGE)
                     return@launch
                 }
 
@@ -1078,7 +1073,7 @@ class DashboardViewModel(
                 )
                 onSuccess(fifoSorted)
             } catch (e: Exception) {
-                onFailure("Failed to retrieve loans: ${e.localizedMessage}")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Failed to load loans."))
             }
         }
     }
@@ -1109,7 +1104,7 @@ class DashboardViewModel(
                 loanId = "",
                 amount = amount,
                 phoneNumber = phoneNumber,
-                errorMessage = "No active loan selected for repayment."
+                errorMessage = "Select a loan."
             )
             return
         }
@@ -1121,7 +1116,7 @@ class DashboardViewModel(
                 loanId = targetLoanId,
                 amount = amount,
                 phoneNumber = phoneNumber,
-                errorMessage = "User profile is not loaded. Please try again."
+                errorMessage = "Profile not ready."
             )
             return
         }
@@ -1131,7 +1126,7 @@ class DashboardViewModel(
                 loanId = targetLoanId,
                 amount = amount,
                 phoneNumber = phoneNumber,
-                errorMessage = "Please enter a valid repayment amount of at least Ksh 1."
+                errorMessage = "Minimum is Ksh 1."
             )
             return
         }
@@ -1142,7 +1137,7 @@ class DashboardViewModel(
                 loanId = targetLoanId,
                 amount = roundedAmount,
                 phoneNumber = phoneNumber,
-                errorMessage = "Repayment amount KES ${String.format("%,.0f", roundedAmount)} exceeds total outstanding loan balance of KES ${String.format("%,.2f", remaining)}."
+                errorMessage = "Exceeds loan balance."
             )
             return
         }
@@ -1191,7 +1186,7 @@ class DashboardViewModel(
                 phoneNumber = phoneNumber,
                 transactionId = backendTxId,
                 checkoutRequestId = checkoutReqId,
-                statusMessage = "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm.",
+                statusMessage = "Prompt sent. Enter M-Pesa PIN.",
                 elapsedSeconds = 0
             )
 
@@ -1315,9 +1310,9 @@ class DashboardViewModel(
                     _repaymentPaymentState.value = waitingState.copy(
                         elapsedSeconds = elapsedSec,
                         statusMessage = if (elapsedSec >= 15) {
-                            "Waiting for M-Pesa confirmation... Please complete the PIN prompt on your phone."
+                            "Waiting for confirmation..."
                         } else {
-                            "M-Pesa prompt sent to +$phoneNumber. Enter your M-Pesa PIN to confirm."
+                            "Prompt sent. Enter M-Pesa PIN."
                         }
                     )
                 }
@@ -1329,7 +1324,7 @@ class DashboardViewModel(
                     loanId = targetLoanId,
                     amount = roundedAmount,
                     phoneNumber = phoneNumber,
-                    errorMessage = "M-Pesa confirmation timed out. If you entered your PIN, your loan balance will update shortly once Safaricom confirms."
+                    errorMessage = "Payment timed out."
                 )
             }
         }
@@ -1342,15 +1337,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure("Only Treasurers can record manual contributions.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
-            onFailure("Please enter a valid amount greater than zero.")
+            onFailure("Enter a valid amount.")
             return
         }
 
@@ -1442,7 +1437,7 @@ class DashboardViewModel(
             )
             onSuccess()
         }.addOnFailureListener { e ->
-            onFailure(e.localizedMessage ?: "Failed to record manual contribution.")
+            onFailure(com.example.common.UserErrorMapper.fromException(e, "Failed to save contribution."))
         }
     }
 
@@ -1453,17 +1448,17 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure("Only Treasurers can disburse manual loans.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         val disbursementFee = try {
             com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(amount)
         } catch (e: IllegalArgumentException) {
-            onFailure(e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000.")
+            onFailure(e.message ?: "Enter a valid amount.")
             return
         }
 
@@ -1488,7 +1483,7 @@ class DashboardViewModel(
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient balance for loan plus transaction.")
+                throw Exception(com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS)
             }
 
             val loanData = hashMapOf(
@@ -1588,7 +1583,7 @@ class DashboardViewModel(
             )
             onSuccess()
         }.addOnFailureListener { e ->
-            onFailure(e.localizedMessage ?: "Failed to record manual loan.")
+            onFailure(com.example.common.UserErrorMapper.fromException(e, "Failed to record loan."))
         }
     }
 
@@ -1598,15 +1593,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure("Only Treasurers can update the treasury balance.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (newBalance < 0 || newBalance.isNaN() || newBalance.isInfinite()) {
-            onFailure("Please enter a valid balance amount greater than or equal to zero.")
+            onFailure("Enter a valid balance.")
             return
         }
 
@@ -1676,7 +1671,7 @@ class DashboardViewModel(
             )
             onSuccess()
         }.addOnFailureListener { e ->
-            onFailure(e.localizedMessage ?: "Failed to update balance.")
+            onFailure(com.example.common.UserErrorMapper.fromException(e, "Update failed."))
         }
     }
 
@@ -1686,11 +1681,11 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure("Only Treasurers can approve loans.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (!approvingLoanIds.add(loanId)) {
@@ -1714,12 +1709,12 @@ class DashboardViewModel(
             val loanSnapshot = transaction.get(loanRef)
 
             if (!loanSnapshot.exists()) {
-                throw Exception("Loan record no longer exists.")
+                throw Exception("Loan not found.")
             }
 
             val currentStatus = (loanSnapshot.getString("status") ?: "PENDING").uppercase(Locale.getDefault())
             if (currentStatus != "PENDING") {
-                throw Exception("This loan has already been processed (status: $currentStatus).")
+                throw Exception("Loan already processed.")
             }
 
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
@@ -1742,7 +1737,7 @@ class DashboardViewModel(
             finalPrincipal = principal
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient balance for loan plus transaction.")
+                throw Exception(com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS)
             }
 
             val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
@@ -1831,7 +1826,7 @@ class DashboardViewModel(
             onSuccess()
         }.addOnFailureListener { e ->
             approvingLoanIds.remove(loanId)
-            onFailure(e.localizedMessage ?: "Failed to approve loan.")
+            onFailure(com.example.common.UserErrorMapper.fromException(e, "Approval failed."))
         }
     }
 
@@ -1842,15 +1837,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            onFailure("Only Treasurers can deny loans.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (reason.trim().isEmpty()) {
-            onFailure("Denial reason cannot be empty.")
+            onFailure("Enter a reason.")
             return
         }
 
@@ -1906,21 +1901,21 @@ class DashboardViewModel(
             )
             onSuccess()
         }.addOnFailureListener { e ->
-            onFailure(e.localizedMessage ?: "Failed to deny loan.")
+            onFailure(com.example.common.UserErrorMapper.fromException(e, "Rejection failed."))
         }
     }
 
     fun removeMember(member: com.example.models.User, onSuccess: () -> Unit, onFailure: (String) -> Unit) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Administrators can remove members.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (member.uid == user.uid) {
-            onFailure("You cannot remove yourself from the system.")
+            onFailure("Cannot remove yourself.")
             return
         }
 
@@ -1933,8 +1928,8 @@ class DashboardViewModel(
                     com.example.network.RemoveUserRequest(targetUid = member.uid)
                 )
                 if (!response.isSuccessful) {
-                    val err = parseApiErrorMessage(response.errorBody()?.string(), "Failed to remove member (${response.code()}).")
-                    onFailure(err)
+                    val err = parseApiErrorMessage(response.errorBody()?.string(), "Removal failed.")
+                    onFailure(com.example.common.UserErrorMapper.sanitize(err, "Removal failed."))
                     return@launch
                 }
 
@@ -1962,7 +1957,7 @@ class DashboardViewModel(
                 }
                 onSuccess()
             } catch (e: Exception) {
-                onFailure(e.localizedMessage ?: "Failed to remove member.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Removal failed."))
             }
         }
     }
@@ -1974,11 +1969,11 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Administrators can change member roles.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
 
@@ -2024,16 +2019,16 @@ class DashboardViewModel(
 
                             val txActor = actorSnap.toObject(User::class.java)?.let {
                                 if (it.uid.isBlank()) it.copy(uid = actorSnap.id) else it
-                            } ?: throw Exception("Admin profile could not be verified.")
+                            } ?: throw Exception(com.example.common.UserErrorMapper.PERMISSION_DENIED)
                             val txTarget = targetSnap.toObject(User::class.java)?.let {
                                 if (it.uid.isBlank()) it.copy(uid = targetSnap.id) else it
-                            } ?: throw Exception("Target member no longer exists.")
+                            } ?: throw Exception("Member not found.")
 
                             if (!txActor.isActiveMember || !txActor.role.equals("Admin", ignoreCase = true)) {
-                                throw Exception("Permission denied. Only active Administrators can change roles.")
+                                throw Exception(com.example.common.UserErrorMapper.PERMISSION_DENIED)
                             }
                             if (!txTarget.isActiveMember) {
-                                throw Exception("Cannot change the role of a removed member.")
+                                throw Exception("Member was removed.")
                             }
 
                             val govExists = govSnap.exists()
@@ -2103,7 +2098,7 @@ class DashboardViewModel(
                                             type = "role_update"
                                         )
                                     )
-                                    "Your role has been updated to Member."
+                                    "Role updated to Member."
                                 }
 
                                 com.example.common.RoleChangeAction.IMMEDIATE_UPDATE -> {
@@ -2111,7 +2106,7 @@ class DashboardViewModel(
                                         throw Exception("Maximum of 2 admins allowed.")
                                     }
                                     if (evaluation.normalizedRole == "Treasurer" && govTreasurerUid.isNotBlank()) {
-                                        throw Exception("A Treasurer transfer request is required while a sitting Treasurer is active.")
+                                        throw Exception("Transfer approval required.")
                                     }
 
                                     val nextAdminUids = if (evaluation.normalizedRole == "Admin") {
@@ -2163,7 +2158,7 @@ class DashboardViewModel(
                                             type = "role_update"
                                         )
                                     )
-                                    "${txTarget.fullName}'s role has been changed to ${evaluation.normalizedRole}."
+                                    "Role updated to ${evaluation.normalizedRole}."
                                 }
 
                                 com.example.common.RoleChangeAction.CREATE_TREASURER_TRANSFER -> {
@@ -2171,7 +2166,7 @@ class DashboardViewModel(
                                         throw Exception("A Treasurer transfer request is already pending.")
                                     }
                                     val sittingTreasurer = evaluation.sittingTreasurer
-                                        ?: throw Exception("No active sitting Treasurer found.")
+                                        ?: throw Exception("No active Treasurer.")
 
                                     val transferRef = transfersCol.document()
                                     val transferRequest = com.example.models.TreasurerTransferRequest(
@@ -2225,7 +2220,7 @@ class DashboardViewModel(
                                             type = "treasurer_transfer_pending"
                                         )
                                     )
-                                    "Treasurer transfer request sent to ${sittingTreasurer.fullName} for ${txTarget.fullName}."
+                                    "Transfer request sent."
                                 }
                             }
                         }.await()
@@ -2234,7 +2229,7 @@ class DashboardViewModel(
                     }
                 }
             } catch (e: Exception) {
-                onFailure(e.message ?: e.localizedMessage ?: "Failed to change role.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Role update failed."))
             }
         }
     }
@@ -2246,15 +2241,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Treasurer", ignoreCase = true) || user.uid != transfer.fromTreasurerUid) {
-            onFailure("Only the sitting Treasurer can respond to this transfer request.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (transfer.id.isBlank()) {
-            onFailure("Invalid Treasurer transfer request.")
+            onFailure("Invalid request.")
             return
         }
 
@@ -2275,18 +2270,18 @@ class DashboardViewModel(
                     val nomineeSnap = transaction.get(usersCol.document(transfer.nomineeUid))
 
                     if (!transferSnap.exists()) {
-                        throw Exception("Treasurer transfer request no longer exists.")
+                        throw Exception("Request not found.")
                     }
                     val currentStatus = transferSnap.getString("status") ?: ""
                     if (!currentStatus.equals("PENDING", ignoreCase = true)) {
-                        throw Exception("This Treasurer transfer request has already been resolved.")
+                        throw Exception("Request already resolved.")
                     }
 
                     val fromUser = fromSnap.toObject(User::class.java)?.let {
                         if (it.uid.isBlank()) it.copy(uid = fromSnap.id) else it
                     }
                     if (fromUser == null || !fromUser.isActiveMember || !fromUser.role.equals("Treasurer", ignoreCase = true) || fromUser.uid != user.uid) {
-                        throw Exception("Only the sitting Treasurer can respond to this transfer request.")
+                        throw Exception(com.example.common.UserErrorMapper.PERMISSION_DENIED)
                     }
 
                     val activityRef = firestore.collection("activities").document()
@@ -2338,13 +2333,13 @@ class DashboardViewModel(
                                 type = "treasurer_transfer_rejected"
                             )
                         )
-                        "Treasurer transfer request rejected."
+                        "Transfer rejected."
                     } else {
                         val nomineeUser = nomineeSnap.toObject(User::class.java)?.let {
                             if (it.uid.isBlank()) it.copy(uid = nomineeSnap.id) else it
                         }
                         if (nomineeUser == null || !nomineeUser.isActiveMember) {
-                            throw Exception("Incoming nominee account is no longer active.")
+                            throw Exception("Member is inactive.")
                         }
 
                         transaction.update(usersCol.document(transfer.nomineeUid), "role", "Treasurer")
@@ -2394,13 +2389,13 @@ class DashboardViewModel(
                                 type = "treasurer_handoff"
                             )
                         )
-                        "Treasurer role transferred to ${transfer.nomineeName}."
+                        "Treasurer role transferred."
                     }
                 }.await()
 
                 onSuccess(resultMessage)
             } catch (e: Exception) {
-                onFailure(e.message ?: e.localizedMessage ?: "Failed to process Treasurer transfer.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Transfer failed."))
             }
         }
     }
@@ -2425,15 +2420,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Admins can make group announcements.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (title.trim().isEmpty() || message.trim().isEmpty()) {
-            onFailure("Title and message cannot be empty.")
+            onFailure("Enter title and message.")
             return
         }
 
@@ -2452,7 +2447,7 @@ class DashboardViewModel(
                 onSuccess()
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to post announcement.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Failed to post."))
             }
     }
 
@@ -2464,21 +2459,21 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Admins can edit group announcements.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (notificationId.isBlank()) {
-            onFailure("Invalid announcement identifier.")
+            onFailure("Invalid item.")
             return
         }
         val trimmedTitle = newTitle.trim()
         val trimmedMessage = newMessage.trim()
         if (trimmedTitle.isEmpty() || trimmedMessage.isEmpty()) {
-            onFailure("Title and message cannot be empty.")
+            onFailure("Enter title and message.")
             return
         }
 
@@ -2486,12 +2481,12 @@ class DashboardViewModel(
         docRef.get()
             .addOnSuccessListener { snapshot ->
                 if (!snapshot.exists()) {
-                    onFailure("Announcement no longer exists.")
+                    onFailure("Announcement not found.")
                     return@addOnSuccessListener
                 }
                 val docType = snapshot.getString("type") ?: ""
                 if (!docType.equals("announcement", ignoreCase = true)) {
-                    onFailure("System notifications cannot be edited.")
+                    onFailure("System alerts cannot be edited.")
                     return@addOnSuccessListener
                 }
                 docRef.update(
@@ -2504,11 +2499,11 @@ class DashboardViewModel(
                 ).addOnSuccessListener {
                     onSuccess()
                 }.addOnFailureListener { e ->
-                    onFailure(e.localizedMessage ?: "Failed to update announcement.")
+                    onFailure(com.example.common.UserErrorMapper.fromException(e, "Update failed."))
                 }
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Update failed."))
             }
     }
 
@@ -2518,15 +2513,15 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
         if (!user.role.equals("Admin", ignoreCase = true)) {
-            onFailure("Permission denied. Only Admins can delete notifications.")
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
         if (notificationId.isBlank()) {
-            onFailure("Invalid notification identifier.")
+            onFailure("Invalid item.")
             return
         }
 
@@ -2534,12 +2529,12 @@ class DashboardViewModel(
         docRef.get()
             .addOnSuccessListener { snapshot ->
                 if (!snapshot.exists()) {
-                    onFailure("Announcement no longer exists.")
+                    onFailure("Announcement not found.")
                     return@addOnSuccessListener
                 }
                 val docType = snapshot.getString("type") ?: ""
                 if (!docType.equals("announcement", ignoreCase = true)) {
-                    onFailure("System-generated notifications cannot be deleted.")
+                    onFailure("System alerts cannot be deleted.")
                     return@addOnSuccessListener
                 }
                 docRef.delete()
@@ -2548,11 +2543,11 @@ class DashboardViewModel(
                         onSuccess()
                     }
                     .addOnFailureListener { e ->
-                        onFailure(e.localizedMessage ?: "Failed to delete announcement.")
+                        onFailure(com.example.common.UserErrorMapper.fromException(e, "Delete failed."))
                     }
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to verify announcement.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Delete failed."))
             }
     }
 
@@ -2571,7 +2566,7 @@ class DashboardViewModel(
         onFailure: (String) -> Unit
     ) {
         val user = currentUser ?: run {
-            onFailure("User profile is not loaded.")
+            onFailure("Profile not ready.")
             return
         }
 
@@ -2582,7 +2577,7 @@ class DashboardViewModel(
         if (user.lastProfileUpdateLong > 0L && (currentTime - user.lastProfileUpdateLong) < daysInMs) {
             val elapsed = currentTime - user.lastProfileUpdateLong
             val daysLeft = 30 - (elapsed / (24L * 60L * 60L * 1000L)).toInt()
-            onFailure("You can only update your profile details once every 30 days. Please try again in $daysLeft day(s).")
+            onFailure("Wait $daysLeft day(s) to update.")
             return
         }
 
@@ -2595,7 +2590,7 @@ class DashboardViewModel(
                     saveProfileToFirestore(uid, user, newEmail, newPhone, currentTime, onSuccess, onFailure)
                 }
                 .addOnFailureListener { e ->
-                    onFailure(e.localizedMessage ?: "Failed to update authentication email. Please re-authenticate and try again.")
+                    onFailure(com.example.common.UserErrorMapper.fromException(e, "Sign in again to update email."))
                 }
         } else {
             // No email change or authUser is null, just update Firestore
@@ -2639,7 +2634,7 @@ class DashboardViewModel(
                 onSuccess()
             }
             .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to save profile changes to database.")
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Update failed."))
             }
     }
 

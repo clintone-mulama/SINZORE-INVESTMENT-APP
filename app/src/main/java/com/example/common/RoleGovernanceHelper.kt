@@ -42,18 +42,18 @@ object RoleGovernanceHelper {
         hasPendingTransfer: Boolean
     ): RoleChangeEvaluation {
         if (!actor.isActiveMember || !actor.role.equals("Admin", ignoreCase = true)) {
-            return RoleChangeEvaluation.Blocked("Permission denied. Only Administrators can change member roles.")
+            return RoleChangeEvaluation.Blocked("Permission denied.")
         }
         if (!target.isActiveMember) {
-            return RoleChangeEvaluation.Blocked("Cannot change the role of a removed member.")
+            return RoleChangeEvaluation.Blocked("Member was removed.")
         }
 
         val normalizedRole = normalizeRole(requestedRole)
-            ?: return RoleChangeEvaluation.Blocked("Invalid role selected.")
+            ?: return RoleChangeEvaluation.Blocked("Invalid role.")
 
         val currentTargetRole = normalizeRole(target.role) ?: "Member"
         if (currentTargetRole == normalizedRole) {
-            return RoleChangeEvaluation.Blocked("${target.fullName} already holds the $normalizedRole role.")
+            return RoleChangeEvaluation.Blocked("Already $normalizedRole.")
         }
 
         val activeUsers = allUsers.filter { it.isActiveMember }

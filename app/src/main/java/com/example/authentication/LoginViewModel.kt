@@ -55,12 +55,12 @@ class LoginViewModel(
         val password = _uiState.value.password
 
         if (email.isEmpty()) {
-            _uiState.update { it.copy(error = "Please enter your email address.") }
+            _uiState.update { it.copy(error = "Enter email.") }
             return
         }
 
         if (password.isEmpty()) {
-            _uiState.update { it.copy(error = "Please enter your password.") }
+            _uiState.update { it.copy(error = "Enter password.") }
             return
         }
 
@@ -71,10 +71,10 @@ class LoginViewModel(
                 .onSuccess { user ->
                     if (user.isRemovedUser) {
                         authRepository.logout()
-                        _uiState.update { it.copy(isLoading = false, error = "This account has been removed by an Administrator.") }
+                        _uiState.update { it.copy(isLoading = false, error = "Account removed.") }
                     } else if (!user.status.equals("Active", ignoreCase = true)) {
                         authRepository.logout()
-                        _uiState.update { it.copy(isLoading = false, error = "This account is currently inactive. Please contact an Administrator.") }
+                        _uiState.update { it.copy(isLoading = false, error = "Account inactive.") }
                     } else {
                         // Save session details to DataStore Preferences
                         preferencesManager.saveSession(
@@ -88,7 +88,11 @@ class LoginViewModel(
                     }
                 }
                 .onFailure { exception ->
-                    val errorMsg = exception.localizedMessage ?: "Invalid email or password. Please try again."
+                    val errorMsg = com.example.common.UserErrorMapper.fromAuthException(
+                        exception,
+                        isLogin = true,
+                        fallback = com.example.common.UserErrorMapper.LOGIN_INVALID_CREDENTIALS
+                    )
                     _uiState.update { it.copy(isLoading = false, error = errorMsg) }
                 }
         }
@@ -97,7 +101,7 @@ class LoginViewModel(
     fun sendPasswordReset() {
         val email = _uiState.value.email.trim()
         if (email.isEmpty()) {
-            _uiState.update { it.copy(resetEmailError = "Please enter your email address to reset password.") }
+            _uiState.update { it.copy(resetEmailError = "Enter email.") }
             return
         }
 
@@ -109,7 +113,11 @@ class LoginViewModel(
                     _uiState.update { it.copy(isLoading = false, resetEmailSent = true) }
                 }
                 .onFailure { exception ->
-                    val errorMsg = exception.localizedMessage ?: "Failed to send reset email. Verify your email address is correct."
+                    val errorMsg = com.example.common.UserErrorMapper.fromAuthException(
+                        exception,
+                        isLogin = false,
+                        fallback = "Reset failed."
+                    )
                     _uiState.update { it.copy(isLoading = false, resetEmailError = errorMsg) }
                 }
         }

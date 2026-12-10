@@ -460,7 +460,7 @@ fun MembersScreen(
                                         Toast.makeText(context, "${targetMember.fullName} removed.", Toast.LENGTH_LONG).show()
                                     },
                                     onFailure = { errorMsg ->
-                                        Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
                                     }
                                 )
                             },

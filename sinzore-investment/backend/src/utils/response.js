@@ -17,7 +17,7 @@ function successResponse(res, data = null, message = 'Success', statusCode = 200
 /**
  * Send an error response
  */
-function errorResponse(res, message = 'An error occurred', statusCode = 500, errors = null) {
+function errorResponse(res, message = 'Something went wrong.', statusCode = 500, errors = null) {
   return res.status(statusCode).json({
     success: false,
     message,

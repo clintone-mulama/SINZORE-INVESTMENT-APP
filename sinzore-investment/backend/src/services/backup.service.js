@@ -174,7 +174,7 @@ class BackupService {
 
     const doc = await db.collection('backups').doc(backupId).get();
     if (!doc.exists) {
-      throw new Error(`Backup #${backupId} not found`);
+      throw new Error('Backup not found.');
     }
 
     const data = doc.data();

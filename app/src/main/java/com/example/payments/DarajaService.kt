@@ -82,7 +82,7 @@ object DarajaService {
             if (amount.isNaN() || amount.isInfinite() || amount <= 0.0) {
                 return@withContext StkResponse(
                     isSuccessful = false,
-                    message = "Please enter a valid amount greater than zero."
+                    message = "Enter a valid amount."
                 )
             }
 
@@ -90,7 +90,7 @@ object DarajaService {
             if (roundedAmount < 1.0) {
                 return@withContext StkResponse(
                     isSuccessful = false,
-                    message = "Please enter a valid amount of at least Ksh 1."
+                    message = "Minimum is Ksh 1."
                 )
             }
 
@@ -98,7 +98,7 @@ object DarajaService {
             if (!KENYAN_PHONE_REGEX.matches(normalizedPhone)) {
                 return@withContext StkResponse(
                     isSuccessful = false,
-                    message = "Please enter a valid Kenyan M-Pesa phone number (e.g., 0712345678 or 254712345678)."
+                    message = "Invalid phone number."
                 )
             }
 
@@ -120,24 +120,25 @@ object DarajaService {
                 if (body?.success == true && data != null) {
                     return@withContext StkResponse(
                         isSuccessful = true,
-                        message = data.customerMessage
-                            ?: data.responseDescription
-                            ?: body.message
-                            ?: "STK Push initiated successfully.",
+                        message = "Payment prompt sent.",
                         transactionId = data.transactionId,
                         merchantRequestId = data.merchantRequestId,
                         checkoutRequestId = data.checkoutRequestId
                     )
                 }
 
+                val rawBodyErr = body?.error ?: body?.message
                 return@withContext StkResponse(
                     isSuccessful = false,
-                    message = body?.error ?: body?.message ?: "STK Push was rejected by the payment gateway."
+                    message = com.example.common.UserErrorMapper.sanitize(rawBodyErr, "Payment rejected.")
                 )
             }
 
             val rawError = response.errorBody()?.string()
-            val errorMsg = extractErrorMessage(rawError, "Payment gateway error (HTTP ${response.code()})")
+            val errorMsg = com.example.common.UserErrorMapper.sanitize(
+                extractErrorMessage(rawError, "Payment failed."),
+                "Payment failed."
+            )
             Log.w(TAG, "STK Push dispatch rejected with HTTP ${response.code()}")
             return@withContext StkResponse(
                 isSuccessful = false,
@@ -147,7 +148,7 @@ object DarajaService {
             Log.e(TAG, "Exception during STK push dispatch", e)
             return@withContext StkResponse(
                 isSuccessful = false,
-                message = "Network error communicating with payment server: ${e.localizedMessage ?: "Unknown error"}"
+                message = com.example.common.UserErrorMapper.fromException(e, "Payment failed.")
             )
         }
     }
@@ -181,18 +182,20 @@ object DarajaService {
         val lower = desc.lowercase()
 
         return when {
+            com.example.common.UserErrorMapper.isNetworkError(rawMessage = desc) ->
+                com.example.common.UserErrorMapper.OFFLINE_MESSAGE
             code == "2001" || lower.contains("wrong") || lower.contains("initiator") || lower.contains("pin") ->
-                "Transaction failed: Cancelled or wrong M-Pesa PIN entered. Please try again."
+                "Cancelled or wrong PIN."
             code == "1032" || normalizedStatus == "CANCELLED" || lower.contains("cancelled") || lower.contains("canceled") ->
-                "Transaction failed: Cancelled or wrong M-Pesa PIN entered. Please try again."
+                "Cancelled or wrong PIN."
             code == "1037" || code == "1019" || normalizedStatus == "TIMEOUT" || lower.contains("timeout") || lower.contains("timed out") ->
-                "Transaction failed: M-Pesa prompt timed out before PIN confirmation. Please try again."
+                "Payment timed out."
             code == "1" || lower.contains("insufficient") ->
-                "Transaction failed: Insufficient M-Pesa balance. Please top up and try again."
+                com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
             desc.isNotBlank() ->
-                if (desc.startsWith("Transaction failed", ignoreCase = true)) desc else "Transaction failed: $desc"
+                com.example.common.UserErrorMapper.sanitize(desc, "Payment failed.")
             else ->
-                "Transaction failed: Payment could not be completed. Please try again."
+                "Payment failed."
         }
     }
 

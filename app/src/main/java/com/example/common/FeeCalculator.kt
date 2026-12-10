@@ -32,14 +32,14 @@ object FeeCalculator {
 
     fun normalizeKesAmount(amount: Double): Long {
         require(!amount.isNaN() && !amount.isInfinite() && amount > 0.0) {
-            "Amount must be a finite number greater than zero."
+            "Enter a valid amount."
         }
         val normalized = floor(amount + 0.5).toLong()
         require(normalized >= MIN_BUY_GOODS_AMOUNT) {
-            "Amount must normalize to at least KES $MIN_BUY_GOODS_AMOUNT."
+            "Minimum is KES $MIN_BUY_GOODS_AMOUNT."
         }
         require(normalized <= MAX_BUY_GOODS_AMOUNT) {
-            "Amount exceeds maximum Buy Goods to Mobile limit of KES 250,000."
+            "Maximum is KES 250,000."
         }
         return normalized
     }
@@ -52,7 +52,7 @@ object FeeCalculator {
     fun calculateBuyGoodsToMobileFee(amount: Double): Double {
         val normalized = normalizeKesAmount(amount)
         val band = BUY_GOODS_TO_MOBILE_TARIFFS.firstOrNull { normalized in it.min..it.max }
-            ?: throw IllegalArgumentException("No Buy Goods to Mobile tariff band defined for KES $normalized.")
+            ?: throw IllegalArgumentException("Invalid amount.")
         return band.fee
     }
 

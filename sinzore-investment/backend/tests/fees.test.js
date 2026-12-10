@@ -259,7 +259,7 @@ test('Loan application and queued approval reject cleanly when treasury < princi
         memberName: 'Faith Wanjiku',
         principalAmount: 5000,
       }),
-      (err) => err.statusCode === 400 && err.message === 'Insufficient balance for loan plus transaction.'
+      (err) => err.statusCode === 400 && err.message === 'Insufficient funds.'
     );
     assert.equal(ctx.mockDb._dump('loans').size, 0);
     assert.equal((await ctx.mockDb.collection('config').doc('global').get()).data().totalBalance, 5000);
@@ -292,7 +292,7 @@ test('Loan application and queued approval reject cleanly when treasury < princi
     // Approval must still check treasury balance and fail with exact short message
     await assert.rejects(
       () => ctx.financialService.approveLoan({ loanId: app.loanId, performedBy: 'Treasurer' }),
-      (err) => err.statusCode === 400 && err.message === 'Insufficient balance for loan plus transaction.'
+      (err) => err.statusCode === 400 && err.message === 'Insufficient funds.'
     );
 
     const cfgAfterReject = (await ctx.mockDb.collection('config').doc('global').get()).data();

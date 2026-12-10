@@ -355,7 +355,7 @@ fun LoginScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Enter your registered email address and we'll send a password recovery link.",
+                    text = "Enter your email to reset your password.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText,
                     modifier = Modifier.padding(bottom = 16.dp)
@@ -371,7 +371,7 @@ fun LoginScreen(
                             .border(1.dp, HeroBlueBorder, RoundedCornerShape(10.dp))
                     ) {
                         Text(
-                            text = "Reset email sent successfully! Please check your inbox.",
+                            text = "Reset link sent. Check your inbox.",
                             color = OnFintechBlueContainer,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(12.dp)

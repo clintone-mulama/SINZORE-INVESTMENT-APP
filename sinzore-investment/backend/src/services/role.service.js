@@ -10,7 +10,7 @@ function normalizeRole(role) {
   if (raw === 'admin') return 'Admin';
   if (raw === 'treasurer') return 'Treasurer';
   if (raw === 'member') return 'Member';
-  const err = new Error('Invalid role. Allowed roles are Admin, Treasurer, or Member.');
+  const err = new Error('Invalid role.');
   err.statusCode = 400;
   throw err;
 }
@@ -36,7 +36,7 @@ function formatDateStr(ms) {
 class RoleService {
   async updateUserRole({ actorUid, targetUid, role }) {
     if (!initialized || !db) {
-      const err = new Error('Firebase Admin SDK is not initialized');
+      const err = new Error('Service unavailable.');
       err.statusCode = 503;
       throw err;
     }
@@ -44,7 +44,7 @@ class RoleService {
     const cleanActorUid = String(actorUid || '').trim();
     const cleanTargetUid = String(targetUid || '').trim();
     if (!cleanActorUid || !cleanTargetUid) {
-      const err = new Error('Target user ID and role are required.');
+      const err = new Error('Missing required fields.');
       err.statusCode = 400;
       throw err;
     }
@@ -67,7 +67,7 @@ class RoleService {
       ]);
 
       if (!actorSnap.exists || !isActiveUser(actorSnap.data())) {
-        const err = new Error('Permission denied. Only active Administrators can change roles.');
+        const err = new Error('Permission denied.');
         err.statusCode = 403;
         throw err;
       }
@@ -75,13 +75,13 @@ class RoleService {
       const actorData = actorSnap.data() || {};
       const actorRole = normalizeRole(actorData.role || 'Member');
       if (actorRole !== 'Admin') {
-        const err = new Error('Permission denied. Only Administrators can manage member roles.');
+        const err = new Error('Permission denied.');
         err.statusCode = 403;
         throw err;
       }
 
       if (!targetSnap.exists || !isActiveUser(targetSnap.data())) {
-        const err = new Error('Target member not found or has been removed.');
+        const err = new Error('Member not found.');
         err.statusCode = 404;
         throw err;
       }
@@ -106,7 +106,7 @@ class RoleService {
       const existingPendingId = existingPendingDoc ? existingPendingDoc.id : '';
 
       if (currentTargetRole === targetRole) {
-        const err = new Error(`${targetName} already holds the ${targetRole} role.`);
+        const err = new Error(`Already ${targetRole}.`);
         err.statusCode = 400;
         throw err;
       }
@@ -407,7 +407,7 @@ class RoleService {
 
   async respondToTreasurerTransfer({ actorUid, transferId = '', action }) {
     if (!initialized || !db) {
-      const err = new Error('Firebase Admin SDK is not initialized');
+      const err = new Error('Service unavailable.');
       err.statusCode = 503;
       throw err;
     }
@@ -415,7 +415,7 @@ class RoleService {
     const cleanActorUid = String(actorUid || '').trim();
     const normalizedAction = String(action || '').trim().toUpperCase();
     if (!['ACCEPT', 'REJECT'].includes(normalizedAction)) {
-      const err = new Error('Invalid action. Must be ACCEPT or REJECT.');
+      const err = new Error('Invalid action.');
       err.statusCode = 400;
       throw err;
     }
@@ -433,7 +433,7 @@ class RoleService {
       const resolvedTransferId = String(transferId || govData.pendingTransferId || '').trim();
 
       if (!resolvedTransferId) {
-        const err = new Error('No pending Treasurer transfer request found.');
+        const err = new Error('No pending transfer.');
         err.statusCode = 404;
         throw err;
       }
@@ -446,20 +446,20 @@ class RoleService {
       ]);
 
       if (!transferSnap.exists) {
-        const err = new Error('Treasurer transfer request not found.');
+        const err = new Error('No pending transfer.');
         err.statusCode = 404;
         throw err;
       }
 
       const transferData = transferSnap.data() || {};
       if (String(transferData.status || '').toUpperCase() !== 'PENDING') {
-        const err = new Error('This Treasurer transfer request has already been resolved.');
+        const err = new Error('Transfer already resolved.');
         err.statusCode = 409;
         throw err;
       }
 
       if (!actorSnap.exists || !isActiveUser(actorSnap.data())) {
-        const err = new Error('Only the sitting Treasurer can respond to this transfer request.');
+        const err = new Error('Permission denied.');
         err.statusCode = 403;
         throw err;
       }
@@ -467,7 +467,7 @@ class RoleService {
       const actorData = actorSnap.data() || {};
       const actorRole = normalizeRole(actorData.role || 'Member');
       if (actorRole !== 'Treasurer' || cleanActorUid !== transferData.fromTreasurerUid) {
-        const err = new Error('Only the sitting Treasurer can respond to this transfer request.');
+        const err = new Error('Permission denied.');
         err.statusCode = 403;
         throw err;
       }
@@ -537,7 +537,7 @@ class RoleService {
 
       // ACCEPT path -> atomic handoff
       if (!nomineeSnap.exists || !isActiveUser(nomineeData)) {
-        const err = new Error('Incoming nominee account is no longer active.');
+        const err = new Error('Nominee unavailable.');
         err.statusCode = 400;
         throw err;
       }

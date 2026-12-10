@@ -97,7 +97,7 @@ fun ApproveDenyLoansDialog(
                             color = InstitutionalTextPrimary
                         )
                         Text(
-                            text = "${pendingLoans.size} awaiting treasury authorization",
+                            text = "${pendingLoans.size} pending",
                             style = MaterialTheme.typography.bodySmall,
                             color = InstitutionalTextSecondary
                         )
@@ -133,7 +133,7 @@ fun ApproveDenyLoansDialog(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "All submitted loan applications have been reviewed.",
+                        text = "No pending loans.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InstitutionalTextSecondary,
                         textAlign = TextAlign.Center
@@ -274,7 +274,7 @@ fun ApproveDenyLoansDialog(
                             text = "Confirm Reject",
                             onClick = {
                                 if (denialReason.trim().isEmpty()) {
-                                    denialError = "Please enter a reason for rejecting this loan."
+                                    denialError = "Enter a reason."
                                 } else {
                                     isDenyingSubmitting = true
                                     viewModel.denyPendingLoan(

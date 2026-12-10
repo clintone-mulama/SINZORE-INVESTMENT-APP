@@ -80,47 +80,47 @@ class RegisterViewModel(
 
         // 1. Validation Checks
         if (fullName.isEmpty()) {
-            _uiState.update { it.copy(error = "Full Name is required.") }
+            _uiState.update { it.copy(error = "Enter full name.") }
             return
         }
 
         if (idNumber.isEmpty()) {
-            _uiState.update { it.copy(error = "National ID Number is required.") }
+            _uiState.update { it.copy(error = "Enter ID number.") }
             return
         }
 
         if (!idNumber.matches(nationalIdRegex)) {
-            _uiState.update { it.copy(error = "Please enter a valid National ID Number (5 to 12 digits).") }
+            _uiState.update { it.copy(error = "Invalid ID number.") }
             return
         }
 
         if (phoneNumber.isEmpty()) {
-            _uiState.update { it.copy(error = "Phone Number is required.") }
+            _uiState.update { it.copy(error = "Enter phone number.") }
             return
         }
 
         if (!phoneNumber.matches(phoneRegex)) {
-            _uiState.update { it.copy(error = "Please enter a valid phone number (9 to 15 digits).") }
+            _uiState.update { it.copy(error = "Invalid phone number.") }
             return
         }
 
         if (email.isEmpty()) {
-            _uiState.update { it.copy(error = "Email address is required.") }
+            _uiState.update { it.copy(error = "Enter email.") }
             return
         }
 
         if (!email.matches(emailRegex)) {
-            _uiState.update { it.copy(error = "Please enter a valid email address.") }
+            _uiState.update { it.copy(error = "Invalid email.") }
             return
         }
 
         if (password.isEmpty()) {
-            _uiState.update { it.copy(error = "Password is required.") }
+            _uiState.update { it.copy(error = "Enter password.") }
             return
         }
 
         if (password.length < 8) {
-            _uiState.update { it.copy(error = "Password must be at least 8 characters.") }
+            _uiState.update { it.copy(error = "Password needs 8+ characters.") }
             return
         }
 
@@ -143,7 +143,11 @@ class RegisterViewModel(
                 _uiState.update { it.copy(isLoading = false, isSuccess = true) }
                 onSuccess()
             }.onFailure { exception ->
-                val errorMsg = exception.localizedMessage ?: "Registration failed. Please try again."
+                val errorMsg = com.example.common.UserErrorMapper.fromAuthException(
+                    exception,
+                    isLogin = false,
+                    fallback = "Sign up failed."
+                )
                 _uiState.update { it.copy(isLoading = false, error = errorMsg) }
             }
         }

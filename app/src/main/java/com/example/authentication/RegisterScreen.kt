@@ -131,7 +131,7 @@ fun RegisterScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Create your secure portfolio database profile",
+                    text = "Create your member account",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Normal,
                         color = SecondaryText

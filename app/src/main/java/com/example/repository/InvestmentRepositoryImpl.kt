@@ -39,12 +39,13 @@ class InvestmentRepositoryImpl @Inject constructor(
                 )
             )
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Loan application submitted successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Loan requested."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to apply for loan: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Loan request failed.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Loan request failed.")))
         }
     }
 
@@ -52,12 +53,13 @@ class InvestmentRepositoryImpl @Inject constructor(
         try {
             val response = apiService.approveLoan(LoanApproveRequest(loanId = loanId))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Loan approved successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Loan approved."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to approve loan: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Approval failed.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Approval failed.")))
         }
     }
 
@@ -65,12 +67,13 @@ class InvestmentRepositoryImpl @Inject constructor(
         try {
             val response = apiService.denyLoan(LoanDenyRequest(loanId = loanId, reason = reason))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Loan denied successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Loan rejected."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to deny loan: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Rejection failed.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Rejection failed.")))
         }
     }
 
@@ -90,12 +93,13 @@ class InvestmentRepositoryImpl @Inject constructor(
                 )
             )
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Manual loan recorded successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Loan recorded."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to record manual loan: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Failed to record loan.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Failed to record loan.")))
         }
     }
 
@@ -103,12 +107,13 @@ class InvestmentRepositoryImpl @Inject constructor(
         try {
             val response = apiService.clearLoan(LoanClearRequest(loanId = loanId, notes = notes))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Loan cleared successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Loan cleared."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to clear loan: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Failed to clear loan.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Failed to clear loan.")))
         }
     }
 
@@ -132,12 +137,13 @@ class InvestmentRepositoryImpl @Inject constructor(
                 )
             )
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Contribution recorded successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Contribution saved."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to record contribution: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Failed to save contribution.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Failed to save contribution.")))
         }
     }
 
@@ -157,12 +163,13 @@ class InvestmentRepositoryImpl @Inject constructor(
                 )
             )
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Loan repayment recorded successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Repayment saved."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to record repayment: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Repayment failed.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Repayment failed.")))
         }
     }
 
@@ -170,12 +177,13 @@ class InvestmentRepositoryImpl @Inject constructor(
         try {
             val response = apiService.initiateStkPush(StkPushRequest(phoneNumber = phoneNumber, amount = amount))
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "STK push initiated successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Payment prompt sent."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "STK push failed: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Payment failed.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Payment failed.")))
         }
     }
 
@@ -189,12 +197,13 @@ class InvestmentRepositoryImpl @Inject constructor(
                 BroadcastNotificationRequest(title = title, message = message, targetRole = targetRole)
             )
             if (response.isSuccessful && response.body()?.success == true) {
-                Result.success(response.body()?.message ?: "Notification broadcast successfully")
+                Result.success(com.example.common.UserErrorMapper.sanitize(response.body()?.message, "Notification sent."))
             } else {
-                Result.failure(Exception(response.body()?.error ?: response.body()?.message ?: "Failed to broadcast notification: HTTP ${response.code()}"))
+                val msg = response.body()?.error ?: response.body()?.message
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(msg, "Failed to send.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Failed to send.")))
         }
     }
 
@@ -205,10 +214,10 @@ class InvestmentRepositoryImpl @Inject constructor(
                 val data = response.body()?.data ?: DashboardSummaryDto()
                 Result.success(data)
             } else {
-                Result.failure(Exception(response.body()?.error ?: "Failed to fetch dashboard summary"))
+                Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(response.body()?.error, "Failed to load summary.")))
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(Exception(com.example.common.UserErrorMapper.fromException(e, "Failed to load summary.")))
         }
     }
 

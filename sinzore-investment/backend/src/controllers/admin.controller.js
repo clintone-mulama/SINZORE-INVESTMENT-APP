@@ -9,7 +9,7 @@ class AdminController {
     try {
       const confirmation = String(req.body?.confirmation || '').trim().toUpperCase();
       if (confirmation !== 'WIPE') {
-        return errorResponse(res, 'Explicit confirmation ("WIPE") is required to wipe all app data', 400);
+        return errorResponse(res, 'Confirmation required.', 400);
       }
 
       const preserveCurrentAdmin = req.body?.preserveCurrentAdmin !== false;
@@ -18,7 +18,7 @@ class AdminController {
         preserveCurrentAdmin,
       });
 
-      return successResponse(res, result, 'All app data wiped and reset cleanly');
+      return successResponse(res, result, 'App data wiped.');
     } catch (error) {
       if (error.statusCode) {
         return errorResponse(res, error.message, error.statusCode);

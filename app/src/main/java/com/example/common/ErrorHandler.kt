@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Clean domain model representing unified application level errors.
  */
 data class AppError(
-    val title: String = "Something went wrong",
+    val title: String = "Error",
     val message: String,
     val code: String? = null,
     val onRetry: (() -> Unit)? = null
@@ -32,14 +32,19 @@ object GlobalErrorManager {
      * Publishes a new application error to be handled by the UI.
      */
     fun publishError(error: AppError) {
-        _errorFlow.value = error
+        _errorFlow.value = error.copy(message = UserErrorMapper.sanitize(error.message))
     }
 
     /**
      * Publishes a general error message.
      */
-    fun publishError(message: String, title: String = "Error occurred", code: String? = null, onRetry: (() -> Unit)? = null) {
-        _errorFlow.value = AppError(title = title, message = message, code = code, onRetry = onRetry)
+    fun publishError(message: String, title: String = "Error", code: String? = null, onRetry: (() -> Unit)? = null) {
+        _errorFlow.value = AppError(
+            title = title,
+            message = UserErrorMapper.sanitize(message),
+            code = null,
+            onRetry = onRetry
+        )
     }
 
     /**
@@ -66,7 +71,7 @@ fun GlobalErrorHandlerWrapper(
         activeError?.let { error ->
             ConfirmationDialog(
                 title = error.title,
-                message = if (error.code != null) "${error.message}\n(Code: ${error.code})" else error.message,
+                message = error.message,
                 confirmButtonText = if (error.onRetry != null) "Retry" else "Dismiss",
                 dismissButtonText = if (error.onRetry != null) "Cancel" else "",
                 onConfirm = {

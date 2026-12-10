@@ -88,12 +88,12 @@ async function verifyToken(req, res, next) {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return errorResponse(res, 'Unauthorized: Missing or invalid authorization header', 401);
+      return errorResponse(res, 'Sign in required.', 401);
     }
 
     const token = authHeader.split('Bearer ')[1].trim();
     if (!token) {
-      return errorResponse(res, 'Unauthorized: Empty bearer token provided', 401);
+      return errorResponse(res, 'Sign in required.', 401);
     }
 
     // Development mock token check if Firebase Admin is not fully authenticated
@@ -123,7 +123,7 @@ async function verifyToken(req, res, next) {
         return next();
       }
       logger.error('[AUTH MIDDLEWARE] Firebase Admin SDK uninitialized outside development mode');
-      return errorResponse(res, 'Service Unavailable: Authentication service not configured', 503);
+      return errorResponse(res, 'Service unavailable.', 503);
     }
 
     // 1. Verify Firebase ID Token
@@ -132,7 +132,7 @@ async function verifyToken(req, res, next) {
       decodedToken = await auth.verifyIdToken(token);
     } catch (tokenError) {
       logger.error(`[AUTH MIDDLEWARE] Token verification failed: ${tokenError.message}`);
-      return errorResponse(res, 'Unauthorized: Invalid or expired authentication token', 401);
+      return errorResponse(res, 'Session expired. Sign in again.', 401);
     }
 
     const uid = decodedToken.uid;
@@ -148,7 +148,7 @@ async function verifyToken(req, res, next) {
       userProfile = cachedEntry.profile;
       if (isBlockedProfile(userProfile)) {
         logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${uid}`);
-        return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
+        return errorResponse(res, 'Account disabled.', 403);
       }
       if (userProfile?.role) {
         userRole = userProfile.role.toUpperCase();
@@ -174,7 +174,7 @@ async function verifyToken(req, res, next) {
           // Reject users whose account is removed or disabled
           if (isBlockedProfile(userProfile)) {
             logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${uid}`);
-            return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
+            return errorResponse(res, 'Account disabled.', 403);
           }
 
           if (userProfile.role) {
@@ -202,7 +202,7 @@ async function verifyToken(req, res, next) {
     return next();
   } catch (error) {
     logger.error(`[AUTH MIDDLEWARE] Unexpected authentication error: ${error.message}`);
-    return errorResponse(res, 'Unauthorized: Authentication processing error', 401);
+    return errorResponse(res, 'Sign in failed.', 401);
   }
 }
 
@@ -212,7 +212,7 @@ async function verifyToken(req, res, next) {
 function requireRole(allowedRoles = []) {
   return async (req, res, next) => {
     if (!req.user) {
-      return errorResponse(res, 'Unauthorized: User authentication required', 401);
+      return errorResponse(res, 'Sign in required.', 401);
     }
 
     if (initialized && db && req.user.uid && req.user.uid !== 'dev_user_123') {
@@ -223,7 +223,7 @@ function requireRole(allowedRoles = []) {
           storeCachedUserProfile(req.user.uid, freshProfile, req.user.role || 'MEMBER');
           if (isBlockedProfile(freshProfile)) {
             logger.warn(`[AUTH MIDDLEWARE] Access blocked for removed/disabled user: ${req.user.uid}`);
-            return errorResponse(res, 'Forbidden: User account has been removed or disabled', 403);
+            return errorResponse(res, 'Account disabled.', 403);
           }
           if (freshProfile.role) {
             req.user.role = String(freshProfile.role).trim().toUpperCase();
@@ -247,7 +247,7 @@ function requireRole(allowedRoles = []) {
     }
 
     logger.warn(`[AUTH MIDDLEWARE] Access denied for user ${req.user.uid} (${userRole}). Required: ${roles.join(', ')}`);
-    return errorResponse(res, `Forbidden: Insufficient permissions. Required role: ${roles.join(' or ')}`, 403);
+    return errorResponse(res, 'Permission denied.', 403);
   };
 }
 

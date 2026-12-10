@@ -766,7 +766,7 @@ fun DashboardSuccessState(
                                 activeLoansToRepay = loans
                                 showRepayLoanDialog = true
                             } else {
-                                android.widget.Toast.makeText(context, "You have no active loan to repay.", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, "No active loan to repay.", android.widget.Toast.LENGTH_LONG).show()
                             }
                         },
                         onFailure = { errorMsg ->
@@ -824,7 +824,7 @@ fun DashboardSuccessState(
                         onSuccess = {
                             isSubmittingManualContribution = false
                             showManualAddContributionDialog = false
-                            android.widget.Toast.makeText(context, "Manual contribution recorded successfully!", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Contribution recorded.", android.widget.Toast.LENGTH_LONG).show()
                         },
                         onFailure = { errorMsg ->
                             isSubmittingManualContribution = false
@@ -848,7 +848,7 @@ fun DashboardSuccessState(
                         onSuccess = {
                             isSubmittingManualLoan = false
                             showManualAddLoanDialog = false
-                            android.widget.Toast.makeText(context, "Manual loan disbursed successfully!", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Loan disbursed.", android.widget.Toast.LENGTH_LONG).show()
                         },
                         onFailure = { errorMsg ->
                             isSubmittingManualLoan = false
@@ -870,7 +870,7 @@ fun DashboardSuccessState(
                         onSuccess = {
                             isSubmittingManualBalance = false
                             showManualUpdateBalanceDialog = false
-                            android.widget.Toast.makeText(context, "Treasury balance updated successfully!", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Balance updated.", android.widget.Toast.LENGTH_LONG).show()
                         },
                         onFailure = { errorMsg ->
                             isSubmittingManualBalance = false
@@ -897,7 +897,7 @@ fun DashboardSuccessState(
                         message = msg,
                         onSuccess = {
                             showSendAnnouncementDialog = false
-                            android.widget.Toast.makeText(context, "Announcement broadcasted successfully!", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Announcement sent.", android.widget.Toast.LENGTH_LONG).show()
                         },
                         onFailure = { error ->
                             android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
@@ -919,7 +919,7 @@ fun DashboardSuccessState(
                         onSuccess = {
                             isSubmittingLoan = false
                             showApplyLoanDialog = false
-                            android.widget.Toast.makeText(context, "Loan application submitted successfully!", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Loan requested.", android.widget.Toast.LENGTH_LONG).show()
                         },
                         onFailure = { errorMsg ->
                             isSubmittingLoan = false
@@ -1289,7 +1289,11 @@ fun DashboardErrorState(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Connection Offline",
+                text = if (com.example.common.UserErrorMapper.isNetworkError(rawMessage = message)) {
+                    com.example.common.UserErrorMapper.OFFLINE_TITLE
+                } else {
+                    "Couldn't load"
+                },
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = PrimaryText
             )
@@ -1303,7 +1307,7 @@ fun DashboardErrorState(
             )
             Spacer(modifier = Modifier.height(24.dp))
             GlassPrimaryPillButton(
-                text = "Retry Syncing",
+                text = "Retry",
                 onClick = onRetry,
                 modifier = Modifier
                     .fillMaxWidth(0.6f)
@@ -1510,7 +1514,7 @@ fun ApplyLoanDialog(
                             ) {
                                 Text("Buy Goods Disbursement Fee:", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(
-                                    text = if (amountVal <= 0) CurrencyFormatter.formatToCurrency(0.0) else feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    text = if (amountVal <= 0) CurrencyFormatter.formatToCurrency(0.0) else feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Invalid amount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                                     color = if (amountVal <= 0 || feeVal != null) PrimaryText else SoftCoral
                                 )
@@ -1548,13 +1552,13 @@ fun ApplyLoanDialog(
                             onClick = {
                                 val amount = amountText.toDoubleOrNull()
                                 if (amount == null || amount <= 0) {
-                                    inputError = "Please enter a valid loan amount greater than zero."
+                                    inputError = "Enter a valid amount."
                                 } else {
                                     try {
                                         FeeCalculator.calculateBuyGoodsToMobileFee(amount)
                                         onSubmit(amount)
                                     } catch (e: IllegalArgumentException) {
-                                        inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                        inputError = e.message ?: "Invalid amount."
                                     }
                                 }
                             },
@@ -1714,9 +1718,9 @@ fun ManualAddContributionDialog(
                                 val member = selectedMember
                                 val amount = amountText.toDoubleOrNull()
                                 if (member == null) {
-                                    inputError = "Please select a member."
+                                    inputError = "Select a member."
                                 } else if (amount == null || amount <= 0) {
-                                    inputError = "Please enter a valid amount greater than 0."
+                                    inputError = "Enter a valid amount."
                                 } else {
                                     showConfirmDialog = true
                                 }
@@ -1945,7 +1949,7 @@ fun ManualAddLoanDialog(
                                 ) {
                                     Text("Buy Goods Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                     Text(
-                                        text = feeVal?.let { "KES ${String.format("%,.2f", it)}" } ?: "Outside KES 1–250,000",
+                                        text = feeVal?.let { "KES ${String.format("%,.2f", it)}" } ?: "Invalid amount",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                                         color = if (feeVal != null) PrimaryText else SoftCoral
                                     )
@@ -1990,15 +1994,15 @@ fun ManualAddLoanDialog(
                                 val member = selectedMember
                                 val amount = amountText.toDoubleOrNull()
                                 if (member == null) {
-                                    inputError = "Please select a member."
+                                    inputError = "Select a member."
                                 } else if (amount == null || amount <= 0) {
-                                    inputError = "Please enter a valid amount greater than 0."
+                                    inputError = "Enter a valid amount."
                                 } else {
                                     try {
                                         FeeCalculator.calculateBuyGoodsToMobileFee(amount)
                                         showConfirmDialog = true
                                     } catch (e: IllegalArgumentException) {
-                                        inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                        inputError = e.message ?: "Invalid amount."
                                     }
                                 }
                             },
@@ -2161,7 +2165,7 @@ fun ManualUpdateBalanceDialog(
                             onClick = {
                                 val amount = amountText.toDoubleOrNull()
                                 if (amount == null || amount < 0) {
-                                    inputError = "Please enter a valid amount greater than or equal to 0."
+                                    inputError = "Enter a valid amount."
                                 } else {
                                     showConfirmDialog = true
                                 }
@@ -2416,10 +2420,10 @@ fun MakeContributionDialog(
                                             val isPhoneValid = phone.length >= 9 && (phone.startsWith("07") || phone.startsWith("01") || phone.startsWith("+254") || phone.startsWith("254"))
 
                                             if (!isAmountValid) {
-                                                inputError = "Contribution amount must be at least Ksh 1."
+                                                inputError = "Minimum is Ksh 1."
                                             }
                                             if (!isPhoneValid) {
-                                                phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
+                                                phoneError = "Invalid phone number."
                                             }
 
                                             if (isAmountValid && isPhoneValid && roundedAmount != null) {
@@ -2476,7 +2480,7 @@ fun MakeContributionDialog(
                                 Spacer(modifier = Modifier.height(20.dp))
 
                                 Text(
-                                    text = "Waiting for Payment Confirmation",
+                                    text = "Waiting for Confirmation",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center
@@ -2510,7 +2514,7 @@ fun MakeContributionDialog(
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Text(
-                                    text = "Listening for M-Pesa confirmation (${paymentState.elapsedSeconds}s)...",
+                                    text = "Waiting (${paymentState.elapsedSeconds}s)...",
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = FintechBlue,
                                     fontWeight = FontWeight.Medium
@@ -2545,7 +2549,7 @@ fun MakeContributionDialog(
                                 Spacer(modifier = Modifier.height(18.dp))
 
                                 Text(
-                                    text = "Transaction Successful",
+                                    text = "Payment Confirmed",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center
@@ -2625,7 +2629,7 @@ fun MakeContributionDialog(
                                 Spacer(modifier = Modifier.height(16.dp))
 
                                 Text(
-                                    text = "Payment Not Completed",
+                                    text = "Payment Failed",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center
@@ -3154,13 +3158,13 @@ fun RepayLoanDialog(
 
                                             if (!isAmountValid) {
                                                 inputError = if (roundedAmount != null && roundedAmount > clearFullPayable) {
-                                                    "Amount cannot exceed outstanding balance of Ksh ${String.format("%,.2f", remaining)}"
+                                                    "Exceeds loan balance."
                                                 } else {
-                                                    "Please enter a valid amount of at least Ksh 1."
+                                                    "Minimum is Ksh 1."
                                                 }
                                             }
                                             if (!isPhoneValid) {
-                                                phoneError = "Please enter a valid Kenyan phone number (e.g., 0712345678)."
+                                                phoneError = "Invalid phone number."
                                             }
 
                                             if (isAmountValid && isPhoneValid && roundedAmount != null) {
@@ -3217,7 +3221,7 @@ fun RepayLoanDialog(
                                 Spacer(modifier = Modifier.height(20.dp))
 
                                 Text(
-                                    text = "Waiting for Payment Confirmation",
+                                    text = "Waiting for Confirmation",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center
@@ -3251,7 +3255,7 @@ fun RepayLoanDialog(
                                 Spacer(modifier = Modifier.height(8.dp))
 
                                 Text(
-                                    text = "Listening for M-Pesa confirmation (${paymentState.elapsedSeconds}s)...",
+                                    text = "Waiting (${paymentState.elapsedSeconds}s)...",
                                     style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = FintechBlue,
                                     fontWeight = FontWeight.Medium
@@ -3286,7 +3290,7 @@ fun RepayLoanDialog(
                                 Spacer(modifier = Modifier.height(18.dp))
 
                                 Text(
-                                    text = "Transaction Successful",
+                                    text = "Payment Confirmed",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center
@@ -3366,7 +3370,7 @@ fun RepayLoanDialog(
                                 Spacer(modifier = Modifier.height(16.dp))
 
                                 Text(
-                                    text = "Payment Not Completed",
+                                    text = "Payment Failed",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText,
                                     textAlign = TextAlign.Center

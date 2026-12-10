@@ -68,7 +68,7 @@ class AuthController {
     try {
       const { targetUid, role } = req.body || {};
       if (!targetUid || !role) {
-        return errorResponse(res, 'Target user ID (targetUid) and role are required', 400);
+        return errorResponse(res, 'Missing required fields.', 400);
       }
 
       const result = await roleService.updateUserRole({
@@ -109,7 +109,7 @@ class AuthController {
       const transferId = String(req.params?.transferId || req.body?.transferId || '').trim();
       const action = String(req.body?.action || '').trim().toUpperCase();
       if (!action) {
-        return errorResponse(res, 'Action (ACCEPT or REJECT) is required', 400);
+        return errorResponse(res, 'Action required.', 400);
       }
 
       const result = await roleService.respondToTreasurerTransfer({
@@ -138,15 +138,15 @@ class AuthController {
     try {
       const targetUid = String(req.params?.uid || req.body?.targetUid || '').trim();
       if (!targetUid) {
-        return errorResponse(res, 'Target user ID (targetUid) is required', 400);
+        return errorResponse(res, 'Member required.', 400);
       }
 
       if (targetUid === req.user.uid) {
-        return errorResponse(res, 'You cannot remove your own active Admin account', 400);
+        return errorResponse(res, 'Cannot remove yourself.', 400);
       }
 
       if (!initialized || !db) {
-        return errorResponse(res, 'Service Unavailable: Firebase Admin SDK is not initialized', 503);
+        return errorResponse(res, 'Service unavailable.', 503);
       }
 
       const userRef = db.collection('users').doc(targetUid);
@@ -157,7 +157,7 @@ class AuthController {
       const profileData = profileSnap.exists ? (profileSnap.data() || {}) : null;
 
       if (!userData && !profileData && !auth) {
-        return errorResponse(res, 'Target user not found', 404);
+        return errorResponse(res, 'Member not found.', 404);
       }
 
       const preservedName = String(
@@ -278,7 +278,7 @@ class AuthController {
         isDeleted: true,
         authDeleted,
         activeMembersCount: activeCount,
-      }, 'User permanently removed');
+      }, 'Member removed.');
     } catch (error) {
       next(error);
     }

@@ -60,7 +60,7 @@ class DarajaClient {
    */
   generateStkPassword(timestamp) {
     if (!this.shortcode || !this.passkey) {
-      throw new Error('Daraja Business Short Code and Passkey must be configured');
+      throw new Error('Payment service unavailable.');
     }
     return Buffer.from(`${this.shortcode}${this.passkey}${timestamp}`).toString('base64');
   }
@@ -101,7 +101,7 @@ class DarajaClient {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
 
     if (!this.consumerKey || !this.consumerSecret) {
-      throw new Error('Daraja Consumer Key and Consumer Secret are not configured');
+      throw new Error('Payment service unavailable.');
     }
 
     const now = Date.now();
@@ -140,7 +140,7 @@ class DarajaClient {
         });
 
         if (!response.data || !response.data.access_token) {
-          throw new Error('OAuth response did not include an access token');
+          throw new Error('Payment service unavailable.');
         }
 
         this.accessToken = response.data.access_token;
@@ -156,7 +156,7 @@ class DarajaClient {
         this._clearRefreshTimer();
         const errMsg = error.response?.data?.errorMessage || error.message || 'OAuth request failed';
         logger.error(`${logPrefix}[DARAJA OAUTH ERROR] Failed to fetch access token: ${errMsg}`);
-        throw new Error(`Daraja Authentication Failed: ${errMsg}`);
+        throw new Error('Payment service unavailable.');
       } finally {
         if (this.tokenInFlightPromise === fetchTokenPromise) {
           this.tokenInFlightPromise = null;
@@ -198,16 +198,16 @@ class DarajaClient {
   _validatePhoneAndAmount(phoneNumber, amount, label) {
     const formattedPhone = this.formatPhoneNumber(phoneNumber);
     if (!/^254[17]\d{8}$/.test(formattedPhone)) {
-      throw new Error('Invalid Kenyan M-Pesa phone number. Use format 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX.');
+      throw new Error('Invalid phone number.');
     }
 
     const rawAmount = Number(amount);
     if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
-      throw new Error(`${label} amount must be a positive number of at least KES 1`);
+      throw new Error('Enter a valid amount.');
     }
     const roundedAmount = Math.ceil(rawAmount);
     if (roundedAmount < 1) {
-      throw new Error(`${label} amount must be at least KES 1`);
+      throw new Error('Minimum is KES 1.');
     }
     return { formattedPhone, roundedAmount };
   }
@@ -251,16 +251,16 @@ class DarajaClient {
 
     const resolvedCallbackUrl = (callbackUrl || this.callbackUrl || '').trim();
     if (!resolvedCallbackUrl) {
-      throw new Error('Daraja Callback URL (MP_CALLBACK_URL) is not configured');
+      throw new Error('Payment service unavailable.');
     }
     if (!this.shortcode) {
-      throw new Error('Daraja Business Short Code (MP_SHORTCODE) is not configured');
+      throw new Error('Payment service unavailable.');
     }
 
     const resolvedPartyB = this.partyB || this.shortcode;
     const resolvedTransactionType = this.transactionType;
     if (!['CustomerBuyGoodsOnline', 'CustomerPayBillOnline'].includes(resolvedTransactionType)) {
-      throw new Error(`Invalid Daraja MP_TRANSACTION_TYPE configured: ${resolvedTransactionType}`);
+      throw new Error('Payment service unavailable.');
     }
 
     try {
@@ -292,7 +292,7 @@ class DarajaClient {
 
       const data = response.data || {};
       if (String(data.ResponseCode) !== '0') {
-        throw new Error(data.ResponseDescription || data.errorMessage || 'M-Pesa STK Push rejected by Safaricom');
+        throw new Error('Payment request failed.');
       }
 
       logger.info(`${logPrefix}[DARAJA STK SUCCESS] Response received: CheckoutRequestID=${data.CheckoutRequestID}`);
@@ -300,7 +300,7 @@ class DarajaClient {
     } catch (error) {
       const errMsg = error.response?.data?.errorMessage || error.response?.data?.ResponseDescription || error.message || 'M-Pesa STK Push request failed';
       logger.error(`${logPrefix}[DARAJA STK ERROR] STK Push failed: ${errMsg}`);
-      throw new Error(errMsg);
+      throw new Error('Payment request failed.');
     }
   }
 
@@ -310,7 +310,7 @@ class DarajaClient {
   async queryStkPushStatus({ checkoutRequestId, correlationId = '' }) {
     const logPrefix = correlationId ? `[${correlationId}] ` : '';
     if (!checkoutRequestId) {
-      throw new Error('CheckoutRequestID is required to query STK Push status');
+      throw new Error('Payment reference required.');
     }
 
     try {
@@ -349,7 +349,7 @@ class DarajaClient {
       }
 
       logger.error(`${logPrefix}[DARAJA STK QUERY ERROR] Query failed: ${errMsg || 'Unknown error'}`);
-      throw new Error(errMsg || 'M-Pesa STK status query failed');
+      throw new Error('Payment check failed.');
     }
   }
 
@@ -388,7 +388,7 @@ class DarajaClient {
     } catch (error) {
       const errMsg = error.response?.data?.errorMessage || error.message || 'M-Pesa B2C payment failed';
       logger.error(`${logPrefix}[DARAJA B2C ERROR] B2C Disbursal failed: ${errMsg}`);
-      throw new Error(errMsg);
+      throw new Error('Disbursement failed.');
     }
   }
 
@@ -397,7 +397,7 @@ class DarajaClient {
    */
   parseStkCallback(callbackData) {
     if (!callbackData || !callbackData.Body || !callbackData.Body.stkCallback) {
-      throw new Error('Invalid STK Callback payload format');
+      throw new Error('Invalid callback.');
     }
 
     const stk = callbackData.Body.stkCallback;
@@ -438,7 +438,7 @@ class DarajaClient {
    */
   parseB2cCallback(callbackData) {
     if (!callbackData || !callbackData.Result) {
-      throw new Error('Invalid B2C Callback payload format');
+      throw new Error('Invalid callback.');
     }
 
     const res = callbackData.Result;

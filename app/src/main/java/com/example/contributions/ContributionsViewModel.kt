@@ -69,7 +69,7 @@ class ContributionsViewModel : ViewModel() {
 
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
-            _uiState.value = ContributionsUiState.Error("Session expired. Please log in again.")
+            _uiState.value = ContributionsUiState.Error(com.example.common.UserErrorMapper.SESSION_EXPIRED)
             return
         }
 
@@ -80,7 +80,7 @@ class ContributionsViewModel : ViewModel() {
             .document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = ContributionsUiState.Error("Profile sync failed: ${error.localizedMessage}")
+                    _uiState.value = ContributionsUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Sync failed."))
                     return@addSnapshotListener
                 }
 
@@ -90,16 +90,16 @@ class ContributionsViewModel : ViewModel() {
                         if (user.isRemovedUser) {
                             firebaseAuth.signOut()
                             cleanupListeners()
-                            _uiState.value = ContributionsUiState.Error("Your account has been removed by an Administrator.")
+                            _uiState.value = ContributionsUiState.Error("Account removed.")
                             return@addSnapshotListener
                         }
                         currentUser = user
                         updateState()
                     } else {
-                        _uiState.value = ContributionsUiState.Error("User profile could not be read.")
+                        _uiState.value = ContributionsUiState.Error("Profile not found.")
                     }
                 } else {
-                    _uiState.value = ContributionsUiState.Error("User profile does not exist.")
+                    _uiState.value = ContributionsUiState.Error("Profile not found.")
                 }
             }
 
@@ -108,7 +108,7 @@ class ContributionsViewModel : ViewModel() {
             .document("global")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = ContributionsUiState.Error("Failed to sync treasury config: ${error.localizedMessage}")
+                    _uiState.value = ContributionsUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Sync failed."))
                     return@addSnapshotListener
                 }
 
@@ -126,7 +126,7 @@ class ContributionsViewModel : ViewModel() {
             .orderBy("date", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = ContributionsUiState.Error("Contributions sync failed: ${error.localizedMessage}")
+                    _uiState.value = ContributionsUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Failed to load contributions."))
                     return@addSnapshotListener
                 }
 

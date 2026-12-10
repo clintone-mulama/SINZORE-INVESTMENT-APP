@@ -21,11 +21,11 @@ class JobsController {
     try {
       const { name, payload, delayMs, maxRetries } = req.body;
       if (!name) {
-        return errorResponse(res, 'Job name is required', 400);
+        return errorResponse(res, 'Job name required.', 400);
       }
 
       const job = await jobsService.enqueueJob({ name, payload, delayMs, maxRetries });
-      return successResponse(res, job, 'Job enqueued successfully');
+      return successResponse(res, job, 'Job queued.');
     } catch (error) {
       next(error);
     }

@@ -297,7 +297,7 @@ fun ProfileScreen(
                                 text = "Save Changes",
                                 onClick = {
                                     if (emailInput.trim().isEmpty() || phoneInput.trim().isEmpty()) {
-                                        Toast.makeText(context, "Fields cannot be empty", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Fill in all fields.", Toast.LENGTH_SHORT).show()
                                         return@GlassPrimaryPillButton
                                     }
                                     isSaving = true
@@ -307,7 +307,7 @@ fun ProfileScreen(
                                         onSuccess = {
                                             isSaving = false
                                             isEditing = false
-                                            Toast.makeText(context, "Profile updated successfully", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Profile updated.", Toast.LENGTH_SHORT).show()
                                         },
                                         onFailure = { error ->
                                             isSaving = false
@@ -529,31 +529,31 @@ fun ProfileScreen(
                                                 val biometricPrompt = BiometricPrompt(activity, executor,
                                                     object : BiometricPrompt.AuthenticationCallback() {
                                                         override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                                                            Toast.makeText(activity, "Verification failed: $errString", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(activity, "Verification failed.", Toast.LENGTH_SHORT).show()
                                                         }
 
                                                         override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                                                             coroutineScope.launch {
                                                                 preferencesManager.setBiometricsEnabled(true)
-                                                                Toast.makeText(activity, "App lock enabled", Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(activity, "App lock enabled.", Toast.LENGTH_SHORT).show()
                                                             }
                                                         }
 
                                                         override fun onAuthenticationFailed() {
-                                                            Toast.makeText(activity, "Authentication failed", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(activity, "Authentication failed.", Toast.LENGTH_SHORT).show()
                                                         }
                                                     })
 
                                                 val promptInfo = BiometricPrompt.PromptInfo.Builder()
                                                     .setTitle("Enable App Lock")
-                                                    .setSubtitle("Confirm security credentials to protect app vault")
+                                                    .setSubtitle("Confirm device lock")
                                                     .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                                                     .build()
 
                                                 try {
                                                     biometricPrompt.authenticate(promptInfo)
                                                 } catch (e: Exception) {
-                                                    Toast.makeText(activity, "Security lock not configured or supported", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(activity, "Security lock unavailable.", Toast.LENGTH_SHORT).show()
                                                 }
                                             } else {
                                                 coroutineScope.launch {
@@ -714,7 +714,7 @@ fun ProfileScreen(
                                 onSuccess = {
                                     isWipingData = false
                                     showWipeDataDialog = false
-                                    Toast.makeText(context, "All app data wiped and reset to clean 0.00 state!", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, "App data wiped.", Toast.LENGTH_LONG).show()
                                 },
                                 onFailure = { err ->
                                     isWipingData = false

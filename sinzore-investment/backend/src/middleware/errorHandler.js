@@ -6,7 +6,7 @@ const logger = require('../utils/logger');
  */
 function errorHandler(err, req, res, next) {
   const statusCode = err.statusCode || err.status || 500;
-  const message = err.message || 'Internal Server Error';
+  const message = err.message || 'Something went wrong.';
 
   logger.error(`[SERVER ERROR] ${req.method} ${req.path} - ${statusCode} - ${message}`, {
     stack: err.stack,
@@ -15,11 +15,9 @@ function errorHandler(err, req, res, next) {
 
   return errorResponse(
     res,
-    process.env.NODE_ENV === 'production' && statusCode === 500
-      ? 'An internal server error occurred'
-      : message,
+    statusCode >= 500 ? 'Something went wrong.' : message,
     statusCode,
-    process.env.NODE_ENV === 'development' ? err.stack : null
+    null
   );
 }
 
@@ -27,7 +25,7 @@ function errorHandler(err, req, res, next) {
  * Handler for 404 Not Found routes
  */
 function notFoundHandler(req, res) {
-  return errorResponse(res, `Route non-existent: ${req.method} ${req.path}`, 404);
+  return errorResponse(res, 'Not found.', 404);
 }
 
 module.exports = {

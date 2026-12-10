@@ -982,7 +982,7 @@ test('Decimal STK Push amounts are rounded UP (Math.ceil) to nearest whole shill
         amount: 0,
         userId: 'user_ceil_1',
       });
-    }, /amount of at least KES 1/);
+    }, /Minimum is KES 1/);
 
     await assert.rejects(async () => {
       await ctx.mpesaService.processStkPush({
@@ -990,7 +990,7 @@ test('Decimal STK Push amounts are rounded UP (Math.ceil) to nearest whole shill
         amount: -50,
         userId: 'user_ceil_1',
       });
-    }, /amount of at least KES 1/);
+    }, /Minimum is KES 1/);
   } finally {
     ctx.restore();
   }

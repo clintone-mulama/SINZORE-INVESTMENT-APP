@@ -156,7 +156,11 @@ fun ReportsScreen(
                     }
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, "Error fetching report details: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    com.example.common.UserErrorMapper.fromException(e, "Couldn't load report."),
+                    Toast.LENGTH_LONG
+                ).show()
             } finally {
                 isLoadingDetails = false
             }

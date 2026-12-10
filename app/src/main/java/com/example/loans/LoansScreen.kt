@@ -190,7 +190,11 @@ fun LoansScreen(
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "Failed to sync loans ledger",
+                                    text = if (com.example.common.UserErrorMapper.isNetworkError(rawMessage = state.message)) {
+                                        com.example.common.UserErrorMapper.OFFLINE_TITLE
+                                    } else {
+                                        "Couldn't load loans"
+                                    },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = PrimaryText
                                 )
@@ -203,7 +207,7 @@ fun LoansScreen(
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
                                 GlassPrimaryPillButton(
-                                    text = "Retry Ledger Sync",
+                                    text = "Retry",
                                     onClick = { viewModel.retry() },
                                     modifier = Modifier.testTag("error_retry_button")
                                 )
@@ -681,7 +685,7 @@ fun LoanItemCard(
             if (isDenied) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Reason: \"${loan.effectiveDenialReason.ifBlank { "Insufficient family treasury balances to satisfy demand at this time." }}\"",
+                    text = "Reason: \"${loan.effectiveDenialReason.ifBlank { "Insufficient funds." }}\"",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                         color = SoftCoral
@@ -929,7 +933,7 @@ fun ApplyLoanDialog(
                             ) {
                                 Text("Buy Goods Disbursement Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(
-                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Invalid amount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                                     color = if (feeVal != null) PrimaryText else SoftCoral
                                 )
@@ -968,13 +972,13 @@ fun ApplyLoanDialog(
                         onClick = {
                             val amount = amountText.toDoubleOrNull()
                             if (amount == null || amount <= 0) {
-                                inputError = "Please enter a valid amount greater than zero."
+                                inputError = "Enter a valid amount."
                             } else {
                                 try {
                                     FeeCalculator.calculateBuyGoodsToMobileFee(amount)
                                     onSubmit(amount)
                                 } catch (e: IllegalArgumentException) {
-                                    inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                    inputError = e.message ?: "Invalid amount."
                                 }
                             }
                         },
@@ -1134,7 +1138,7 @@ fun ManualLoanDialog(
                             ) {
                                 Text("Buy Goods Disbursement Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(
-                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Invalid amount",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                                     color = if (feeVal != null) PrimaryText else SoftCoral
                                 )
@@ -1179,15 +1183,15 @@ fun ManualLoanDialog(
                             val member = selectedMember
                             val amount = amountText.toDoubleOrNull()
                             if (member == null) {
-                                inputError = "Please select a target member."
+                                inputError = "Select a member."
                             } else if (amount == null || amount <= 0) {
-                                inputError = "Please enter a valid amount."
+                                inputError = "Enter a valid amount."
                             } else {
                                 try {
                                     FeeCalculator.calculateBuyGoodsToMobileFee(amount)
                                     onSubmit(member, amount)
                                 } catch (e: IllegalArgumentException) {
-                                    inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                    inputError = e.message ?: "Invalid amount."
                                 }
                             }
                         },
@@ -1288,7 +1292,7 @@ fun DenyLoanDialog(
                         text = "Deny Loan",
                         onClick = {
                             if (reasonText.trim().isEmpty()) {
-                                inputError = "Denial reason cannot be empty."
+                                inputError = "Enter a reason."
                             } else {
                                 onSubmit(reasonText)
                             }
@@ -1535,9 +1539,9 @@ fun RepaymentDialog(
                                 val parsed = amountText.toDoubleOrNull()
                                 val roundedAmount = parsed?.let { kotlin.math.ceil(it) }
                                 if (roundedAmount == null || roundedAmount.isNaN() || roundedAmount.isInfinite() || roundedAmount < 1.0) {
-                                    inputError = "Please enter a valid amount of at least Ksh 1."
+                                    inputError = "Minimum is Ksh 1."
                                 } else if (roundedAmount > ceilTotalDue) {
-                                    inputError = "Amount exceeds outstanding balance."
+                                    inputError = "Exceeds loan balance."
                                 } else {
                                     if (paymentMethod == "M-PESA" && currentUser.role != "Treasurer" && currentUser.role != "Admin") {
                                         isMpesaProcessing = true

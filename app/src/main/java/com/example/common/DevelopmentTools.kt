@@ -201,7 +201,7 @@ fun DevelopmentRoleSwitcherDialog(
                                 }
                                 .addOnFailureListener { e ->
                                     isUpdating = false
-                                    errorMessage = e.localizedMessage ?: "Failed to update Firestore document"
+                                    errorMessage = UserErrorMapper.fromException(e, "Role update failed.")
                                 }
                         }
                     },

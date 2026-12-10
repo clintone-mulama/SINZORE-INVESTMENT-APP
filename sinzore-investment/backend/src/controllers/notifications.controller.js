@@ -77,21 +77,21 @@ class NotificationsController {
       const cleanMessage = typeof message === 'string' ? message.trim() : '';
 
       if (!id || (!cleanTitle && !cleanMessage)) {
-        return errorResponse(res, 'Announcement ID and non-empty title or message are required', 400);
+        return errorResponse(res, 'Title or message required.', 400);
       }
 
       const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
       if (userRole !== 'ADMIN') {
-        return errorResponse(res, 'Forbidden: Only Administrators can edit announcements', 403);
+        return errorResponse(res, 'Permission denied.', 403);
       }
 
       const existing = await notificationService.getNotificationById(id);
       if (!existing) {
-        return errorResponse(res, 'Notification not found', 404);
+        return errorResponse(res, 'Not found.', 404);
       }
 
       if (String(existing.type || '').toLowerCase() !== 'announcement') {
-        return errorResponse(res, 'System-generated notifications cannot be edited or deleted', 403);
+        return errorResponse(res, 'Cannot modify system alerts.', 403);
       }
 
       const updated = await notificationService.updateNotification(id, {
@@ -121,21 +121,21 @@ class NotificationsController {
     try {
       const { id } = req.params;
       if (!id || !String(id).trim()) {
-        return errorResponse(res, 'Notification ID is required', 400);
+        return errorResponse(res, 'Notification required.', 400);
       }
 
       const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
       if (userRole !== 'ADMIN') {
-        return errorResponse(res, 'Forbidden: Only Administrators can delete announcements', 403);
+        return errorResponse(res, 'Permission denied.', 403);
       }
 
       const existing = await notificationService.getNotificationById(id);
       if (!existing) {
-        return errorResponse(res, 'Notification not found', 404);
+        return errorResponse(res, 'Not found.', 404);
       }
 
       if (String(existing.type || '').toLowerCase() !== 'announcement') {
-        return errorResponse(res, 'System-generated notifications cannot be edited or deleted', 403);
+        return errorResponse(res, 'Cannot modify system alerts.', 403);
       }
 
       const result = await notificationService.deleteNotification(id);
@@ -161,7 +161,7 @@ class NotificationsController {
     try {
       const { recipientRole, title, message, type, metadata } = req.body;
       if (!title || !message) {
-        return errorResponse(res, 'Title and message are required for broadcast', 400);
+        return errorResponse(res, 'Title and message required.', 400);
       }
 
       const result = await notificationService.broadcastNotification({

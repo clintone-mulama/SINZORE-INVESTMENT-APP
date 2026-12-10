@@ -15,21 +15,17 @@ class MpesaController {
           ? String(phoneNumber).replace(/\D/g, '')
           : '';
       if (!/^(?:07\d{8}|01\d{8}|254\d{9})$/.test(cleanedPhone)) {
-        return errorResponse(
-          res,
-          'Valid Kenyan phone number is required (07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX)',
-          400
-        );
+        return errorResponse(res, 'Invalid phone number.', 400);
       }
 
       const parsedAmount = Number(amount);
       if (amount === null || amount === undefined || amount === '' || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-        return errorResponse(res, 'Valid finite positive amount is required', 400);
+        return errorResponse(res, 'Enter a valid amount.', 400);
       }
 
       const normalizedType = typeof type === 'string' && type.trim() ? type.trim() : 'CONTRIBUTION';
       if (normalizedType === 'LOAN_REPAYMENT' && (!loanId || typeof loanId !== 'string' || !loanId.trim())) {
-        return errorResponse(res, 'loanId is required when type is LOAN_REPAYMENT', 400);
+        return errorResponse(res, 'Loan required.', 400);
       }
 
       const result = await mpesaService.processStkPush({
@@ -43,7 +39,7 @@ class MpesaController {
         loanId,
       });
 
-      return successResponse(res, result, 'STK Push initiated successfully');
+      return successResponse(res, result, 'Request sent.');
     } catch (error) {
       next(error);
     }
@@ -58,7 +54,7 @@ class MpesaController {
       const transactionId = req.body?.transactionId || req.query?.transactionId || null;
 
       if (!checkoutRequestId && !transactionId) {
-        return errorResponse(res, 'checkoutRequestId or transactionId is required', 400);
+        return errorResponse(res, 'Payment reference required.', 400);
       }
 
       const result = await mpesaService.queryStkPushStatus({
@@ -66,7 +62,7 @@ class MpesaController {
         transactionId,
       });
 
-      return successResponse(res, result, 'STK Push status retrieved successfully');
+      return successResponse(res, result, 'Status retrieved.');
     } catch (error) {
       next(error);
     }
@@ -80,7 +76,7 @@ class MpesaController {
       const { phoneNumber, amount, loanId, memberId, memberName } = req.body;
 
       if (!phoneNumber || !amount || !loanId) {
-        return errorResponse(res, 'Phone number, amount, and loanId are required', 400);
+        return errorResponse(res, 'Missing required fields.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';
@@ -93,7 +89,7 @@ class MpesaController {
         performedBy,
       });
 
-      return successResponse(res, result, 'B2C Loan disbursal request dispatched');
+      return successResponse(res, result, 'Disbursement sent.');
     } catch (error) {
       next(error);
     }
@@ -151,11 +147,11 @@ class MpesaController {
     try {
       const { transactionId } = req.body;
       if (!transactionId) {
-        return errorResponse(res, 'Target transaction ID is required for retry', 400);
+        return errorResponse(res, 'Transaction required.', 400);
       }
 
       const result = await mpesaService.retryFailedTransaction(transactionId);
-      return successResponse(res, result, 'Transaction retry initiated successfully');
+      return successResponse(res, result, 'Retry sent.');
     } catch (error) {
       next(error);
     }
@@ -167,12 +163,12 @@ class MpesaController {
   async simulateStkCallback(req, res, next) {
     try {
       if (process.env.NODE_ENV === 'production') {
-        return errorResponse(res, 'Simulation endpoints are disabled in production', 403);
+        return errorResponse(res, 'Not allowed.', 403);
       }
 
       const { checkoutRequestId, resultCode, mpesaReceiptNumber } = req.body;
       if (!checkoutRequestId) {
-        return errorResponse(res, 'CheckoutRequestID is required for simulation', 400);
+        return errorResponse(res, 'Payment reference required.', 400);
       }
 
       const result = await mpesaService.simulateStkCallback({
@@ -193,12 +189,12 @@ class MpesaController {
   async simulateB2cCallback(req, res, next) {
     try {
       if (process.env.NODE_ENV === 'production') {
-        return errorResponse(res, 'Simulation endpoints are disabled in production', 403);
+        return errorResponse(res, 'Not allowed.', 403);
       }
 
       const { conversationId, resultCode, mpesaReceiptNumber } = req.body;
       if (!conversationId) {
-        return errorResponse(res, 'ConversationID is required for simulation', 400);
+        return errorResponse(res, 'Reference required.', 400);
       }
 
       const result = await mpesaService.simulateB2cCallback({
@@ -240,7 +236,7 @@ class MpesaController {
       const { id } = req.params;
       const transaction = await mpesaService.getPaymentTransactionById(id);
       if (!transaction) {
-        return errorResponse(res, 'Payment transaction record not found', 404);
+        return errorResponse(res, 'Transaction not found.', 404);
       }
 
       return successResponse(res, transaction, 'Payment transaction retrieved');

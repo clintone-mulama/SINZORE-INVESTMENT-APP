@@ -11,7 +11,7 @@ class ContributionsController {
       const { amount, paymentMethod, transactionReference, memberId, memberName, notes, isManual } = req.body;
 
       if (!amount || Number(amount) <= 0) {
-        return errorResponse(res, 'Valid contribution amount is required', 400);
+        return errorResponse(res, 'Enter a valid amount.', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'MEMBER';
@@ -26,7 +26,7 @@ class ContributionsController {
         isManual: Boolean(isManual),
       });
 
-      return successResponse(res, result, 'Contribution recorded successfully');
+      return successResponse(res, result, 'Contribution recorded.');
     } catch (error) {
       next(error);
     }

@@ -25,7 +25,7 @@ class StatementsController {
       const role = req.user.role || 'MEMBER';
 
       if (role !== 'ADMIN' && role !== 'TREASURER' && requestingUserId !== memberId) {
-        return errorResponse(res, 'Unauthorized access to member financial statement', 403);
+        return errorResponse(res, 'Permission denied.', 403);
       }
 
       const statement = await financialService.getMemberFinancialStatement(memberId);

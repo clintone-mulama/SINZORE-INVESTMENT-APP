@@ -31,19 +31,19 @@ function createFeeValidationError(message) {
  */
 function normalizeKesAmount(amount) {
   if (amount === null || amount === undefined || (typeof amount === 'string' && amount.trim() === '')) {
-    throw createFeeValidationError('Amount is required for Buy Goods fee calculation.');
+    throw createFeeValidationError('Enter a valid amount.');
   }
   const numericAmount = Number(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-    throw createFeeValidationError('Amount must be a finite number greater than zero.');
+    throw createFeeValidationError('Enter a valid amount.');
   }
   const normalizedAmount = Math.round(numericAmount);
   if (normalizedAmount < MIN_BUY_GOODS_AMOUNT) {
-    throw createFeeValidationError(`Amount must normalize to at least KES ${MIN_BUY_GOODS_AMOUNT}.`);
+    throw createFeeValidationError(`Minimum is KES ${MIN_BUY_GOODS_AMOUNT}.`);
   }
   if (normalizedAmount > MAX_BUY_GOODS_AMOUNT) {
     throw createFeeValidationError(
-      `Amount exceeds the maximum Buy Goods to Mobile limit of KES ${MAX_BUY_GOODS_AMOUNT.toLocaleString('en-KE')}.`
+      `Maximum is KES ${MAX_BUY_GOODS_AMOUNT.toLocaleString('en-KE')}.`
     );
   }
   return normalizedAmount;
@@ -64,9 +64,7 @@ function calculateBuyGoodsToMobileFee(amount) {
     (entry) => normalizedAmount >= entry.min && normalizedAmount <= entry.max
   );
   if (!band) {
-    throw createFeeValidationError(
-      `No Buy Goods to Mobile tariff band defined for KES ${normalizedAmount}.`
-    );
+    throw createFeeValidationError('Invalid amount.');
   }
   return band.fee;
 }

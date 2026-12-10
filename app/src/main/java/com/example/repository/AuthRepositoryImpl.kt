@@ -28,9 +28,9 @@ class AuthRepositoryImpl @Inject constructor(
                     firebaseAuth.createUserWithEmailAndPassword(email, password.toString()).await()
                 }
             } catch (ex: Exception) {
-                return Result.failure(Exception("Authentication failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and verify that 'Email/Password' is enabled in the 'Sign-in method' tab under Authentication in your Firebase Console."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromAuthException(ex, isLogin = false, fallback = "Sign up failed.")))
             }
-            val firebaseUser = authResult.user ?: return Result.failure(Exception("Registration failed: Account creation failed."))
+            val firebaseUser = authResult.user ?: return Result.failure(Exception("Sign up failed."))
 
             // 2. Verify ID Number is not held by another active (non-removed) user
             val idQuery = try {
@@ -42,7 +42,7 @@ class AuthRepositoryImpl @Inject constructor(
                 }
             } catch (ex: Exception) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("National ID validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and try again."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
             }
 
             val idUsedByActiveUser = idQuery.documents.any { doc ->
@@ -51,7 +51,7 @@ class AuthRepositoryImpl @Inject constructor(
             }
             if (idUsedByActiveUser) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("National ID Number is already in use by another account."))
+                return Result.failure(Exception("ID number already in use."))
             }
 
             // 3. Verify Phone Number is not held by another active (non-removed) user
@@ -64,7 +64,7 @@ class AuthRepositoryImpl @Inject constructor(
                 }
             } catch (ex: Exception) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("Phone number validation failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and try again."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
             }
 
             val phoneUsedByActiveUser = phoneQuery.documents.any { doc ->
@@ -73,7 +73,7 @@ class AuthRepositoryImpl @Inject constructor(
             }
             if (phoneUsedByActiveUser) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("Phone Number is already in use by another account."))
+                return Result.failure(Exception("Phone number already in use."))
             }
 
             // 4. Determine initial role: first active registrant when no Admin & no admin_lock exist becomes Admin (any credentials)
@@ -144,7 +144,7 @@ class AuthRepositoryImpl @Inject constructor(
                 }
             } catch (ex: Exception) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("Account profile setup failed: ${ex.localizedMessage ?: "Permission or network error"}."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
             }
 
             try {
@@ -184,9 +184,9 @@ class AuthRepositoryImpl @Inject constructor(
                     firebaseAuth.signInWithEmailAndPassword(email, password.toString()).await()
                 }
             } catch (ex: Exception) {
-                return Result.failure(Exception("Login authentication failed or timed out: ${ex.localizedMessage ?: "Timeout"}. Please check your connection and credentials."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromAuthException(ex, isLogin = true)))
             }
-            val firebaseUser = authResult.user ?: return Result.failure(Exception("Login failed: Authentication failed."))
+            val firebaseUser = authResult.user ?: return Result.failure(Exception(com.example.common.UserErrorMapper.LOGIN_INVALID_CREDENTIALS))
 
             // 2. Fetch user profile from Firestore
             val userDoc = try {
@@ -197,22 +197,22 @@ class AuthRepositoryImpl @Inject constructor(
                         .await()
                 }
             } catch (ex: Exception) {
-                return Result.failure(Exception("Logged in successfully, but fetching your database profile failed/timed out: ${ex.localizedMessage ?: "Timeout"}. Please make sure your Firestore Database is initialized and that your security rules are correctly set up."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign in failed.")))
             }
 
             if (!userDoc.exists()) {
                 firebaseAuth.signOut()
-                return Result.failure(Exception("User record not found in the database."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.LOGIN_INVALID_CREDENTIALS))
             }
 
             val user = userDoc.toObject(User::class.java) ?: run {
                 firebaseAuth.signOut()
-                return Result.failure(Exception("Failed to decode user profile."))
+                return Result.failure(Exception("Sign in failed."))
             }
 
             if (user.isRemovedUser) {
                 firebaseAuth.signOut()
-                return Result.failure(Exception("This account has been removed by an Administrator. Please register a new account if you wish to rejoin."))
+                return Result.failure(Exception("Account removed."))
             }
 
             // 3. Update lastLogin timestamp in Firestore

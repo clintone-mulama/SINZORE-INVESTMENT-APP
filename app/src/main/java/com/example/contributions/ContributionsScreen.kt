@@ -210,15 +210,24 @@ fun ContributionsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
+                                    text = if (com.example.common.UserErrorMapper.isNetworkError(rawMessage = state.message)) {
+                                        com.example.common.UserErrorMapper.OFFLINE_TITLE
+                                    } else {
+                                        "Couldn't load"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = PrimaryText
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
                                     text = state.message,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = PrimaryText,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SecondaryText,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
                                 GlassPrimaryPillButton(
-                                    text = "Retry Connection",
+                                    text = "Retry",
                                     onClick = { viewModel.retry() },
                                     modifier = Modifier.testTag("retry_button")
                                 )
@@ -443,7 +452,7 @@ fun ContributionsLogList(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Try a different search term or month filter.",
+                    text = "Try another filter.",
                     style = MaterialTheme.typography.bodySmall,
                     color = SecondaryText,
                     textAlign = TextAlign.Center

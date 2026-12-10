@@ -164,7 +164,7 @@ class BackgroundJobSystem {
           break;
 
         default:
-          throw new Error(`Unknown job handler: ${job.name}`);
+          throw new Error('Unknown job.');
       }
 
       job.status = 'COMPLETED';

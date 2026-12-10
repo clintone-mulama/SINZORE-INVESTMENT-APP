@@ -86,7 +86,7 @@ class LoansViewModel(
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             isSyncActive = false
-            _uiState.value = LoansUiState.Error("Session expired. Please log in again.")
+            _uiState.value = LoansUiState.Error(com.example.common.UserErrorMapper.SESSION_EXPIRED)
             return
         }
 
@@ -98,7 +98,7 @@ class LoansViewModel(
             .document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    _uiState.value = LoansUiState.Error("Profile sync failed: ${error.localizedMessage}")
+                    _uiState.value = LoansUiState.Error(com.example.common.UserErrorMapper.fromException(error, "Sync failed."))
                     return@addSnapshotListener
                 }
 
@@ -108,16 +108,16 @@ class LoansViewModel(
                         if (user.isRemovedUser) {
                             firebaseAuth.signOut()
                             cleanupListeners()
-                            _uiState.value = LoansUiState.Error("Your account has been removed by an Administrator.")
+                            _uiState.value = LoansUiState.Error("Account removed.")
                             return@addSnapshotListener
                         }
                         currentUser = user
                         updateState()
                     } else {
-                        _uiState.value = LoansUiState.Error("User profile could not be read.")
+                        _uiState.value = LoansUiState.Error("Profile not found.")
                     }
                 } else {
-                    _uiState.value = LoansUiState.Error("User profile does not exist.")
+                    _uiState.value = LoansUiState.Error("Profile not found.")
                 }
             }
 
@@ -227,14 +227,14 @@ class LoansViewModel(
         val disbursementFee = try {
             FeeCalculator.calculateBuyGoodsToMobileFee(amount)
         } catch (e: IllegalArgumentException) {
-            _errorMessage.value = e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000."
+            _errorMessage.value = e.message ?: "Enter a valid amount."
             return
         }
 
         val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
 
         // Treasury Constraint: loan principal + transaction fee must not exceed treasury balance
-        val insufficientBalanceMessage = "Insufficient balance for loan plus transaction."
+        val insufficientBalanceMessage = com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
         if (totalRequiredFromTreasury > currentConfig.totalBalance) {
             _errorMessage.value = insufficientBalanceMessage
             return
@@ -309,13 +309,13 @@ class LoansViewModel(
                 isTreasuryAction = false
             )
             _isSubmitting.value = false
-            _successMessage.value = "Loan application for KES ${String.format("%,.2f", amount)} submitted successfully!"
+            _successMessage.value = "Loan requested."
         }.addOnFailureListener { e ->
             _isSubmitting.value = false
             val msg = if (e.message == insufficientBalanceMessage) {
                 insufficientBalanceMessage
             } else {
-                "Failed to submit loan application: ${e.localizedMessage}"
+                com.example.common.UserErrorMapper.fromException(e, "Request failed.")
             }
             _errorMessage.value = msg
         }
@@ -332,7 +332,7 @@ class LoansViewModel(
     ) {
         val user = currentUser ?: return
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            val msg = "Only Treasurers can approve loans."
+            val msg = com.example.common.UserErrorMapper.PERMISSION_DENIED
             _errorMessage.value = msg
             onFailure?.invoke(msg)
             return
@@ -362,12 +362,12 @@ class LoansViewModel(
             val loanSnapshot = transaction.get(loanRef)
 
             if (!loanSnapshot.exists()) {
-                throw Exception("Loan record no longer exists.")
+                throw Exception("Loan not found.")
             }
 
             val currentStatus = (loanSnapshot.getString("status") ?: "PENDING").uppercase(Locale.getDefault())
             if (currentStatus != "PENDING") {
-                throw Exception("This loan has already been processed (status: $currentStatus).")
+                throw Exception("Loan already processed.")
             }
 
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
@@ -390,7 +390,7 @@ class LoansViewModel(
             finalPrincipal = principal
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient balance for loan plus transaction.")
+                throw Exception(com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS)
             }
 
             val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
@@ -470,7 +470,7 @@ class LoansViewModel(
             transaction.set(activityDocRef2, userActivity2)
         }.addOnSuccessListener {
             _isSubmitting.value = false
-            _successMessage.value = "Loan request approved and disbursed!"
+            _successMessage.value = "Loan approved."
             addNotification(
                 title = "Loan Approved & Disbursed",
                 message = "Treasurer ${user.fullName} approved a loan of KES ${String.format("%,.2f", finalPrincipal)} for $finalApplicantName.",
@@ -481,10 +481,10 @@ class LoansViewModel(
         }
             .addOnFailureListener { e ->
                 _isSubmitting.value = false
-                val msg = if (e.message == "Insufficient balance for loan plus transaction.") {
-                    "Insufficient balance for loan plus transaction."
+                val msg = if (e.message == com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS) {
+                    com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
                 } else {
-                    "Failed to approve loan: ${e.localizedMessage}"
+                    com.example.common.UserErrorMapper.fromException(e, "Approval failed.")
                 }
                 _errorMessage.value = msg
                 onFailure?.invoke(msg)
@@ -497,11 +497,11 @@ class LoansViewModel(
     fun denyLoan(loanId: String, reason: String) {
         val user = currentUser ?: return
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            _errorMessage.value = "Only Treasurers can deny loans."
+            _errorMessage.value = com.example.common.UserErrorMapper.PERMISSION_DENIED
             return
         }
         if (reason.trim().isEmpty()) {
-            _errorMessage.value = "Denial reason cannot be empty."
+            _errorMessage.value = "Enter a reason."
             return
         }
 
@@ -560,10 +560,10 @@ class LoansViewModel(
                 senderName = user.fullName
             )
             _isSubmitting.value = false
-            _successMessage.value = "Loan request denied."
+            _successMessage.value = "Loan rejected."
         }.addOnFailureListener { e ->
             _isSubmitting.value = false
-            _errorMessage.value = "Failed to deny loan: ${e.localizedMessage}"
+            _errorMessage.value = com.example.common.UserErrorMapper.fromException(e, "Rejection failed.")
         }
     }
 
@@ -574,12 +574,12 @@ class LoansViewModel(
         val user = currentUser ?: return
         val isStaff = user.role.equals("Treasurer", ignoreCase = true) || user.role.equals("Admin", ignoreCase = true)
         if (!isStaff) {
-            _errorMessage.value = "Use M-Pesa STK Push from the Dashboard so payment is confirmed before updating loan balances."
+            _errorMessage.value = "Use M-Pesa on Dashboard to repay."
             return
         }
         val roundedAmount = kotlin.math.ceil(amount)
         if (roundedAmount <= 0 || roundedAmount.isNaN() || roundedAmount.isInfinite()) {
-            _errorMessage.value = "Repayment amount must be greater than zero."
+            _errorMessage.value = "Enter a valid amount."
             return
         }
 
@@ -612,7 +612,7 @@ class LoansViewModel(
             val currentRemPrincipal = loan.effectiveRemainingPrincipal
 
             if (roundedAmount > maxPayable) {
-                throw Exception("Repayment amount KES ${String.format("%,.0f", roundedAmount)} exceeds outstanding loan balance of KES ${String.format("%,.2f", remaining)}.")
+                throw Exception("Exceeds loan balance.")
             }
 
             // Generate Repayment entry
@@ -761,11 +761,11 @@ class LoansViewModel(
             }
         }.addOnSuccessListener {
             _isSubmitting.value = false
-            _successMessage.value = "Repayment of KES ${String.format("%,.2f", amount)} registered successfully!"
+            _successMessage.value = "Repayment recorded."
         }
             .addOnFailureListener { e ->
                 _isSubmitting.value = false
-                _errorMessage.value = "Repayment failed: ${e.localizedMessage}"
+                _errorMessage.value = com.example.common.UserErrorMapper.fromException(e, "Repayment failed.")
             }
     }
 
@@ -775,13 +775,13 @@ class LoansViewModel(
     fun recordManualLoan(member: User, amount: Double) {
         val user = currentUser ?: return
         if (!user.role.equals("Treasurer", ignoreCase = true)) {
-            _errorMessage.value = "Only Treasurers can disburse manual loans."
+            _errorMessage.value = com.example.common.UserErrorMapper.PERMISSION_DENIED
             return
         }
         val disbursementFee = try {
             FeeCalculator.calculateBuyGoodsToMobileFee(amount)
         } catch (e: IllegalArgumentException) {
-            _errorMessage.value = e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000."
+            _errorMessage.value = e.message ?: "Enter a valid amount."
             return
         }
 
@@ -810,7 +810,7 @@ class LoansViewModel(
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient balance for loan plus transaction.")
+                throw Exception(com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS)
             }
 
             val loanData = hashMapOf(
@@ -908,14 +908,14 @@ class LoansViewModel(
             transaction.set(treasuryActivityDocRef, treasuryActivity)
         }.addOnSuccessListener {
             _isSubmitting.value = false
-            _successMessage.value = "Manual Approved Loan of KES ${String.format("%,.2f", amount)} recorded successfully!"
+            _successMessage.value = "Loan recorded."
         }
             .addOnFailureListener { e ->
                 _isSubmitting.value = false
-                _errorMessage.value = if (e.message == "Insufficient balance for loan plus transaction.") {
-                    "Insufficient balance for loan plus transaction."
+                _errorMessage.value = if (e.message == com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS) {
+                    com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
                 } else {
-                    "Manual loan recording failed: ${e.localizedMessage}"
+                    com.example.common.UserErrorMapper.fromException(e, "Failed to record loan.")
                 }
             }
     }
