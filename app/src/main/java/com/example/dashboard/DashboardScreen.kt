@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.common.FeeCalculator
 import com.example.common.components.AnimatedGlassProgressBar
 import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CurrencyFormatter
@@ -1484,6 +1485,8 @@ fun ApplyLoanDialog(
                     }
 
                     val amountVal = amountText.toDoubleOrNull() ?: 0.0
+                    val feeVal = if (amountVal > 0) FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal) else null
+                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(16.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -1498,15 +1501,31 @@ fun ApplyLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10%):", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                Text(CurrencyFormatter.formatToCurrency(amountVal * 0.1), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                                Text("Interest (10% on Principal):", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Total Repayable:", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                Text(CurrencyFormatter.formatToCurrency(amountVal * 1.1), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = FintechBlue)
+                                Text("Buy Goods Disbursement Fee:", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(
+                                    text = if (amountVal <= 0) CurrencyFormatter.formatToCurrency(0.0) else feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                    color = if (amountVal <= 0 || feeVal != null) PrimaryText else SoftCoral
+                                )
+                            }
+                            HorizontalDivider(color = GlassBorder)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Total Repayable:", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                Text(
+                                    CurrencyFormatter.formatToCurrency(amountVal + interestVal + (feeVal ?: 0.0)),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                    color = FintechBlue
+                                )
                             }
                         }
                     }
@@ -1531,7 +1550,12 @@ fun ApplyLoanDialog(
                                 if (amount == null || amount <= 0) {
                                     inputError = "Please enter a valid loan amount greater than zero."
                                 } else {
-                                    onSubmit(amount)
+                                    try {
+                                        FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+                                        onSubmit(amount)
+                                    } catch (e: IllegalArgumentException) {
+                                        inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                    }
                                 }
                             },
                             enabled = !isSubmitting,
@@ -1888,6 +1912,8 @@ fun ManualAddLoanDialog(
 
                     val amountVal = amountText.toDoubleOrNull() ?: 0.0
                     if (amountVal > 0) {
+                        val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
+                        val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
                         Spacer(modifier = Modifier.height(14.dp))
                         GlassSlabCard(
                             containerColor = SurfaceContainer,
@@ -1903,7 +1929,7 @@ fun ManualAddLoanDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Interest Rate", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                    Text("Interest Rate (Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                     Text("10%", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                                 }
                                 Row(
@@ -1911,15 +1937,35 @@ fun ManualAddLoanDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("Interest Amount", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                    Text("KES ${String.format("%,.2f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                                    Text("KES ${String.format("%,.2f", interestVal)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                                 }
-                                HorizontalDivider(color = GlassBorder)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text("Total Repayment", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
-                                    Text("KES ${String.format("%,.2f", amountVal * 1.10)}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = FintechBlue)
+                                    Text("Buy Goods Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                    Text(
+                                        text = feeVal?.let { "KES ${String.format("%,.2f", it)}" } ?: "Outside KES 1–250,000",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                        color = if (feeVal != null) PrimaryText else SoftCoral
+                                    )
+                                }
+                                if (feeVal != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Treasury Deduction", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                        Text("KES ${String.format("%,.2f", amountVal + feeVal)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = WarmAmber)
+                                    }
+                                    HorizontalDivider(color = GlassBorder)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Total Repayment", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                        Text("KES ${String.format("%,.2f", amountVal + interestVal + feeVal)}", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = FintechBlue)
+                                    }
                                 }
                             }
                         }
@@ -1948,7 +1994,12 @@ fun ManualAddLoanDialog(
                                 } else if (amount == null || amount <= 0) {
                                     inputError = "Please enter a valid amount greater than 0."
                                 } else {
-                                    showConfirmDialog = true
+                                    try {
+                                        FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+                                        showConfirmDialog = true
+                                    } catch (e: IllegalArgumentException) {
+                                        inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                    }
                                 }
                             },
                             enabled = !isSubmitting,
@@ -1964,6 +2015,10 @@ fun ManualAddLoanDialog(
     if (showConfirmDialog) {
         val member = selectedMember
         val amount = amountText.toDoubleOrNull() ?: 0.0
+        val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amount) ?: 0.0
+        val interestVal = kotlin.math.round((amount * 0.10) * 100.0) / 100.0
+        val treasuryDeduction = kotlin.math.round((amount + feeVal) * 100.0) / 100.0
+        val totalRepayment = kotlin.math.round((amount + interestVal + feeVal) * 100.0) / 100.0
         if (member != null) {
             AlertDialog(
                 onDismissRequest = { showConfirmDialog = false },
@@ -1982,7 +2037,7 @@ fun ManualAddLoanDialog(
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "Disburse KES ${String.format("%,.2f", amount)} loan (total KES ${String.format("%,.2f", amount * 1.1)}) to ${member.fullName}?",
+                                text = "Disburse KES ${String.format("%,.2f", amount)} + Buy Goods fee KES ${String.format("%,.2f", feeVal)} (Treasury deduction KES ${String.format("%,.2f", treasuryDeduction)}; Borrower repayable KES ${String.format("%,.2f", totalRepayment)}) to ${member.fullName}?",
                                 style = MaterialTheme.typography.bodyMedium.tabular(),
                                 color = SecondaryText,
                                 textAlign = TextAlign.Center
@@ -2638,7 +2693,8 @@ fun RepayLoanDialog(
     val totalPaidSoFar = kotlin.math.round(loans.sumOf { it.totalPaid } * 100.0) / 100.0
     val remainingPrincipal = kotlin.math.round(loans.sumOf { it.effectiveRemainingPrincipal } * 100.0) / 100.0
     val remainingProfit = kotlin.math.round(loans.sumOf { it.effectiveRemainingProfit } * 100.0) / 100.0
-    val remaining = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
+    val remainingFee = kotlin.math.round(loans.sumOf { it.effectiveRemainingFee } * 100.0) / 100.0
+    val remaining = kotlin.math.round((remainingPrincipal + remainingProfit + remainingFee) * 100.0) / 100.0
     val clearFullPayable = kotlin.math.ceil(remaining).coerceAtLeast(1.0)
     val hasClearDecimals = remaining > 0.0 && clearFullPayable != remaining
     val overallProgress = if (totalLoanRepayable > 0.0) {
@@ -2806,6 +2862,25 @@ fun RepayLoanDialog(
                                             )
                                         }
 
+                                        if (remainingFee > 0.0) {
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = "Remaining Buy Goods Fee",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = SecondaryText
+                                                )
+                                                Text(
+                                                    text = "Ksh ${String.format("%,.2f", remainingFee)}",
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                                                    color = PrimaryText
+                                                )
+                                            }
+                                        }
+
                                         Spacer(modifier = Modifier.height(10.dp))
                                         HorizontalDivider(color = GlassBorder)
                                         Spacer(modifier = Modifier.height(10.dp))
@@ -2951,7 +3026,13 @@ fun RepayLoanDialog(
                                     ) {
                                         Column(modifier = Modifier.padding(14.dp)) {
                                             Text(
-                                                text = "Principal (Ksh ${String.format("%,.2f", remainingPrincipal)}) + Interest (Ksh ${String.format("%,.2f", remainingProfit)}) = Ksh ${String.format("%,.2f", remaining)}",
+                                                text = buildString {
+                                                    append("Principal (Ksh ${String.format("%,.2f", remainingPrincipal)}) + Interest (Ksh ${String.format("%,.2f", remainingProfit)})")
+                                                    if (remainingFee > 0.0) {
+                                                        append(" + Fee (Ksh ${String.format("%,.2f", remainingFee)})")
+                                                    }
+                                                    append(" = Ksh ${String.format("%,.2f", remaining)}")
+                                                },
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
                                                 color = PrimaryText
                                             )

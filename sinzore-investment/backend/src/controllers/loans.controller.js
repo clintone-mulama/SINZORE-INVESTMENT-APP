@@ -1,5 +1,6 @@
 const { successResponse, errorResponse } = require('../utils/response');
 const financialService = require('../services/financial.service');
+const { calculateBuyGoodsToMobileFee } = require('../utils/fees');
 const { db, initialized } = require('../firebase/admin');
 
 class LoansController {
@@ -10,8 +11,10 @@ class LoansController {
     try {
       const { principalAmount, durationMonths, purpose, memberId, memberName } = req.body;
 
-      if (!principalAmount || Number(principalAmount) <= 0) {
-        return errorResponse(res, 'Valid principal amount is required', 400);
+      try {
+        calculateBuyGoodsToMobileFee(principalAmount);
+      } catch (feeErr) {
+        return errorResponse(res, feeErr.message || 'Invalid principal amount', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'MEMBER';
@@ -62,8 +65,10 @@ class LoansController {
     try {
       const { memberId, memberName, principalAmount, interestRate, durationMonths, purpose, paymentMethod, referenceId, notes } = req.body;
 
-      if (!principalAmount || Number(principalAmount) <= 0) {
-        return errorResponse(res, 'Valid principal amount is required', 400);
+      try {
+        calculateBuyGoodsToMobileFee(principalAmount);
+      } catch (feeErr) {
+        return errorResponse(res, feeErr.message || 'Invalid principal amount', 400);
       }
 
       const performedBy = req.user?.email || req.user?.uid || 'ADMIN';

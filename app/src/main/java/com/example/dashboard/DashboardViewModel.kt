@@ -660,7 +660,13 @@ class DashboardViewModel(
             onFailure("User profile is not loaded.")
             return
         }
-        
+        val disbursementFee = try {
+            com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+        } catch (e: IllegalArgumentException) {
+            onFailure(e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000.")
+            return
+        }
+
         val loanDocRef = firestore.collection("loans").document()
         val now = Date()
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.getDefault()).apply {
@@ -670,50 +676,60 @@ class DashboardViewModel(
         val localDateStr = SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(now)
         val localTimeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
 
-        val interestAmount = amount * 0.1
-        val totalRepayment = amount * 1.1
+        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestAmount = kotlin.math.round(amount * 0.10 * 100.0) / 100.0
+        val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
+        val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
 
-                    val loanData = hashMapOf(
-                        "id" to loanDocRef.id,
-                        "applicantId" to user.uid,
-                        "applicantName" to user.fullName,
-                        "applicantIdNumber" to user.idNumber,
-                        "applicantPhone" to user.phoneNumber,
-                        "amount" to amount,
-                        "interestAmount" to interestAmount,
-                        "totalRepayment" to totalRepayment,
-                        "status" to "PENDING",
-                        "createdAt" to isoTimestamp,
-                        "exactDate" to localDateStr,
-                        "exactTime" to localTimeStr,
-                        "userId" to user.uid,
-                        "memberId" to user.uid,
-                        "applicantUid" to user.uid,
-                        "applicantFullName" to user.fullName,
-                        "applicantPhoneNumber" to user.phoneNumber,
-                        "principalAmount" to amount,
-                        "loanAmount" to amount,
-                        "interestRate" to 0.10,
-                        "source" to "Member",
-                        "isManual" to false,
-                        "dateSubmitted" to now
-                    )
+        val loanData = hashMapOf(
+            "id" to loanDocRef.id,
+            "applicantId" to user.uid,
+            "applicantName" to user.fullName,
+            "applicantIdNumber" to user.idNumber,
+            "applicantPhone" to user.phoneNumber,
+            "amount" to amount,
+            "disbursementFee" to disbursementFee,
+            "totalRequiredFromTreasury" to totalRequiredFromTreasury,
+            "interestAmount" to interestAmount,
+            "profitAmount" to interestAmount,
+            "totalRepayment" to totalRepayment,
+            "remainingPrincipal" to amount,
+            "remainingProfit" to interestAmount,
+            "remainingInterest" to interestAmount,
+            "remainingFee" to disbursementFee,
+            "balanceRemaining" to totalRepayment,
+            "status" to "PENDING",
+            "createdAt" to isoTimestamp,
+            "exactDate" to localDateStr,
+            "exactTime" to localTimeStr,
+            "userId" to user.uid,
+            "memberId" to user.uid,
+            "applicantUid" to user.uid,
+            "applicantFullName" to user.fullName,
+            "applicantPhoneNumber" to user.phoneNumber,
+            "principalAmount" to amount,
+            "loanAmount" to amount,
+            "interestRate" to 0.10,
+            "source" to "Member",
+            "isManual" to false,
+            "dateSubmitted" to now
+        )
 
-                    loanDocRef.set(loanData)
-                        .addOnSuccessListener {
-                            com.example.common.ActivityLogger.logActivity(
-                                userId = user.uid,
-                                userName = user.fullName,
-                                activityType = "Loan Application",
-                                amount = amount,
-                                details = "You applied for a loan of KES ${String.format("%,.2f", amount)}",
-                                isTreasuryAction = false
-                            )
-                            onSuccess()
-                        }
-                        .addOnFailureListener { e ->
-                            onFailure(e.localizedMessage ?: "Failed to submit loan request.")
-                        }
+        loanDocRef.set(loanData)
+            .addOnSuccessListener {
+                com.example.common.ActivityLogger.logActivity(
+                    userId = user.uid,
+                    userName = user.fullName,
+                    activityType = "Loan Application",
+                    amount = amount,
+                    details = "You applied for a loan of KES ${String.format("%,.2f", amount)} (Buy Goods fee: KES ${String.format("%,.2f", disbursementFee)})",
+                    isTreasuryAction = false
+                )
+                onSuccess()
+            }
+            .addOnFailureListener { e ->
+                onFailure(e.localizedMessage ?: "Failed to submit loan request.")
+            }
     }
 
     fun startContributionPayment(
@@ -1372,129 +1388,136 @@ class DashboardViewModel(
             onFailure("Only Treasurers can disburse manual loans.")
             return
         }
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
-            onFailure("Please enter a valid loan amount greater than zero.")
+        val disbursementFee = try {
+            com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+        } catch (e: IllegalArgumentException) {
+            onFailure(e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000.")
             return
         }
 
         val configRef = firestore.collection("config").document("global")
         val loanDocRef = firestore.collection("loans").document()
-                val ledgerDocRef = firestore.collection("ledger").document()
+        val ledgerDocRef = firestore.collection("ledger").document()
 
-                val now = Date()
-                val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
-                val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
-                val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
+        val now = Date()
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
+        val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
+        val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
-                val interestRate = 0.10
-                val interestAmount = amount * interestRate
-                val totalRepayment = amount + interestAmount
+        val interestRate = 0.10
+        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
+        val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
+        val totalDeductedFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
 
-                firestore.runTransaction { transaction ->
-                    val configSnapshot = transaction.get(configRef)
-                    val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
-                    val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
+        firestore.runTransaction { transaction ->
+            val configSnapshot = transaction.get(configRef)
+            val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
+            val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
-                    if (amount > totalBalance) {
-                        throw Exception("Insufficient Available Treasury Cash (Available KES ${String.format("%,.2f", totalBalance)}, Requested KES ${String.format("%,.2f", amount)}).")
-                    }
+            if (totalDeductedFromTreasury > totalBalance) {
+                throw Exception("Insufficient Available Treasury Cash (Available KES ${String.format("%,.2f", totalBalance)}, Required KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", amount)} + Fee KES ${String.format("%,.2f", disbursementFee)}).")
+            }
 
-                    val loanData = hashMapOf(
-                        "id" to loanDocRef.id,
-                        "applicantId" to member.uid,
-                        "applicantName" to member.fullName,
-                        "amount" to amount,
-                        "totalRepayment" to totalRepayment,
-                        "status" to "APPROVED",
-                        "denialReason" to "",
-                        "source" to "treasurer",
-                        "createdAt" to Date(),
-                        "repayments" to emptyList<com.example.models.Repayment>(),
+            val loanData = hashMapOf(
+                "id" to loanDocRef.id,
+                "applicantId" to member.uid,
+                "applicantName" to member.fullName,
+                "amount" to amount,
+                "disbursementFee" to disbursementFee,
+                "totalDeductedFromTreasury" to totalDeductedFromTreasury,
+                "totalRepayment" to totalRepayment,
+                "status" to "APPROVED",
+                "denialReason" to "",
+                "source" to "treasurer",
+                "createdAt" to Date(),
+                "repayments" to emptyList<com.example.models.Repayment>(),
 
-                        "userId" to member.uid,
-                        "memberId" to member.uid,
-                        "applicantUid" to member.uid,
-                        "applicantFullName" to member.fullName,
-                        "applicantIdNumber" to member.idNumber,
-                        "applicantPhoneNumber" to member.phoneNumber,
-                        "loanAmount" to amount,
-                        "principalAmount" to amount,
-                        "interestRate" to interestRate,
-                        "interestAmount" to interestAmount,
-                        "profitAmount" to interestAmount,
-                        "remainingPrincipal" to amount,
-                        "remainingProfit" to interestAmount,
-                        "remainingInterest" to interestAmount,
-                        "balanceRemaining" to totalRepayment,
-                        "isManual" to true,
-                        "approvedBy" to user.fullName,
-                        "approvedAt" to Date(),
-                        "approvedExactDate" to exactDateStr,
-                        "approvedExactTime" to exactTimeStr,
-                        "decisionDate" to Date(),
-                        "dateSubmitted" to Date(),
-                        "exactDate" to exactDateStr,
-                        "exactTime" to exactTimeStr
-                    )
+                "userId" to member.uid,
+                "memberId" to member.uid,
+                "applicantUid" to member.uid,
+                "applicantFullName" to member.fullName,
+                "applicantIdNumber" to member.idNumber,
+                "applicantPhoneNumber" to member.phoneNumber,
+                "loanAmount" to amount,
+                "principalAmount" to amount,
+                "interestRate" to interestRate,
+                "interestAmount" to interestAmount,
+                "profitAmount" to interestAmount,
+                "remainingPrincipal" to amount,
+                "remainingProfit" to interestAmount,
+                "remainingInterest" to interestAmount,
+                "remainingFee" to disbursementFee,
+                "balanceRemaining" to totalRepayment,
+                "isManual" to true,
+                "approvedBy" to user.fullName,
+                "approvedAt" to Date(),
+                "approvedExactDate" to exactDateStr,
+                "approvedExactTime" to exactTimeStr,
+                "decisionDate" to Date(),
+                "dateSubmitted" to Date(),
+                "exactDate" to exactDateStr,
+                "exactTime" to exactTimeStr
+            )
 
-                    transaction.set(loanDocRef, loanData)
+            transaction.set(loanDocRef, loanData)
 
-                    val nextBal = totalBalance - amount
-                    val nextActiveLoans = activeLoansVal + totalRepayment
-                    transaction.update(configRef, mapOf(
-                        "totalBalance" to nextBal,
-                        "activeLoans" to nextActiveLoans,
-                        "totalExpectedBalance" to (nextBal + nextActiveLoans),
-                        "lastUpdated" to System.currentTimeMillis()
-                    ))
+            val nextBal = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
+            val nextActiveLoans = kotlin.math.round((activeLoansVal + totalRepayment) * 100.0) / 100.0
+            transaction.update(configRef, mapOf(
+                "totalBalance" to nextBal,
+                "activeLoans" to nextActiveLoans,
+                "totalExpectedBalance" to (nextBal + nextActiveLoans),
+                "lastUpdated" to System.currentTimeMillis()
+            ))
 
-                    val ledgerEntry = com.example.models.LedgerEntry(
-                        ledgerId = ledgerDocRef.id,
-                        transactionType = "Manual Loan",
-                        relatedDocumentId = loanDocRef.id,
-                        memberId = member.uid,
-                        memberName = member.fullName,
-                        performedBy = user.fullName,
-                        amount = amount,
-                        treasuryBalanceBefore = totalBalance,
-                        treasuryBalanceAfter = totalBalance - amount,
-                        paymentMethod = "Manual Recording",
-                        receiptNumber = "",
-                        source = "Treasurer",
-                        notes = "Recorded manual loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}",
-                        date = dateStr,
-                        exactDate = exactDateStr,
-                        exactTime = exactTimeStr,
-                        firestoreServerTimestamp = now
-                    )
-                    transaction.set(ledgerDocRef, ledgerEntry)
+            val ledgerEntry = com.example.models.LedgerEntry(
+                ledgerId = ledgerDocRef.id,
+                transactionType = "Manual Loan",
+                relatedDocumentId = loanDocRef.id,
+                memberId = member.uid,
+                memberName = member.fullName,
+                performedBy = user.fullName,
+                amount = totalDeductedFromTreasury,
+                treasuryBalanceBefore = totalBalance,
+                treasuryBalanceAfter = nextBal,
+                paymentMethod = "Manual Recording",
+                receiptNumber = "",
+                source = "Treasurer",
+                notes = "Recorded manual loan of KES ${String.format("%,.2f", amount)} + Buy Goods fee KES ${String.format("%,.2f", disbursementFee)} for ${member.fullName}",
+                date = dateStr,
+                exactDate = exactDateStr,
+                exactTime = exactTimeStr,
+                firestoreServerTimestamp = now
+            )
+            transaction.set(ledgerDocRef, ledgerEntry)
 
-                    // 2. Treasurer's official treasury activities log
-                    val treasuryActivityDocRef = firestore.collection("activities").document()
-                    val treasuryActivity = com.example.models.UserActivity(
-                        id = treasuryActivityDocRef.id,
-                        userId = user.uid,
-                        userName = user.fullName,
-                        activityType = "Manual Loan Record Added",
-                        amount = amount,
-                        details = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}",
-                        timestamp = System.currentTimeMillis(),
-                        dateStr = exactDateStr,
-                        isTreasuryAction = true,
-                        serverTimestamp = null
-                    )
-                    transaction.set(treasuryActivityDocRef, treasuryActivity)
-                }.addOnSuccessListener {
-                    addNotification(
-                        title = "Manual Loan Recorded",
-                        message = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}.",
-                        type = "manual_record",
-                        senderName = user.fullName
-                    )
-                    onSuccess()
-                }.addOnFailureListener { e ->
-                    onFailure(e.localizedMessage ?: "Failed to record manual loan.")
-                }
+            // 2. Treasurer's official treasury activities log
+            val treasuryActivityDocRef = firestore.collection("activities").document()
+            val treasuryActivity = com.example.models.UserActivity(
+                id = treasuryActivityDocRef.id,
+                userId = user.uid,
+                userName = user.fullName,
+                activityType = "Manual Loan Record Added",
+                amount = totalDeductedFromTreasury,
+                details = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} (Buy Goods Fee KES ${String.format("%,.2f", disbursementFee)}) for ${member.fullName}",
+                timestamp = System.currentTimeMillis(),
+                dateStr = exactDateStr,
+                isTreasuryAction = true,
+                serverTimestamp = null
+            )
+            transaction.set(treasuryActivityDocRef, treasuryActivity)
+        }.addOnSuccessListener {
+            addNotification(
+                title = "Manual Loan Recorded",
+                message = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}.",
+                type = "manual_record",
+                senderName = user.fullName
+            )
+            onSuccess()
+        }.addOnFailureListener { e ->
+            onFailure(e.localizedMessage ?: "Failed to record manual loan.")
+        }
     }
 
     fun updateGlobalBalance(
@@ -1633,23 +1656,25 @@ class DashboardViewModel(
             val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
+            val disbursementFee = com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(principal)
+            // Interest (10%) strictly on principal only
             val profitAmount = loanSnapshot.getDouble("profitAmount")
                 ?: loanSnapshot.getDouble("interestAmount")
                 ?: (kotlin.math.round(principal * 10.0) / 100.0)
-            val totalRepayment = loanSnapshot.getDouble("totalRepayment")?.takeIf { it > principal }
-                ?: (principal + profitAmount)
+            val totalRepayment = kotlin.math.round((principal + profitAmount + disbursementFee) * 100.0) / 100.0
+            val totalDeductedFromTreasury = kotlin.math.round((principal + disbursementFee) * 100.0) / 100.0
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
             finalApplicantName = applicantName
             finalPrincipal = principal
 
-            if (principal > totalBalance) {
-                throw Exception("Insufficient Available Treasury Cash to approve this loan (Requires KES ${String.format("%,.2f", principal)}, Available KES ${String.format("%,.2f", totalBalance)}).")
+            if (totalDeductedFromTreasury > totalBalance) {
+                throw Exception("Insufficient Available Treasury Cash to approve this loan including Buy Goods fee (Requires KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", principal)} + Fee KES ${String.format("%,.2f", disbursementFee)}, Available KES ${String.format("%,.2f", totalBalance)}).")
             }
 
-            val nextBalance = totalBalance - principal
-            val nextActiveLoans = activeLoansVal + totalRepayment
+            val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
+            val nextActiveLoans = kotlin.math.round((activeLoansVal + totalRepayment) * 100.0) / 100.0
 
             // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
@@ -1657,12 +1682,15 @@ class DashboardViewModel(
                 "isDisbursed" to true,
                 "disbursementMethod" to "MANUAL_TREASURER",
                 "principalAmount" to principal,
+                "disbursementFee" to disbursementFee,
+                "totalDeductedFromTreasury" to totalDeductedFromTreasury,
                 "interestAmount" to profitAmount,
                 "profitAmount" to profitAmount,
                 "totalRepayment" to totalRepayment,
                 "remainingPrincipal" to principal,
                 "remainingProfit" to profitAmount,
                 "remainingInterest" to profitAmount,
+                "remainingFee" to disbursementFee,
                 "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
                 "disbursedBy" to user.fullName,
@@ -1691,13 +1719,13 @@ class DashboardViewModel(
                 memberId = applicantId,
                 memberName = applicantName,
                 performedBy = user.fullName,
-                amount = principal,
+                amount = totalDeductedFromTreasury,
                 treasuryBalanceBefore = totalBalance,
                 treasuryBalanceAfter = nextBalance,
                 paymentMethod = "Manual Treasurer Disbursement",
                 receiptNumber = "DISB_$loanId",
                 source = "Treasurer",
-                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} + Buy Goods fee KES ${String.format("%,.2f", disbursementFee)} for $applicantName",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
@@ -1712,8 +1740,8 @@ class DashboardViewModel(
                 userId = user.uid,
                 userName = user.fullName,
                 activityType = "Loan Approval",
-                amount = principal,
-                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                amount = totalDeductedFromTreasury,
+                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} (Buy Goods Fee KES ${String.format("%,.2f", disbursementFee)}) for $applicantName",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,

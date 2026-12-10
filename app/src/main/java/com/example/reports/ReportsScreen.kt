@@ -1161,15 +1161,13 @@ fun computeFinancialSummaryMetrics(
     }
     val totalLoansDisbursed = disbursedLoans.sumOf { it.effectiveAmount }
     val totalLoanRepayments = filteredRepayments.sumOf { it.second.amount }
-    val totalInterestEarned = disbursedLoans.sumOf {
-        (it.effectiveTotalRepayment - it.effectiveAmount).coerceAtLeast(0.0)
-    }
+    val totalInterestEarned = disbursedLoans.sumOf { it.effectiveProfitAmount }
     val totalManualAdjustments = filteredLedger
         .filter { it.transactionType == "Balance Adjustment" }
         .sumOf { it.amount }
 
     val moneyReceived = totalContributions + totalLoanRepayments
-    val moneyPaidOut = totalLoansDisbursed
+    val moneyPaidOut = disbursedLoans.sumOf { it.effectiveAmount + it.effectiveDisbursementFee }
 
     fun LedgerEntry.adjustmentDelta(): Double {
         val diff = treasuryBalanceAfter - treasuryBalanceBefore
@@ -1181,7 +1179,7 @@ fun computeFinancialSummaryMetrics(
         val allRepaySum = allLoans.flatMap { it.repayments }.sumOf { it.amount }
         val allDisbursedSum = allLoans
             .filter { it.effectiveStatus == "APPROVED" || it.effectiveStatus == "CLEARED" }
-            .sumOf { it.effectiveAmount }
+            .sumOf { it.effectiveAmount + it.effectiveDisbursementFee }
         val allAdjSum = allLedger
             .filter { it.transactionType == "Balance Adjustment" }
             .sumOf { it.adjustmentDelta() }
@@ -2070,7 +2068,7 @@ fun generateLoansReportHtml(
     """)
     val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
     for (l in loans) {
-        val interest = l.effectiveTotalRepayment - l.effectiveAmount
+        val interest = l.effectiveProfitAmount
         val dateText = l.approvedExactDate.ifBlank {
             l.exactDate.ifBlank {
                 val ts = l.resolvedTimestampMs()

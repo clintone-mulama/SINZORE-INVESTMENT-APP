@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.common.FeeCalculator
 import com.example.common.components.AnimatedGlassProgressBar
 import com.example.common.components.ClassicalBankUpperBackdrop
 import com.example.common.components.CurrencyFormatter
@@ -754,12 +755,54 @@ fun ApproveLoanConfirmDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                val principal = loan.effectiveAmount
+                val fee = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(principal) ?: loan.effectiveDisbursementFee
+                val treasuryDeduction = kotlin.math.round((principal + fee) * 100.0) / 100.0
+                val interest = kotlin.math.round((principal * 0.10) * 100.0) / 100.0
+                val totalRepayable = kotlin.math.round((principal + interest + fee) * 100.0) / 100.0
+
                 Text(
-                    text = "Approve and disburse KES ${String.format("%,.2f", loan.effectiveAmount)} to ${loan.effectiveApplicantName}?",
+                    text = "Approve and disburse KES ${String.format("%,.2f", principal)} to ${loan.effectiveApplicantName}?",
                     style = MaterialTheme.typography.bodyMedium.tabular(),
                     color = SecondaryText,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                GlassSlabCard(
+                    containerColor = SurfaceContainer,
+                    cornerRadius = 12.dp,
+                    elevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Principal Disbursed", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
+                            Text(CurrencyFormatter.formatToCurrency(principal), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = PrimaryText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Buy Goods Fee", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
+                            Text(CurrencyFormatter.formatToCurrency(fee), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = PrimaryText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Treasury Deduction", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                            Text(CurrencyFormatter.formatToCurrency(treasuryDeduction), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold).tabular(), color = WarmAmber)
+                        }
+                        HorizontalDivider(color = GlassBorder)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("10% Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
+                            Text(CurrencyFormatter.formatToCurrency(interest), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = PrimaryText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Borrower Repayable", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                            Text(CurrencyFormatter.formatToCurrency(totalRepayable), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -860,6 +903,8 @@ fun ApplyLoanDialog(
 
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
+                    val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
+                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(14.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -875,15 +920,29 @@ fun ApplyLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                                Text("Interest (10% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
-                                Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                                Text("Buy Goods Disbursement Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(
+                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                    color = if (feeVal != null) PrimaryText else SoftCoral
+                                )
+                            }
+                            if (feeVal != null) {
+                                HorizontalDivider(color = GlassBorder)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                    Text(CurrencyFormatter.formatToCurrency(amountVal + interestVal + feeVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                                }
                             }
                         }
                     }
@@ -911,7 +970,12 @@ fun ApplyLoanDialog(
                             if (amount == null || amount <= 0) {
                                 inputError = "Please enter a valid amount greater than zero."
                             } else {
-                                onSubmit(amount)
+                                try {
+                                    FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+                                    onSubmit(amount)
+                                } catch (e: IllegalArgumentException) {
+                                    inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                }
                             }
                         },
                         enabled = !isSubmitting,
@@ -1044,6 +1108,8 @@ fun ManualLoanDialog(
 
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
+                    val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
+                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(14.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -1059,15 +1125,36 @@ fun ManualLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10%)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                Text("Ksh ${String.format("%,.0f", amountVal * 0.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                                Text("Interest (10% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
-                                Text("Ksh ${String.format("%,.0f", amountVal * 1.10)}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                                Text("Buy Goods Disbursement Fee", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text(
+                                    text = feeVal?.let { CurrencyFormatter.formatToCurrency(it) } ?: "Outside KES 1–250,000",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(),
+                                    color = if (feeVal != null) PrimaryText else SoftCoral
+                                )
+                            }
+                            if (feeVal != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Treasury Deduction", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                    Text(CurrencyFormatter.formatToCurrency(amountVal + feeVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = WarmAmber)
+                                }
+                                HorizontalDivider(color = GlassBorder)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Total Repayable", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = PrimaryText)
+                                    Text(CurrencyFormatter.formatToCurrency(amountVal + interestVal + feeVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = FintechBlue)
+                                }
                             }
                         }
                     }
@@ -1096,7 +1183,12 @@ fun ManualLoanDialog(
                             } else if (amount == null || amount <= 0) {
                                 inputError = "Please enter a valid amount."
                             } else {
-                                onSubmit(member, amount)
+                                try {
+                                    FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+                                    onSubmit(member, amount)
+                                } catch (e: IllegalArgumentException) {
+                                    inputError = e.message ?: "Amount must be between KES 1 and KES 250,000."
+                                }
                             }
                         },
                         enabled = !isSubmitting,
@@ -1224,7 +1316,8 @@ fun RepaymentDialog(
 ) {
     val remainingPrincipal = loan.effectiveRemainingPrincipal
     val remainingProfit = loan.effectiveRemainingProfit
-    val totalDue = kotlin.math.round((remainingPrincipal + remainingProfit) * 100.0) / 100.0
+    val remainingFee = loan.effectiveRemainingFee
+    val totalDue = kotlin.math.round((remainingPrincipal + remainingProfit + remainingFee) * 100.0) / 100.0
     val ceilTotalDue = kotlin.math.ceil(totalDue).coerceAtLeast(1.0)
     val formattedPrefill = String.format(Locale.US, "%.0f", ceilTotalDue)
     var amountText by remember { mutableStateOf(formattedPrefill) }
@@ -1285,7 +1378,13 @@ fun RepaymentDialog(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Principal: ${CurrencyFormatter.formatToCurrency(remainingPrincipal)} + Profit: ${CurrencyFormatter.formatToCurrency(remainingProfit)}",
+                        text = buildString {
+                            append("Principal: ${CurrencyFormatter.formatToCurrency(remainingPrincipal)}")
+                            append(" + Interest: ${CurrencyFormatter.formatToCurrency(remainingProfit)}")
+                            if (remainingFee > 0.0) {
+                                append(" + Fee: ${CurrencyFormatter.formatToCurrency(remainingFee)}")
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = SecondaryText
                     )

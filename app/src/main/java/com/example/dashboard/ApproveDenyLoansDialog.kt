@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.common.FeeCalculator
 import com.example.common.components.AnimatedGlassDialog
 import com.example.common.components.DangerButton
 import com.example.common.components.GlassModalCard
@@ -344,12 +345,53 @@ fun ApproveDenyLoansDialog(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val principal = currentLoanToApprove.effectiveAmount
+                    val fee = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(principal) ?: currentLoanToApprove.effectiveDisbursementFee
+                    val treasuryDeduction = kotlin.math.round((principal + fee) * 100.0) / 100.0
+                    val interest = kotlin.math.round((principal * 0.10) * 100.0) / 100.0
+                    val totalRepayable = kotlin.math.round((principal + interest + fee) * 100.0) / 100.0
+
                     Text(
-                        text = "Approve and disburse KES ${String.format("%,.2f", currentLoanToApprove.effectiveAmount)} to ${currentLoanToApprove.effectiveApplicantName}?",
+                        text = "Approve and disburse KES ${String.format("%,.2f", principal)} to ${currentLoanToApprove.effectiveApplicantName}?",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = InstitutionalTextSecondary,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    GlassSlabCard(
+                        containerColor = InstitutionalCardPrimary,
+                        borderColor = InstitutionalBorderSubtle,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Principal Disbursed", style = MaterialTheme.typography.bodySmall, color = InstitutionalTextSecondary)
+                                Text("KES ${String.format("%,.2f", principal)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = InstitutionalTextPrimary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Buy Goods Fee", style = MaterialTheme.typography.bodySmall, color = InstitutionalTextSecondary)
+                                Text("KES ${String.format("%,.2f", fee)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = InstitutionalTextPrimary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Treasury Deduction", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = InstitutionalTextPrimary)
+                                Text("KES ${String.format("%,.2f", treasuryDeduction)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold).tabular(), color = InstitutionalGold)
+                            }
+                            HorizontalDivider(color = InstitutionalBorderSubtle)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("10% Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = InstitutionalTextSecondary)
+                                Text("KES ${String.format("%,.2f", interest)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = InstitutionalTextPrimary)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Borrower Repayable", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = InstitutionalTextPrimary)
+                                Text("KES ${String.format("%,.2f", totalRepayable)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold).tabular(), color = InstitutionalBlue)
+                            }
+                        }
+                    }
 
                     if (approveError != null) {
                         Spacer(modifier = Modifier.height(12.dp))

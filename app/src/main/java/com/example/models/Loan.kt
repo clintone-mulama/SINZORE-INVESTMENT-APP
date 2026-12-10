@@ -36,9 +36,11 @@ data class Loan(
     val interestRate: Double = 0.10,
     val interestAmount: Double = 0.0,
     val profitAmount: Double? = null,
+    val disbursementFee: Double = 0.0,
     val remainingPrincipal: Double? = null,
     val remainingProfit: Double? = null,
     val remainingInterest: Double? = null,
+    val remainingFee: Double? = null,
     val balanceRemaining: Double? = null,
     
     // Approval Details
@@ -91,19 +93,23 @@ data class Loan(
             else -> 0.10
         }
 
+    val effectiveDisbursementFee: Double
+        get() = roundCurrency(disbursementFee.coerceAtLeast(0.0))
+
     val effectiveProfitAmount: Double
         get() = when {
             (profitAmount ?: 0.0) > 0.0 -> roundCurrency(profitAmount!!)
             interestAmount > 0.0 -> roundCurrency(interestAmount)
-            totalRepayment > effectiveAmount -> roundCurrency(totalRepayment - effectiveAmount)
+            totalRepayment > effectiveAmount + effectiveDisbursementFee ->
+                roundCurrency(totalRepayment - effectiveAmount - effectiveDisbursementFee)
             else -> roundCurrency(effectiveAmount * effectiveInterestRateDecimal)
         }
 
     val effectiveTotalRepayment: Double
-        get() = if (totalRepayment > effectiveAmount) {
+        get() = if (totalRepayment >= effectiveAmount + effectiveDisbursementFee && totalRepayment > effectiveAmount) {
             roundCurrency(totalRepayment)
         } else {
-            roundCurrency(effectiveAmount + effectiveProfitAmount)
+            roundCurrency(effectiveAmount + effectiveProfitAmount + effectiveDisbursementFee)
         }
 
     val effectiveStatus: String
@@ -185,6 +191,23 @@ data class Loan(
             return roundCurrency(repayments.sumOf { it?.amount ?: 0.0 })
         }
 
+    val effectiveRemainingFee: Double
+        get() {
+            if (effectiveStatus == "CLEARED") return 0.0
+            if (remainingFee != null) {
+                return roundCurrency(remainingFee.coerceAtLeast(0.0))
+            }
+            val explicitProfit = remainingProfit ?: remainingInterest
+            if (remainingPrincipal != null && explicitProfit != null) {
+                if (balanceRemaining != null && balanceRemaining > remainingPrincipal + explicitProfit + 0.01) {
+                    return roundCurrency((balanceRemaining - remainingPrincipal - explicitProfit).coerceAtLeast(0.0))
+                }
+                return 0.0
+            }
+            val paidAgainstTotal = (effectiveTotalRepayment - remainingBalance).coerceAtLeast(0.0)
+            return roundCurrency((effectiveDisbursementFee - paidAgainstTotal).coerceAtLeast(0.0))
+        }
+
     val effectiveRemainingProfit: Double
         get() {
             if (effectiveStatus == "CLEARED") return 0.0
@@ -194,7 +217,8 @@ data class Loan(
             }
             val totalDue = remainingBalance
             val paidAgainstTotal = (effectiveTotalRepayment - totalDue).coerceAtLeast(0.0)
-            return roundCurrency((effectiveProfitAmount - paidAgainstTotal).coerceAtLeast(0.0))
+            val paidAfterFee = (paidAgainstTotal - effectiveDisbursementFee).coerceAtLeast(0.0)
+            return roundCurrency((effectiveProfitAmount - paidAfterFee).coerceAtLeast(0.0))
         }
 
     val effectiveRemainingPrincipal: Double
@@ -204,7 +228,7 @@ data class Loan(
                 return roundCurrency(remainingPrincipal.coerceAtLeast(0.0))
             }
             val totalDue = remainingBalance
-            return roundCurrency((totalDue - effectiveRemainingProfit).coerceAtLeast(0.0))
+            return roundCurrency((totalDue - effectiveRemainingProfit - effectiveRemainingFee).coerceAtLeast(0.0))
         }
 
     val remainingBalance: Double
@@ -212,7 +236,13 @@ data class Loan(
             if (effectiveStatus == "CLEARED") return 0.0
             val explicitProfit = remainingProfit ?: remainingInterest
             if (remainingPrincipal != null && explicitProfit != null) {
-                return roundCurrency(remainingPrincipal.coerceAtLeast(0.0) + explicitProfit.coerceAtLeast(0.0))
+                val remFee = when {
+                    remainingFee != null -> remainingFee.coerceAtLeast(0.0)
+                    balanceRemaining != null && balanceRemaining > remainingPrincipal + explicitProfit + 0.01 ->
+                        (balanceRemaining - remainingPrincipal - explicitProfit).coerceAtLeast(0.0)
+                    else -> 0.0
+                }
+                return roundCurrency(remainingPrincipal.coerceAtLeast(0.0) + explicitProfit.coerceAtLeast(0.0) + remFee)
             }
             if (balanceRemaining != null) {
                 return roundCurrency(balanceRemaining.coerceAtLeast(0.0))

@@ -1,6 +1,7 @@
 package com.example.loans
 
 import androidx.lifecycle.ViewModel
+import com.example.common.FeeCalculator
 import com.example.models.GlobalConfig
 import com.example.models.LedgerEntry
 import com.example.models.Loan
@@ -223,14 +224,18 @@ class LoansViewModel(
      */
     fun applyLoan(amount: Double) {
         val user = currentUser ?: return
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
-            _errorMessage.value = "Please enter a valid loan amount greater than zero."
+        val disbursementFee = try {
+            FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+        } catch (e: IllegalArgumentException) {
+            _errorMessage.value = e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000."
             return
         }
 
-        // Treasury Constraint: loan amount must not exceed treasury balance
-        if (amount > currentConfig.totalBalance) {
-            _errorMessage.value = "Loan amount exceeds available treasury cash (KES ${String.format("%,.2f", currentConfig.totalBalance)})."
+        val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
+
+        // Treasury Constraint: loan principal + Buy Goods disbursement fee must not exceed treasury balance
+        if (totalRequiredFromTreasury > currentConfig.totalBalance) {
+            _errorMessage.value = "Loan plus Buy Goods fee (KES ${String.format("%,.2f", totalRequiredFromTreasury)}) exceeds available treasury cash (KES ${String.format("%,.2f", currentConfig.totalBalance)})."
             return
         }
 
@@ -240,8 +245,9 @@ class LoansViewModel(
 
         val loanDocRef = firestore.collection("loans").document()
         val interestRate = 0.10
-        val interestAmount = amount * interestRate
-        val totalRepayment = amount + interestAmount
+        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
+        val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
 
         val now = Date()
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
@@ -253,6 +259,8 @@ class LoansViewModel(
             "applicantId" to user.uid,
             "applicantName" to user.fullName,
             "amount" to amount,
+            "disbursementFee" to disbursementFee,
+            "totalRequiredFromTreasury" to totalRequiredFromTreasury,
             "totalRepayment" to totalRepayment,
             "status" to "PENDING",
             "denialReason" to "",
@@ -275,6 +283,7 @@ class LoansViewModel(
             "remainingPrincipal" to amount,
             "remainingProfit" to interestAmount,
             "remainingInterest" to interestAmount,
+            "remainingFee" to disbursementFee,
             "balanceRemaining" to totalRepayment,
             "isManual" to false,
             "dateSubmitted" to FieldValue.serverTimestamp(),
@@ -356,23 +365,25 @@ class LoansViewModel(
             val numPendingLoansVal = (configSnapshot.getLong("numPendingLoans") ?: 0L).toInt()
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
+            val disbursementFee = FeeCalculator.calculateBuyGoodsToMobileFee(principal)
+            // Interest (10%) strictly on principal only
             val profitAmount = loanSnapshot.getDouble("profitAmount")
                 ?: loanSnapshot.getDouble("interestAmount")
                 ?: (kotlin.math.round(principal * 10.0) / 100.0)
-            val totalRepayment = loanSnapshot.getDouble("totalRepayment")?.takeIf { it > principal }
-                ?: (principal + profitAmount)
+            val totalRepayment = kotlin.math.round((principal + profitAmount + disbursementFee) * 100.0) / 100.0
+            val totalDeductedFromTreasury = kotlin.math.round((principal + disbursementFee) * 100.0) / 100.0
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
             val applicantId = loanSnapshot.getString("applicantId") ?: loanSnapshot.getString("userId") ?: loanSnapshot.getString("memberId") ?: loanSnapshot.getString("applicantUid") ?: ""
 
             finalApplicantName = applicantName
             finalPrincipal = principal
 
-            if (principal > totalBalance) {
-                throw Exception("Insufficient Available Treasury Cash to approve this loan (Requires KES ${String.format("%,.2f", principal)}, Available KES ${String.format("%,.2f", totalBalance)}).")
+            if (totalDeductedFromTreasury > totalBalance) {
+                throw Exception("Insufficient Available Treasury Cash to approve this loan including Buy Goods fee (Requires KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", principal)} + Fee KES ${String.format("%,.2f", disbursementFee)}, Available KES ${String.format("%,.2f", totalBalance)}).")
             }
 
-            val nextBalance = totalBalance - principal
-            val nextActiveLoans = activeLoansVal + totalRepayment
+            val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
+            val nextActiveLoans = kotlin.math.round((activeLoansVal + totalRepayment) * 100.0) / 100.0
 
             // 1. Update Loan Document (immediate manual disbursement)
             transaction.update(loanRef, mapOf(
@@ -380,12 +391,15 @@ class LoansViewModel(
                 "isDisbursed" to true,
                 "disbursementMethod" to "MANUAL_TREASURER",
                 "principalAmount" to principal,
+                "disbursementFee" to disbursementFee,
+                "totalDeductedFromTreasury" to totalDeductedFromTreasury,
                 "interestAmount" to profitAmount,
                 "profitAmount" to profitAmount,
                 "totalRepayment" to totalRepayment,
                 "remainingPrincipal" to principal,
                 "remainingProfit" to profitAmount,
                 "remainingInterest" to profitAmount,
+                "remainingFee" to disbursementFee,
                 "balanceRemaining" to totalRepayment,
                 "approvedBy" to user.fullName,
                 "disbursedBy" to user.fullName,
@@ -414,13 +428,13 @@ class LoansViewModel(
                 memberId = applicantId,
                 memberName = applicantName,
                 performedBy = user.fullName,
-                amount = principal,
+                amount = totalDeductedFromTreasury,
                 treasuryBalanceBefore = totalBalance,
                 treasuryBalanceAfter = nextBalance,
                 paymentMethod = "Manual Treasurer Disbursement",
                 receiptNumber = "DISB_$loanId",
                 source = "Treasurer",
-                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                notes = "Approved & disbursed loan of KES ${String.format("%,.2f", principal)} + Buy Goods fee KES ${String.format("%,.2f", disbursementFee)} for $applicantName",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
@@ -435,8 +449,8 @@ class LoansViewModel(
                 userId = user.uid,
                 userName = user.fullName,
                 activityType = "Loan Approval",
-                amount = principal,
-                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} for $applicantName",
+                amount = totalDeductedFromTreasury,
+                details = "Treasurer ${user.fullName} approved & disbursed loan of KES ${String.format("%,.2f", principal)} (Buy Goods Fee KES ${String.format("%,.2f", disbursementFee)}) for $applicantName",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,
@@ -578,6 +592,7 @@ class LoansViewModel(
             val loan = loanSnapshot.toObject(Loan::class.java)?.copy(id = loanId) ?: throw Exception("Loan not found.")
             val remaining = loan.remainingBalance
             val maxPayable = kotlin.math.ceil(remaining)
+            val currentRemFee = loan.effectiveRemainingFee
             val currentRemProfit = loan.effectiveRemainingProfit
             val currentRemPrincipal = loan.effectiveRemainingPrincipal
 
@@ -603,15 +618,18 @@ class LoansViewModel(
 
             val updatedRepayments = loan.repayments + repayment
             val appliedToLoan = kotlin.math.min(remaining, roundedAmount)
-            val profitPaid = kotlin.math.min(currentRemProfit, appliedToLoan)
-            val principalPaid = kotlin.math.min(currentRemPrincipal, (appliedToLoan - profitPaid).coerceAtLeast(0.0))
+            val feePaid = kotlin.math.min(currentRemFee, appliedToLoan)
+            val profitPaid = kotlin.math.min(currentRemProfit, (appliedToLoan - feePaid).coerceAtLeast(0.0))
+            val principalPaid = kotlin.math.min(currentRemPrincipal, (appliedToLoan - feePaid - profitPaid).coerceAtLeast(0.0))
 
+            var newRemFee = kotlin.math.round((currentRemFee - feePaid).coerceAtLeast(0.0) * 100.0) / 100.0
             var newRemProfit = kotlin.math.round((currentRemProfit - profitPaid).coerceAtLeast(0.0) * 100.0) / 100.0
             var newRemPrincipal = kotlin.math.round((currentRemPrincipal - principalPaid).coerceAtLeast(0.0) * 100.0) / 100.0
-            val rawNewRemaining = kotlin.math.round((newRemPrincipal + newRemProfit).coerceAtLeast(0.0) * 100.0) / 100.0
+            val rawNewRemaining = kotlin.math.round((newRemPrincipal + newRemProfit + newRemFee).coerceAtLeast(0.0) * 100.0) / 100.0
 
             val isCleared = rawNewRemaining <= 0.01
             if (isCleared) {
+                newRemFee = 0.0
                 newRemProfit = 0.0
                 newRemPrincipal = 0.0
             }
@@ -622,6 +640,7 @@ class LoansViewModel(
                 "remainingPrincipal" to newRemPrincipal,
                 "remainingProfit" to newRemProfit,
                 "remainingInterest" to newRemProfit,
+                "remainingFee" to newRemFee,
                 "balanceRemaining" to newRemaining
             )
 
@@ -744,8 +763,10 @@ class LoansViewModel(
             _errorMessage.value = "Only Treasurers can disburse manual loans."
             return
         }
-        if (amount <= 0 || amount.isNaN() || amount.isInfinite()) {
-            _errorMessage.value = "Please enter a valid loan amount greater than zero."
+        val disbursementFee = try {
+            FeeCalculator.calculateBuyGoodsToMobileFee(amount)
+        } catch (e: IllegalArgumentException) {
+            _errorMessage.value = e.message ?: "Please enter a valid loan amount between KES 1 and KES 250,000."
             return
         }
 
@@ -763,16 +784,18 @@ class LoansViewModel(
         val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
         val interestRate = 0.10
-        val interestAmount = amount * interestRate
-        val totalRepayment = amount + interestAmount
+        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
+        val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
+        val totalDeductedFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
 
         firestore.runTransaction { transaction ->
             val configSnapshot = transaction.get(configRef)
             val totalBalance = configSnapshot.getDouble("totalBalance") ?: 0.0
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
-            if (amount > totalBalance) {
-                throw Exception("Insufficient Available Treasury Cash (Available KES ${String.format("%,.2f", totalBalance)}, Requested KES ${String.format("%,.2f", amount)}).")
+            if (totalDeductedFromTreasury > totalBalance) {
+                throw Exception("Insufficient Available Treasury Cash (Available KES ${String.format("%,.2f", totalBalance)}, Required KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", amount)} + Fee KES ${String.format("%,.2f", disbursementFee)}).")
             }
 
             val loanData = hashMapOf(
@@ -781,6 +804,8 @@ class LoansViewModel(
                 "applicantId" to member.uid,
                 "applicantName" to member.fullName,
                 "amount" to amount,
+                "disbursementFee" to disbursementFee,
+                "totalDeductedFromTreasury" to totalDeductedFromTreasury,
                 "totalRepayment" to totalRepayment,
                 "status" to "APPROVED",
                 "denialReason" to "",
@@ -803,6 +828,7 @@ class LoansViewModel(
                 "remainingPrincipal" to amount,
                 "remainingProfit" to interestAmount,
                 "remainingInterest" to interestAmount,
+                "remainingFee" to disbursementFee,
                 "balanceRemaining" to totalRepayment,
                 "isManual" to true,
                 "approvedBy" to user.fullName,
@@ -819,8 +845,8 @@ class LoansViewModel(
             transaction.set(loanDocRef, loanData)
 
             // 2. Update config values atomically
-            val nextBalance = totalBalance - amount
-            val nextActiveLoans = activeLoansVal + totalRepayment
+            val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0
+            val nextActiveLoans = kotlin.math.round((activeLoansVal + totalRepayment) * 100.0) / 100.0
             transaction.update(configRef, mapOf(
                 "totalBalance" to nextBalance,
                 "activeLoans" to nextActiveLoans,
@@ -836,13 +862,13 @@ class LoansViewModel(
                 memberId = member.uid,
                 memberName = member.fullName,
                 performedBy = user.fullName,
-                amount = amount,
+                amount = totalDeductedFromTreasury,
                 treasuryBalanceBefore = totalBalance,
-                treasuryBalanceAfter = totalBalance - amount,
+                treasuryBalanceAfter = nextBalance,
                 paymentMethod = "Manual Recording",
                 receiptNumber = "",
                 source = "Treasurer",
-                notes = "Recorded manual loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}",
+                notes = "Recorded manual loan of KES ${String.format("%,.2f", amount)} + Buy Goods fee KES ${String.format("%,.2f", disbursementFee)} for ${member.fullName}",
                 date = dateStr,
                 exactDate = exactDateStr,
                 exactTime = exactTimeStr,
@@ -857,8 +883,8 @@ class LoansViewModel(
                 userId = user.uid,
                 userName = user.fullName,
                 activityType = "Manual Loan Record Added",
-                amount = amount,
-                details = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} for ${member.fullName}",
+                amount = totalDeductedFromTreasury,
+                details = "Treasurer ${user.fullName} manually recorded a loan of KES ${String.format("%,.2f", amount)} (Buy Goods Fee KES ${String.format("%,.2f", disbursementFee)}) for ${member.fullName}",
                 timestamp = System.currentTimeMillis(),
                 dateStr = exactDateStr,
                 isTreasuryAction = true,

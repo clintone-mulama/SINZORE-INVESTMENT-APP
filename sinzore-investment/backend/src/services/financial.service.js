@@ -1,7 +1,11 @@
 const { db, initialized, Timestamp } = require('../firebase/admin');
 const logger = require('../utils/logger');
+const { calculateBuyGoodsToMobileFee } = require('../utils/fees');
 
 class FinancialService {
+  calculateBuyGoodsToMobileFee(amount) {
+    return calculateBuyGoodsToMobileFee(amount);
+  }
   /**
    * Returns default structure for statistics summary document
    */
@@ -113,24 +117,33 @@ class FinancialService {
   }) {
     const {
       principal,
+      disbursementFee,
       profitAmount,
       totalRepayment,
       existingRepayments,
       currentRemainingPrincipal,
       currentRemainingProfit,
+      currentRemainingFee = 0,
     } = breakdown;
 
-    const profitPaid = this.roundCurrency(Math.min(currentRemainingProfit, appliedToLoan));
+    const feePaid = this.roundCurrency(Math.min(currentRemainingFee, appliedToLoan));
+    const profitPaid = this.roundCurrency(
+      Math.min(currentRemainingProfit, Math.max(0, appliedToLoan - feePaid))
+    );
     const principalPaid = this.roundCurrency(
-      Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - profitPaid))
+      Math.min(currentRemainingPrincipal, Math.max(0, appliedToLoan - feePaid - profitPaid))
     );
 
+    let newRemainingFee = this.roundCurrency(Math.max(0, currentRemainingFee - feePaid));
     let newRemainingProfit = this.roundCurrency(Math.max(0, currentRemainingProfit - profitPaid));
     let newRemainingPrincipal = this.roundCurrency(Math.max(0, currentRemainingPrincipal - principalPaid));
-    const rawNewBalance = this.roundCurrency(Math.max(0, newRemainingPrincipal + newRemainingProfit));
+    const rawNewBalance = this.roundCurrency(
+      Math.max(0, newRemainingPrincipal + newRemainingProfit + newRemainingFee)
+    );
 
     const isLoanCleared = rawNewBalance <= 0.01;
     if (isLoanCleared) {
+      newRemainingFee = 0;
       newRemainingProfit = 0;
       newRemainingPrincipal = 0;
     }
@@ -142,6 +155,7 @@ class FinancialService {
       amount: entryAmount,
       principalPortion: principalPaid,
       profitPortion: profitPaid,
+      feePortion: feePaid,
       paymentMethod,
       receiptNumber,
       transactionId: receiptNumber,
@@ -154,12 +168,14 @@ class FinancialService {
 
     const loanUpdates = {
       principalAmount: principal,
+      disbursementFee,
       profitAmount,
       interestAmount: profitAmount,
       totalRepayment,
       remainingPrincipal: newRemainingPrincipal,
       remainingProfit: newRemainingProfit,
       remainingInterest: newRemainingProfit,
+      remainingFee: newRemainingFee,
       balanceRemaining: newBalance,
       repayments: [...existingRepayments, repaymentEntryForLoan],
       status: isLoanCleared ? 'CLEARED' : loan.status,
@@ -173,8 +189,10 @@ class FinancialService {
     }
 
     return {
+      feePaid,
       profitPaid,
       principalPaid,
+      newRemainingFee,
       newRemainingProfit,
       newRemainingPrincipal,
       newBalance,
@@ -207,7 +225,8 @@ class FinancialService {
   }
 
   /**
-   * Resolves loan Principal + Profit (Interest) breakdown consistently for new and legacy loans.
+   * Resolves loan Principal + Profit (Interest on principal only) + Buy Goods Disbursement Fee
+   * consistently for both newly created loans and legacy stored loans.
    */
   resolveLoanBreakdown(loan) {
     const principal = this.roundCurrency(
@@ -218,17 +237,21 @@ class FinancialService {
       ? (rawRate > 1 ? rawRate / 100 : rawRate)
       : 0.10;
 
+    const disbursementFee = this.roundCurrency(
+      Math.max(0, Number(loan.disbursementFee ?? 0))
+    );
+
     const storedProfit = Number(loan.profitAmount ?? loan.interestAmount ?? 0);
     const storedTotal = Number(loan.totalRepayment || 0);
     const profitAmount = storedProfit > 0
       ? this.roundCurrency(storedProfit)
-      : (storedTotal > principal
-          ? this.roundCurrency(storedTotal - principal)
+      : (storedTotal > principal + disbursementFee
+          ? this.roundCurrency(storedTotal - principal - disbursementFee)
           : this.roundCurrency(principal * rateDecimal));
 
-    const totalRepayment = storedTotal > principal
+    const totalRepayment = storedTotal >= principal + disbursementFee && storedTotal > principal
       ? this.roundCurrency(storedTotal)
-      : this.roundCurrency(principal + profitAmount);
+      : this.roundCurrency(principal + profitAmount + disbursementFee);
 
     const existingRepayments = Array.isArray(loan.repayments) ? loan.repayments : [];
     const existingPaid = this.roundCurrency(
@@ -241,6 +264,7 @@ class FinancialService {
 
     let currentRemainingPrincipal;
     let currentRemainingProfit;
+    let currentRemainingFee;
     let currentBalance;
 
     if (hasExplicitRemainingSplit) {
@@ -248,12 +272,27 @@ class FinancialService {
       currentRemainingProfit = this.roundCurrency(
         Math.max(0, Number(loan.remainingProfit ?? loan.remainingInterest ?? 0))
       );
-      const splitSum = this.roundCurrency(currentRemainingPrincipal + currentRemainingProfit);
+      if (loan.remainingFee !== undefined && loan.remainingFee !== null) {
+        currentRemainingFee = this.roundCurrency(Math.max(0, Number(loan.remainingFee || 0)));
+      } else if (
+        loan.balanceRemaining !== undefined &&
+        loan.balanceRemaining !== null &&
+        Number(loan.balanceRemaining) > currentRemainingPrincipal + currentRemainingProfit + 0.01
+      ) {
+        currentRemainingFee = this.roundCurrency(
+          Math.max(0, Number(loan.balanceRemaining) - currentRemainingPrincipal - currentRemainingProfit)
+        );
+      } else {
+        currentRemainingFee = 0;
+      }
+
+      const splitSum = this.roundCurrency(
+        currentRemainingPrincipal + currentRemainingProfit + currentRemainingFee
+      );
       currentBalance = loan.balanceRemaining !== undefined && loan.balanceRemaining !== null
         ? this.roundCurrency(Math.max(0, Number(loan.balanceRemaining)))
         : splitSum;
 
-      // Reconcile if balanceRemaining and splitSum diverged slightly
       if (Math.abs(currentBalance - splitSum) > 0.01) {
         currentBalance = splitSum;
       }
@@ -263,18 +302,24 @@ class FinancialService {
         : this.roundCurrency(Math.max(0, totalRepayment - existingPaid));
 
       const paidAgainstTotal = this.roundCurrency(Math.max(0, totalRepayment - currentBalance));
-      currentRemainingProfit = this.roundCurrency(Math.max(0, profitAmount - paidAgainstTotal));
-      currentRemainingPrincipal = this.roundCurrency(Math.max(0, currentBalance - currentRemainingProfit));
+      currentRemainingFee = this.roundCurrency(Math.max(0, disbursementFee - paidAgainstTotal));
+      const paidAfterFee = this.roundCurrency(Math.max(0, paidAgainstTotal - disbursementFee));
+      currentRemainingProfit = this.roundCurrency(Math.max(0, profitAmount - paidAfterFee));
+      currentRemainingPrincipal = this.roundCurrency(
+        Math.max(0, currentBalance - currentRemainingFee - currentRemainingProfit)
+      );
     }
 
     return {
       principal,
+      disbursementFee,
       profitAmount,
       totalRepayment,
       existingRepayments,
       existingPaid,
       currentRemainingPrincipal,
       currentRemainingProfit,
+      currentRemainingFee,
       currentBalance,
     };
   }
@@ -597,25 +642,35 @@ class FinancialService {
     performedBy = 'MEMBER',
   }) {
     const principal = Number(principalAmount);
-    if (!principal || principal <= 0) {
-      throw new Error('Principal amount must be a positive number');
-    }
+    const disbursementFee = calculateBuyGoodsToMobileFee(principal);
 
     if (!memberId) {
       throw new Error('Member ID is required to apply for a loan');
     }
 
-    logger.info(`[FINANCIAL CORE] Member applying for loan: ${memberName} (${memberId}), Principal: Ksh ${principal}`);
+    logger.info(`[FINANCIAL CORE] Member applying for loan: ${memberName} (${memberId}), Principal: Ksh ${principal}, Buy Goods Fee: Ksh ${disbursementFee}`);
 
     if (!initialized || !db) {
-      return { success: true, loanId: `LN_${Date.now()}`, status: 'PENDING' };
+      const interestAmount = this.roundCurrency(principal * 0.10);
+      return {
+        success: true,
+        loanId: `LN_${Date.now()}`,
+        status: 'PENDING',
+        principalAmount: principal,
+        disbursementFee,
+        profitAmount: interestAmount,
+        totalRepayment: this.roundCurrency(principal + interestAmount + disbursementFee),
+        totalRequiredFromTreasury: this.roundCurrency(principal + disbursementFee),
+      };
     }
 
     try {
       return await db.runTransaction(async (transaction) => {
         const interestRate = 10.0;
+        // Interest (10%) is strictly applied to principal only (not on disbursementFee)
         const profitAmount = this.roundCurrency(principal * (interestRate / 100));
-        const totalRepayment = this.roundCurrency(principal + profitAmount);
+        const totalRepayment = this.roundCurrency(principal + profitAmount + disbursementFee);
+        const totalRequiredFromTreasury = this.roundCurrency(principal + disbursementFee);
 
         // --- ALL READS FIRST (including concurrent-safe active/pending loan re-check) ---
         const activeStatuses = ['PENDING', 'APPROVED', 'DISBURSED', 'Pending', 'Approved', 'Disbursed'];
@@ -659,6 +714,8 @@ class FinancialService {
           memberId,
           memberName,
           principalAmount: principal,
+          disbursementFee,
+          totalRequiredFromTreasury,
           interestRate,
           interestAmount: profitAmount,
           profitAmount,
@@ -666,6 +723,7 @@ class FinancialService {
           remainingPrincipal: principal,
           remainingProfit: profitAmount,
           remainingInterest: profitAmount,
+          remainingFee: disbursementFee,
           balanceRemaining: totalRepayment,
           durationMonths: Number(durationMonths),
           purpose,
@@ -684,7 +742,14 @@ class FinancialService {
           targetDocument: `loans/${loanRef.id}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId: loanRef.id, principalAmount: principal, profitAmount, totalRepayment },
+          details: {
+            loanId: loanRef.id,
+            principalAmount: principal,
+            disbursementFee,
+            profitAmount,
+            totalRepayment,
+            totalRequiredFromTreasury,
+          },
         });
 
         return {
@@ -692,8 +757,10 @@ class FinancialService {
           loanId: loanRef.id,
           status: 'PENDING',
           principalAmount: principal,
+          disbursementFee,
           profitAmount,
           totalRepayment,
+          totalRequiredFromTreasury,
         };
       });
     } catch (error) {
@@ -744,16 +811,22 @@ class FinancialService {
           throw err;
         }
 
-        const breakdown = this.resolveLoanBreakdown(loan);
-        const principal = breakdown.principal;
-        if (!Number.isFinite(principal) || principal <= 0) {
-          const err = new Error(`Loan #${loanId} has an invalid principal amount`);
-          err.statusCode = 400;
-          throw err;
-        }
+        const principal = this.roundCurrency(
+          Number(loan.principalAmount || loan.amount || loan.loanAmount || 0)
+        );
+        const disbursementFee = calculateBuyGoodsToMobileFee(principal);
+        const rawRate = Number(loan.interestRate);
+        const rateDecimal = Number.isFinite(rawRate) && rawRate > 0
+          ? (rawRate > 1 ? rawRate / 100 : rawRate)
+          : 0.10;
+        const storedProfit = Number(loan.profitAmount ?? loan.interestAmount ?? 0);
+        // Interest (10%) is strictly applied to principal only (zero interest on disbursementFee)
+        const profitAmount = storedProfit > 0
+          ? this.roundCurrency(storedProfit)
+          : this.roundCurrency(principal * rateDecimal);
+        const totalRepayment = this.roundCurrency(principal + profitAmount + disbursementFee);
+        const totalDeductedFromTreasury = this.roundCurrency(principal + disbursementFee);
 
-        const profitAmount = breakdown.profitAmount;
-        const totalRepayment = breakdown.totalRepayment;
         const targetMemberId = loan.memberId || loan.applicantId || loan.userId || loan.applicantUid || '';
         const targetMemberName = loan.memberName || loan.applicantName || loan.applicantFullName || 'Member';
 
@@ -767,13 +840,15 @@ class FinancialService {
           currentSummary,
         } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
-        if (before < principal) {
-          const err = new Error(`Insufficient treasury cash to disburse loan. Available: Ksh ${before}, Requested: Ksh ${principal}`);
+        if (before < totalDeductedFromTreasury) {
+          const err = new Error(
+            `Insufficient treasury cash to disburse loan (includes Buy Goods fee). Available: Ksh ${before}, Required: Ksh ${totalDeductedFromTreasury} (Principal: Ksh ${principal} + Fee: Ksh ${disbursementFee})`
+          );
           err.statusCode = 400;
           throw err;
         }
 
-        const after = this.roundCurrency(before - principal);
+        const after = this.roundCurrency(before - totalDeductedFromTreasury);
         const nowMs = Date.now();
         const { date, exactDate, exactTime } = this.getFormattedDateTime();
 
@@ -822,12 +897,15 @@ class FinancialService {
           isDisbursed: true,
           disbursementMethod: 'MANUAL_TREASURER',
           principalAmount: principal,
+          disbursementFee,
+          totalDeductedFromTreasury,
           interestAmount: profitAmount,
           profitAmount,
           totalRepayment,
           remainingPrincipal: principal,
           remainingProfit: profitAmount,
           remainingInterest: profitAmount,
+          remainingFee: disbursementFee,
           balanceRemaining: totalRepayment,
           approvedAt: approvedNow,
           approvedBy: performedBy,
@@ -838,7 +916,7 @@ class FinancialService {
           updatedAt: approvedNow,
         });
 
-        // Ledger Entry
+        // Ledger Entry (records total treasury outflow: principal + disbursementFee)
         const ledgerRef = db.collection('ledger').doc();
         transaction.set(ledgerRef, {
           ledgerId: ledgerRef.id,
@@ -847,14 +925,16 @@ class FinancialService {
           memberId: targetMemberId,
           memberName: targetMemberName,
           performedBy,
-          amount: principal,
+          amount: totalDeductedFromTreasury,
+          principalAmount: principal,
+          disbursementFee,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
           receiptNumber: `DISB_${loanId}`,
           paymentMethod: 'MANUAL_TREASURER',
           source: 'Treasurer',
           referenceId: loanId,
-          notes: `Loan approved and disbursed by treasurer for ${targetMemberName} (Loan #${loanId})`,
+          notes: `Loan approved and disbursed for ${targetMemberName} (Principal KES ${this._formatKes(principal)} + Buy Goods Fee KES ${this._formatKes(disbursementFee)})`,
           date,
           exactDate,
           exactTime,
@@ -868,8 +948,8 @@ class FinancialService {
           userId: targetMemberId || performedBy,
           userName: performedBy,
           activityType: 'Loan Approval',
-          amount: principal,
-          details: `Treasurer ${performedBy} approved & disbursed loan of KES ${this._formatKes(principal)} for ${targetMemberName}`,
+          amount: totalDeductedFromTreasury,
+          details: `Treasurer ${performedBy} approved & disbursed loan of KES ${this._formatKes(principal)} (Buy Goods Fee KES ${this._formatKes(disbursementFee)}, Total Deducted KES ${this._formatKes(totalDeductedFromTreasury)}) for ${targetMemberName}`,
           timestamp: nowMs,
           dateStr: exactDate,
           isTreasuryAction: true,
@@ -879,7 +959,7 @@ class FinancialService {
         transaction.set(notifRef, {
           id: notifRef.id,
           title: 'Loan Approved & Disbursed',
-          message: `Treasurer ${performedBy} approved a loan of KES ${this._formatKes(principal)} for ${targetMemberName}.`,
+          message: `Treasurer ${performedBy} approved a loan of KES ${this._formatKes(principal)} (Fee KES ${this._formatKes(disbursementFee)}) for ${targetMemberName}.`,
           timestamp: nowMs,
           senderName: performedBy,
           type: 'loan_decision',
@@ -894,7 +974,15 @@ class FinancialService {
           targetDocument: `loans/${loanId}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId, principalAmount: principal, totalRepayment, treasuryBalanceAfter: after },
+          details: {
+            loanId,
+            principalAmount: principal,
+            disbursementFee,
+            profitAmount,
+            totalDeductedFromTreasury,
+            totalRepayment,
+            treasuryBalanceAfter: after,
+          },
         });
 
         return {
@@ -903,6 +991,9 @@ class FinancialService {
           status: 'APPROVED',
           isDisbursed: true,
           principalAmount: principal,
+          disbursementFee,
+          profitAmount,
+          totalDeductedFromTreasury,
           totalRepayment,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
@@ -1036,18 +1127,27 @@ class FinancialService {
     performedBy = 'ADMIN',
   }) {
     const principal = Number(principalAmount);
-    if (!principal || principal <= 0) {
-      throw new Error('Principal amount must be greater than zero');
-    }
+    const disbursementFee = calculateBuyGoodsToMobileFee(principal);
 
     if (!memberId) {
       throw new Error('Member ID is required to issue a manual loan');
     }
 
-    logger.info(`[FINANCIAL CORE] Recording Manual Loan for ${memberName} (${memberId}), Principal: Ksh ${principal}`);
+    logger.info(`[FINANCIAL CORE] Recording Manual Loan for ${memberName} (${memberId}), Principal: Ksh ${principal}, Buy Goods Fee: Ksh ${disbursementFee}`);
 
     if (!initialized || !db) {
-      return { success: true, loanId: `LN_MN_${Date.now()}` };
+      const rateNum = Number(interestRate);
+      const rateDecimal = rateNum > 1 ? rateNum / 100 : rateNum;
+      const profitAmount = this.roundCurrency(principal * rateDecimal);
+      return {
+        success: true,
+        loanId: `LN_MN_${Date.now()}`,
+        principalAmount: principal,
+        disbursementFee,
+        profitAmount,
+        totalDeductedFromTreasury: this.roundCurrency(principal + disbursementFee),
+        totalRepayment: this.roundCurrency(principal + profitAmount + disbursementFee),
+      };
     }
 
     try {
@@ -1088,15 +1188,21 @@ class FinancialService {
           currentSummary,
         } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
-        if (before < principal) {
-          throw new Error(`Insufficient treasury cash to issue manual loan. Available: Ksh ${before}, Required: Ksh ${principal}`);
+        const totalDeductedFromTreasury = this.roundCurrency(principal + disbursementFee);
+        if (before < totalDeductedFromTreasury) {
+          const err = new Error(
+            `Insufficient treasury cash to issue manual loan (includes Buy Goods fee). Available: Ksh ${before}, Required: Ksh ${totalDeductedFromTreasury} (Principal: Ksh ${principal} + Fee: Ksh ${disbursementFee})`
+          );
+          err.statusCode = 400;
+          throw err;
         }
 
-        const after = this.roundCurrency(before - principal);
+        const after = this.roundCurrency(before - totalDeductedFromTreasury);
         const rateNum = Number(interestRate);
         const rateDecimal = rateNum > 1 ? rateNum / 100 : rateNum;
+        // Interest is strictly computed on principal only (never on disbursementFee)
         const profitAmount = this.roundCurrency(principal * rateDecimal);
-        const totalRepayment = this.roundCurrency(principal + profitAmount);
+        const totalRepayment = this.roundCurrency(principal + profitAmount + disbursementFee);
         const nowMs = Date.now();
 
         const nextOutstanding = this.roundCurrency((currentSummary.outstandingLoans || 0) + totalRepayment);
@@ -1138,6 +1244,8 @@ class FinancialService {
           memberId,
           memberName,
           principalAmount: principal,
+          disbursementFee,
+          totalDeductedFromTreasury,
           interestRate: rateNum,
           interestAmount: profitAmount,
           profitAmount,
@@ -1145,6 +1253,7 @@ class FinancialService {
           remainingPrincipal: principal,
           remainingProfit: profitAmount,
           remainingInterest: profitAmount,
+          remainingFee: disbursementFee,
           balanceRemaining: totalRepayment,
           durationMonths: Number(durationMonths),
           purpose,
@@ -1160,7 +1269,7 @@ class FinancialService {
 
         transaction.set(memberProfileRef, profile, { merge: true });
 
-        // Ledger Entry
+        // Ledger Entry (records total treasury outflow: principal + disbursementFee)
         const ledgerRef = db.collection('ledger').doc();
         const { date, exactDate, exactTime } = this.getFormattedDateTime();
         transaction.set(ledgerRef, {
@@ -1170,13 +1279,15 @@ class FinancialService {
           memberId,
           memberName,
           performedBy,
-          amount: principal,
+          amount: totalDeductedFromTreasury,
+          principalAmount: principal,
+          disbursementFee,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
           receiptNumber: referenceId || loanRef.id,
           paymentMethod,
           referenceId: loanRef.id,
-          notes,
+          notes: `${notes} (Principal KES ${this._formatKes(principal)} + Buy Goods Fee KES ${this._formatKes(disbursementFee)})`,
           date,
           exactDate,
           exactTime,
@@ -1192,12 +1303,22 @@ class FinancialService {
           targetDocument: `loans/${loanRef.id}`,
           timestamp: Timestamp.now(),
           result: 'SUCCESS',
-          details: { loanId: loanRef.id, principal, profitAmount, totalRepayment },
+          details: {
+            loanId: loanRef.id,
+            principal,
+            disbursementFee,
+            profitAmount,
+            totalDeductedFromTreasury,
+            totalRepayment,
+          },
         });
 
         return {
           success: true,
           loanId: loanRef.id,
+          principalAmount: principal,
+          disbursementFee,
+          totalDeductedFromTreasury,
           totalRepayment,
           profitAmount,
           treasuryBalanceAfter: after,
@@ -1318,8 +1439,10 @@ class FinancialService {
 
         const appliedToLoan = this.roundCurrency(Math.min(currentBalance, repaymentAmount));
         const {
+          feePaid,
           profitPaid,
           principalPaid,
+          newRemainingFee,
           newRemainingProfit,
           newRemainingPrincipal,
           newBalance,
@@ -1407,6 +1530,7 @@ class FinancialService {
           paidTotalAmount: repaymentAmount,
           principalPortion: principalPaid,
           profitPortion: profitPaid,
+          feePortion: feePaid,
           paymentMethod,
           receiptNumber: finalReceipt,
           referenceId: referenceId || finalReceipt,
@@ -1427,6 +1551,7 @@ class FinancialService {
           appliedToLoan,
           principalPortion: principalPaid,
           profitPortion: profitPaid,
+          feePortion: feePaid,
           treasuryBalanceBefore: before,
           treasuryBalanceAfter: after,
           receiptNumber: finalReceipt,
@@ -1476,8 +1601,10 @@ class FinancialService {
           details: {
             loanId,
             repaymentAmount,
+            feePaid,
             principalPaid,
             profitPaid,
+            remainingFee: newRemainingFee,
             remainingPrincipal: newRemainingPrincipal,
             remainingProfit: newRemainingProfit,
             balanceRemaining: newBalance,
@@ -1492,8 +1619,10 @@ class FinancialService {
           receiptNumber: finalReceipt,
           amount: repaymentAmount,
           appliedToLoan,
+          feePaid,
           principalPaid,
           profitPaid,
+          remainingFee: newRemainingFee,
           remainingPrincipal: newRemainingPrincipal,
           remainingProfit: newRemainingProfit,
           balanceRemaining: newBalance,
@@ -1685,6 +1814,7 @@ class FinancialService {
         // --- FIFO WATERFALL ALLOCATION ---
         let remainingCash = repaymentAmount;
         let totalAppliedToLoans = 0;
+        let totalFeePaid = 0;
         let totalProfitPaid = 0;
         let totalPrincipalPaid = 0;
         let clearedCount = 0;
@@ -1698,8 +1828,10 @@ class FinancialService {
 
           const repaymentDocRef = db.collection('repayments').doc();
           const {
+            feePaid,
             profitPaid,
             principalPaid,
+            newRemainingFee,
             newRemainingProfit,
             newRemainingPrincipal,
             newBalance,
@@ -1727,6 +1859,7 @@ class FinancialService {
 
           remainingCash = this.roundCurrency(Math.max(0, remainingCash - appliedToLoan));
           totalAppliedToLoans = this.roundCurrency(totalAppliedToLoans + appliedToLoan);
+          totalFeePaid = this.roundCurrency(totalFeePaid + feePaid);
           totalProfitPaid = this.roundCurrency(totalProfitPaid + profitPaid);
           totalPrincipalPaid = this.roundCurrency(totalPrincipalPaid + principalPaid);
 
@@ -1736,8 +1869,10 @@ class FinancialService {
             loanUpdates,
             repaymentDocRef,
             appliedToLoan,
+            feePaid,
             principalPaid,
             profitPaid,
+            remainingFee: newRemainingFee,
             remainingPrincipal: newRemainingPrincipal,
             remainingProfit: newRemainingProfit,
             balanceRemaining: newBalance,
@@ -1826,6 +1961,7 @@ class FinancialService {
             memberName: targetMemberName,
             amount: alloc.appliedToLoan,
             paidTotalAmount: repaymentAmount,
+            feePortion: alloc.feePaid,
             principalPortion: alloc.principalPaid,
             profitPortion: alloc.profitPaid,
             paymentMethod,
@@ -1846,6 +1982,7 @@ class FinancialService {
             performedBy,
             amount: cashPortion,
             appliedToLoan: alloc.appliedToLoan,
+            feePortion: alloc.feePaid,
             principalPortion: alloc.principalPaid,
             profitPortion: alloc.profitPaid,
             treasuryBalanceBefore: runningBefore,
@@ -1908,6 +2045,7 @@ class FinancialService {
           details: {
             repaymentAmount,
             totalAppliedToLoans,
+            totalFeePaid,
             totalPrincipalPaid,
             totalProfitPaid,
             clearedCount,
@@ -1915,8 +2053,10 @@ class FinancialService {
             allocations: allocations.map((a) => ({
               loanId: a.loanId,
               appliedToLoan: a.appliedToLoan,
+              feePaid: a.feePaid,
               principalPaid: a.principalPaid,
               profitPaid: a.profitPaid,
+              remainingFee: a.remainingFee,
               remainingPrincipal: a.remainingPrincipal,
               remainingProfit: a.remainingProfit,
               balanceRemaining: a.balanceRemaining,
@@ -1932,8 +2072,10 @@ class FinancialService {
           receiptNumber: primaryBatchReceipt,
           amount: repaymentAmount,
           totalAppliedToLoans,
+          feePaid: totalFeePaid,
           principalPaid: totalPrincipalPaid,
           profitPaid: totalProfitPaid,
+          remainingFee: firstAlloc.remainingFee,
           remainingPrincipal: firstAlloc.remainingPrincipal,
           remainingProfit: firstAlloc.remainingProfit,
           balanceRemaining: firstAlloc.balanceRemaining,
@@ -1943,8 +2085,10 @@ class FinancialService {
           allocations: allocations.map((a) => ({
             loanId: a.loanId,
             appliedToLoan: a.appliedToLoan,
+            feePaid: a.feePaid,
             principalPaid: a.principalPaid,
             profitPaid: a.profitPaid,
+            remainingFee: a.remainingFee,
             remainingPrincipal: a.remainingPrincipal,
             remainingProfit: a.remainingProfit,
             balanceRemaining: a.balanceRemaining,
@@ -2038,6 +2182,7 @@ class FinancialService {
           remainingPrincipal: 0,
           remainingProfit: 0,
           remainingInterest: 0,
+          remainingFee: 0,
           balanceRemaining: 0,
           clearedAt: Timestamp.now(),
           clearedBy: performedBy,

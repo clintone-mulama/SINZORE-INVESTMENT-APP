@@ -716,17 +716,21 @@ test('Loan approval immediately disburses from treasury, updates ledger/config, 
     assert.equal(approveRes.success, true);
     assert.equal(approveRes.status, 'APPROVED');
     assert.equal(approveRes.isDisbursed, true);
+    assert.equal(approveRes.disbursementFee, 27);
+    assert.equal(approveRes.totalDeductedFromTreasury, 3027);
     assert.equal(approveRes.treasuryBalanceBefore, 10000);
-    assert.equal(approveRes.treasuryBalanceAfter, 7000);
+    assert.equal(approveRes.treasuryBalanceAfter, 6973);
 
     const updatedLoan = (await ctx.mockDb.collection('loans').doc('LOAN_APPROVE_1').get()).data();
     assert.equal(updatedLoan.status, 'APPROVED');
     assert.equal(updatedLoan.isDisbursed, true);
-    assert.equal(updatedLoan.balanceRemaining, 3300);
+    assert.equal(updatedLoan.disbursementFee, 27);
+    assert.equal(updatedLoan.totalRepayment, 3327);
+    assert.equal(updatedLoan.balanceRemaining, 3327);
 
     const updatedConfig = (await ctx.mockDb.collection('config').doc('global').get()).data();
-    assert.equal(updatedConfig.totalBalance, 7000);
-    assert.equal(updatedConfig.activeLoans, 3300);
+    assert.equal(updatedConfig.totalBalance, 6973);
+    assert.equal(updatedConfig.activeLoans, 3327);
     assert.equal(updatedConfig.numActiveLoans, 1);
     assert.equal(updatedConfig.numPendingLoans, 0);
 
@@ -737,7 +741,7 @@ test('Loan approval immediately disburses from treasury, updates ledger/config, 
       () => ctx.financialService.approveLoan({ loanId: 'LOAN_APPROVE_1', performedBy: 'Treasurer Jane' }),
       (err) => err.statusCode === 409 && /already been processed/i.test(err.message)
     );
-    assert.equal((await ctx.mockDb.collection('config').doc('global').get()).data().totalBalance, 7000);
+    assert.equal((await ctx.mockDb.collection('config').doc('global').get()).data().totalBalance, 6973);
     assert.equal(ctx.mockDb._dump('ledger').size, 1);
   } finally {
     ctx.restore();
@@ -792,13 +796,14 @@ test('All financial transitions synchronize authoritative config/global.totalBal
       principalAmount: 4000,
     });
     assert.equal(loanApp.profitAmount, 400);
-    assert.equal(loanApp.totalRepayment, 4400);
+    assert.equal(loanApp.disbursementFee, 29);
+    assert.equal(loanApp.totalRepayment, 4429);
 
     await ctx.financialService.approveLoan({ loanId: loanApp.loanId, performedBy: 'Treasurer' });
     cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
     sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(cfg.totalBalance, 8500);
-    assert.equal(sum.availableTreasuryCash, 8500);
+    assert.equal(cfg.totalBalance, 8471);
+    assert.equal(sum.availableTreasuryCash, 8471);
 
     await ctx.financialService.recordManualLoan({
       memberId: 'm2',
@@ -808,8 +813,8 @@ test('All financial transitions synchronize authoritative config/global.totalBal
     });
     cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
     sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(cfg.totalBalance, 7000);
-    assert.equal(sum.availableTreasuryCash, 7000);
+    assert.equal(cfg.totalBalance, 6959);
+    assert.equal(sum.availableTreasuryCash, 6959);
 
     await ctx.financialService.manualTreasuryAdjustment({
       amount: 500,
@@ -819,20 +824,20 @@ test('All financial transitions synchronize authoritative config/global.totalBal
     });
     cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
     sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(cfg.totalBalance, 7500);
-    assert.equal(sum.availableTreasuryCash, 7500);
+    assert.equal(cfg.totalBalance, 7459);
+    assert.equal(sum.availableTreasuryCash, 7459);
 
     await ctx.financialService.recordLoanRepayment({
       loanId: loanApp.loanId,
       memberId: 'm1',
       memberName: 'Member One',
-      amount: 4400,
+      amount: 4429,
       receiptNumber: 'RCT_REPAY_FULL_1',
     });
     cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
     sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(cfg.totalBalance, 11900);
-    assert.equal(sum.availableTreasuryCash, 11900);
+    assert.equal(cfg.totalBalance, 11888);
+    assert.equal(sum.availableTreasuryCash, 11888);
   } finally {
     ctx.restore();
   }
@@ -866,7 +871,7 @@ test('Partial repayment and Clear Full Loan settle remainingPrincipal, remaining
       performedBy: 'Treasurer',
     });
 
-    // Step 1: Partial repayment of 300 (covers 100 profit + 200 principal -> 800 principal + 0 profit remaining)
+    // Step 1: Partial repayment of 300 (covers 100 profit + 7 fee + 193 principal -> 807 principal + 0 profit + 0 fee remaining)
     const partial = await ctx.financialService.recordLoanRepayment({
       loanId: app.loanId,
       memberId: 'm_clear',
@@ -876,13 +881,14 @@ test('Partial repayment and Clear Full Loan settle remainingPrincipal, remaining
     });
     assert.equal(partial.isLoanCleared, false);
     assert.equal(partial.remainingProfit, 0);
-    assert.equal(partial.remainingPrincipal, 800);
-    assert.equal(partial.balanceRemaining, 800);
+    assert.equal(partial.remainingFee, 0);
+    assert.equal(partial.remainingPrincipal, 807);
+    assert.equal(partial.balanceRemaining, 807);
 
-    // Step 2: Clear remaining full loan (800) via M-Pesa STK callback
+    // Step 2: Clear remaining full loan (807) via M-Pesa STK callback
     const stkRes = await ctx.mpesaService.processStkPush({
       phoneNumber: '0712345678',
-      amount: 800,
+      amount: 807,
       userId: 'm_clear',
       memberName: 'Grace Njeri',
       type: 'REPAYMENT',
@@ -898,7 +904,7 @@ test('Partial repayment and Clear Full Loan settle remainingPrincipal, remaining
           ResultDesc: 'The service request is processed successfully.',
           CallbackMetadata: {
             Item: [
-              { Name: 'Amount', Value: 800 },
+              { Name: 'Amount', Value: 807 },
               { Name: 'MpesaReceiptNumber', Value: 'FULL_CLR_002' },
             ],
           },
@@ -912,11 +918,12 @@ test('Partial repayment and Clear Full Loan settle remainingPrincipal, remaining
     assert.equal(loanDoc.remainingPrincipal, 0);
     assert.equal(loanDoc.remainingProfit, 0);
     assert.equal(loanDoc.remainingInterest, 0);
+    assert.equal(loanDoc.remainingFee, 0);
     assert.equal(loanDoc.balanceRemaining, 0);
 
     const cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
     const sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    // 5000 - 1000 disbursed + 300 partial + 800 clearance = 5100
+    // 5000 - 1007 disbursed (1000 principal + 7 fee) + 300 partial + 807 clearance = 5100
     assert.equal(cfg.totalBalance, 5100);
     assert.equal(sum.availableTreasuryCash, 5100);
     assert.equal(cfg.activeLoans, 0);
