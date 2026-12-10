@@ -40,10 +40,18 @@ val AccentBlueBorder = Color(0x6B4DA3FF) // #4DA3FF at 42% alpha
 
 // Institutional Gold & Financial Icon Accents (restrained trim/strips only)
 val InstitutionalGold = Color(0xFFF4B343)
+val InstitutionalGoldRim = Color(0xFFE9A53A)
 val InstitutionalGoldBorder = Color(0x73F4B343) // #F4B343 at ~45% alpha
 val SubtleGoldBorder = Color(0x47F4B343) // #F4B343 at ~28% alpha
 val InstitutionalTeal = Color(0xFF16C79A)
 val InstitutionalPurple = Color(0xFF9670E8)
+
+// Executive Startup Symbolic Animation Palette
+val SplashNavyBackground = Color(0xFF05080D)
+val SplashNavyGlow = Color(0xFF0D1725)
+val SplashLuminousBlue = Color(0xFF269EFF)
+val SplashOffWhite = Color(0xFFF3F5F9)
+val SplashMutedSlate = Color(0xFFA8B3C2)
 
 // Institutional Token Aliases (shared across Theme.kt & common/components)
 val InstitutionalBgMain = MidnightBackground

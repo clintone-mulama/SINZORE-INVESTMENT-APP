@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -34,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.initializer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -50,7 +53,13 @@ import com.example.common.components.sculptedHeroSlab
 import com.example.ui.theme.InstitutionalGold
 import com.example.ui.theme.InstitutionalGoldBorder
 import com.example.ui.theme.MidnightBackground
+import com.example.ui.theme.SplashNavyBackground
 import com.example.ui.theme.SurfaceContainerHigh
+
+private data class StartupSessionState(
+    val isLoggedIn: Boolean,
+    val isBiometricsEnabled: Boolean
+)
 
 /**
  * Main Navigation Graph assembling all platform operational packages.
@@ -66,22 +75,34 @@ fun AppNavGraph(
         startDestination = Screen.Splash.route,
         modifier = modifier
     ) {
-        // --- 1. Beautiful Splash/Loading Screen ---
+        // --- 1. Startup Lock & Symbolic Financial Animation Screen ---
         composable(Screen.Splash.route) {
-            val isLoggedIn by preferencesManager.isLoggedInFlow.collectAsState(initial = false)
-            val isBiometricsEnabled by preferencesManager.biometricsEnabledFlow.collectAsState(initial = false)
-            
+            val startupState by remember(preferencesManager) {
+                combine(
+                    preferencesManager.isLoggedInFlow,
+                    preferencesManager.biometricsEnabledFlow
+                ) { loggedIn, biometrics ->
+                    StartupSessionState(
+                        isLoggedIn = loggedIn,
+                        isBiometricsEnabled = biometrics
+                    )
+                }
+            }.collectAsState(initial = null)
+
             val context = androidx.compose.ui.platform.LocalContext.current
             val activity = context as? androidx.fragment.app.FragmentActivity
-            
-            var isUnlocked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-            var authErrorMessage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
-            
-            // Function to run authentication
+
+            var isUnlocked by remember { mutableStateOf(false) }
+            var hasNavigated by remember { mutableStateOf(false) }
+            var authErrorMessage by remember { mutableStateOf<String?>(null) }
+
+            // Function to run authentication before proceeding to the symbolic transition animation
             val performUnlock = {
                 if (activity != null) {
                     val executor = androidx.core.content.ContextCompat.getMainExecutor(activity)
-                    val biometricPrompt = androidx.biometric.BiometricPrompt(activity, executor,
+                    val biometricPrompt = androidx.biometric.BiometricPrompt(
+                        activity,
+                        executor,
                         object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
                             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                                 authErrorMessage = errString.toString()
@@ -89,20 +110,21 @@ fun AppNavGraph(
 
                             override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
                                 isUnlocked = true
-                                navController.navigate(Screen.Dashboard.route) {
-                                    popUpTo(Screen.Splash.route) { inclusive = true }
-                                }
                             }
 
                             override fun onAuthenticationFailed() {
                                 authErrorMessage = "Authentication failed. Try again."
                             }
-                        })
+                        }
+                    )
 
                     val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                         .setTitle("Sinzore Lock")
                         .setSubtitle("Unlock Sinzore Investments using your device security")
-                        .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                        .setAllowedAuthenticators(
+                            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                        )
                         .build()
 
                     try {
@@ -111,37 +133,27 @@ fun AppNavGraph(
                         authErrorMessage = "Device security lock not configured or supported."
                         // Fallback to bypass if not configured to prevent blocking the user
                         isUnlocked = true
-                        navController.navigate(Screen.Dashboard.route) {
-                            popUpTo(Screen.Splash.route) { inclusive = true }
-                        }
                     }
                 } else {
-                    // Fallback
-                    navController.navigate(Screen.Dashboard.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
+                    isUnlocked = true
                 }
             }
 
-            LaunchedEffect(isLoggedIn, isBiometricsEnabled) {
-                delay(1200) // Aesthetic delay for branding
-                if (isLoggedIn) {
-                    if (isBiometricsEnabled && !isUnlocked) {
-                        performUnlock()
-                    } else {
-                        navController.navigate(Screen.Dashboard.route) {
-                            popUpTo(Screen.Splash.route) { inclusive = true }
-                        }
-                    }
-                } else {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
+            val resolvedState = startupState
+            if (resolvedState == null) {
+                // Seamless deep-navy hold while DataStore resolves initial session state
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(SplashNavyBackground)
+                )
+            } else if (resolvedState.isLoggedIn && resolvedState.isBiometricsEnabled && !isUnlocked) {
+                LaunchedEffect(resolvedState.isLoggedIn, resolvedState.isBiometricsEnabled) {
+                    delay(250)
+                    performUnlock()
                 }
-            }
 
-            if (isLoggedIn && isBiometricsEnabled && !isUnlocked) {
-                // Render a modern and beautifully locked screen with an Unlock Button
+                // Render locked screen with an Unlock Button before the symbolic animation screen
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -177,7 +189,7 @@ fun AppNavGraph(
                             )
                         }
                         Spacer(modifier = Modifier.height(24.dp))
-                        
+
                         Text(
                             text = "SINZORE INVESTMENTS",
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -188,7 +200,7 @@ fun AppNavGraph(
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        
+
                         Text(
                             text = "App is Locked",
                             style = MaterialTheme.typography.headlineSmall.copy(
@@ -198,7 +210,7 @@ fun AppNavGraph(
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        
+
                         Text(
                             text = authErrorMessage ?: "Please authenticate using your PIN, pattern, or biometrics to access your account.",
                             style = MaterialTheme.typography.bodyMedium,
@@ -206,9 +218,9 @@ fun AppNavGraph(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
-                        
+
                         Spacer(modifier = Modifier.height(40.dp))
-                        
+
                         com.example.common.components.GlassPrimaryPillButton(
                             text = "Unlock App",
                             onClick = { performUnlock() },
@@ -224,7 +236,21 @@ fun AppNavGraph(
                     }
                 }
             } else {
-                LoadingScreen(message = "Securing portfolio vault...")
+                LoadingScreen(
+                    onAnimationFinished = {
+                        if (!hasNavigated) {
+                            hasNavigated = true
+                            val destination = if (resolvedState.isLoggedIn) {
+                                Screen.Dashboard.route
+                            } else {
+                                Screen.Login.route
+                            }
+                            navController.navigate(destination) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        }
+                    }
+                )
             }
         }
 
