@@ -79,6 +79,8 @@ fun MembersScreen(
 
     var memberToEditRole by remember { mutableStateOf<User?>(null) }
     var selectedRoleToAssign by remember { mutableStateOf("Member") }
+    var isUpdatingRole by remember { mutableStateOf(false) }
+    var roleDialogError by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         containerColor = MidnightBackground,
@@ -301,7 +303,8 @@ fun MembersScreen(
                                     }
                                 }
 
-                                if (isAdmin && member.uid != currentUser?.uid) {
+                                if (isAdmin) {
+                                    val isSelf = member.uid == currentUser?.uid
                                     Spacer(modifier = Modifier.height(12.dp))
                                     HorizontalDivider(color = GlassBorder)
                                     Spacer(modifier = Modifier.height(12.dp))
@@ -315,7 +318,8 @@ fun MembersScreen(
                                             text = "Change Role",
                                             onClick = {
                                                 memberToEditRole = member
-                                                selectedRoleToAssign = member.role
+                                                selectedRoleToAssign = if (isSelf) "Member" else member.role
+                                                roleDialogError = null
                                             },
                                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                                             leadingIcon = {
@@ -331,26 +335,28 @@ fun MembersScreen(
                                                 .testTag("btn_change_role_${member.uid}")
                                         )
 
-                                        GlassDangerPillButton(
-                                            text = "Remove",
-                                            onClick = {
-                                                memberToDelete = member
-                                                deleteStage = 1
-                                                acceptTermsToDelete = false
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                            leadingIcon = {
-                                                Icon(
-                                                    Icons.Default.PersonRemove,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("btn_remove_member_${member.uid}")
-                                        )
+                                        if (!isSelf) {
+                                            GlassDangerPillButton(
+                                                text = "Remove",
+                                                onClick = {
+                                                    memberToDelete = member
+                                                    deleteStage = 1
+                                                    acceptTermsToDelete = false
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Default.PersonRemove,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("btn_remove_member_${member.uid}")
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -471,7 +477,17 @@ fun MembersScreen(
 
     // --- DIALOG FOR CHANGING ROLE ---
     memberToEditRole?.let { member ->
-        AnimatedGlassDialog(onDismissRequest = { memberToEditRole = null }) {
+        val isEditingSelf = member.uid == currentUser?.uid
+        AnimatedGlassDialog(
+            onDismissRequest = {
+                if (!isUpdatingRole) {
+                    memberToEditRole = null
+                    roleDialogError = null
+                }
+            },
+            dismissOnBackPress = !isUpdatingRole,
+            dismissOnClickOutside = !isUpdatingRole
+        ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
                     text = "Update Role",
@@ -480,31 +496,61 @@ fun MembersScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Select a role for ${member.fullName}.",
+                    text = if (isEditingSelf) {
+                        "Select a role for ${member.fullName} (You). Admins can only step down to Member when another Admin exists."
+                    } else {
+                        "Select a role for ${member.fullName}."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = SecondaryText
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(
-                        selected = selectedRoleToAssign == "Member",
-                        onClick = { selectedRoleToAssign = "Member" },
-                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
-                        modifier = Modifier.testTag("rb_role_member")
-                    )
-                    Text("Member", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
-                    Spacer(modifier = Modifier.width(16.dp))
-                    RadioButton(
-                        selected = selectedRoleToAssign == "Treasurer",
-                        onClick = { selectedRoleToAssign = "Treasurer" },
-                        colors = RadioButtonDefaults.colors(selectedColor = FintechBlue, unselectedColor = GlassBorder),
-                        modifier = Modifier.testTag("rb_role_treasurer")
-                    )
-                    Text("Treasurer", style = MaterialTheme.typography.bodyLarge, color = PrimaryText)
+                com.example.common.RoleGovernanceHelper.SELECTABLE_ROLES.forEach { roleOption ->
+                    val roleTag = when (roleOption) {
+                        "Admin" -> "rb_role_admin"
+                        "Treasurer" -> "rb_role_treasurer"
+                        else -> "rb_role_member"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        RadioButton(
+                            selected = selectedRoleToAssign.equals(roleOption, ignoreCase = true),
+                            onClick = {
+                                if (!isUpdatingRole) {
+                                    selectedRoleToAssign = roleOption
+                                    roleDialogError = null
+                                }
+                            },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = FintechBlue,
+                                unselectedColor = GlassBorder
+                            ),
+                            modifier = Modifier.testTag(roleTag)
+                        )
+                        Text(
+                            text = roleOption,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = PrimaryText
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                roleDialogError?.let { err ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftCoral,
+                        modifier = Modifier.testTag("role_dialog_error")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -512,26 +558,40 @@ fun MembersScreen(
                 ) {
                     GlassSecondaryPillButton(
                         text = "Cancel",
-                        onClick = { memberToEditRole = null },
+                        onClick = {
+                            if (!isUpdatingRole) {
+                                memberToEditRole = null
+                                roleDialogError = null
+                            }
+                        },
+                        enabled = !isUpdatingRole,
                         modifier = Modifier.weight(1f)
                     )
                     GlassPrimaryPillButton(
-                        text = "Apply",
+                        text = if (isUpdatingRole) "Applying..." else "Apply",
                         onClick = {
+                            if (isUpdatingRole) return@GlassPrimaryPillButton
+                            isUpdatingRole = true
+                            roleDialogError = null
                             val targetMember = member
                             val targetRole = selectedRoleToAssign
-                            memberToEditRole = null
                             viewModel.changeMemberRole(
                                 member = targetMember,
                                 newRole = targetRole,
-                                onSuccess = {
-                                    Toast.makeText(context, "${targetMember.fullName}'s role has been successfully changed to $targetRole.", Toast.LENGTH_LONG).show()
+                                onSuccess = { successMsg ->
+                                    isUpdatingRole = false
+                                    memberToEditRole = null
+                                    roleDialogError = null
+                                    Toast.makeText(context, successMsg, Toast.LENGTH_LONG).show()
                                 },
                                 onFailure = { errorMsg ->
-                                    Toast.makeText(context, "Error: $errorMsg", Toast.LENGTH_LONG).show()
+                                    isUpdatingRole = false
+                                    roleDialogError = errorMsg
+                                    Toast.makeText(context, errorMsg, Toast.LENGTH_LONG).show()
                                 }
                             )
                         },
+                        enabled = !isUpdatingRole,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("btn_save_role")

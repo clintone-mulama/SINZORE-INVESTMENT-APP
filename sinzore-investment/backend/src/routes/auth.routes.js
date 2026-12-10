@@ -5,7 +5,10 @@ const { verifyToken, requireAdmin, requireStrictAdmin } = require('../middleware
 
 router.post('/verify', verifyToken, authController.verifyAuth);
 router.get('/profile', verifyToken, authController.getProfile);
-router.post('/role', verifyToken, requireAdmin, authController.updateUserRole);
+router.post('/role', verifyToken, requireStrictAdmin, authController.updateUserRole);
+router.get('/treasurer-transfer/pending', verifyToken, authController.getPendingTreasurerTransfer);
+router.post('/treasurer-transfer/respond', verifyToken, authController.respondToTreasurerTransfer);
+router.post('/treasurer-transfer/:transferId/respond', verifyToken, authController.respondToTreasurerTransfer);
 router.post('/remove-user', verifyToken, requireStrictAdmin, authController.removeUser);
 router.delete('/users/:uid', verifyToken, requireStrictAdmin, authController.removeUser);
 

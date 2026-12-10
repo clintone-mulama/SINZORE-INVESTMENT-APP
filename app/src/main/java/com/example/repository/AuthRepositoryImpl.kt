@@ -117,6 +117,7 @@ class AuthRepositoryImpl @Inject constructor(
             try {
                 withTimeout(8000L) {
                     val userDocRef = firestore.collection("users").document(firebaseUser.uid)
+                    val roleGovRef = firestore.collection("config").document("role_governance")
                     if (isFirstAdminSetup) {
                         val batch = firestore.batch()
                         batch.set(userDocRef, user)
@@ -125,6 +126,15 @@ class AuthRepositoryImpl @Inject constructor(
                             mapOf(
                                 "adminUid" to firebaseUser.uid,
                                 "initializedAt" to nowMs
+                            )
+                        )
+                        batch.set(
+                            roleGovRef,
+                            mapOf(
+                                "adminUids" to listOf(firebaseUser.uid),
+                                "treasurerUid" to "",
+                                "pendingTransferId" to "",
+                                "updatedAt" to nowMs
                             )
                         )
                         batch.commit().await()

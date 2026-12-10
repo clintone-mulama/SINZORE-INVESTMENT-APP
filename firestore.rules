@@ -16,12 +16,16 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function isActiveUserData(data) {
+      return (!('isDeleted' in data) || data.isDeleted != true) &&
+             (!('status' in data) || !(data.status is string) ||
+              (data.status.lower() != 'removed' &&
+               data.status.lower() != 'deleted' &&
+               data.status.lower() != 'disabled'));
+    }
+
     function isNotRemoved() {
-      return (!('isDeleted' in getUserData()) || getUserData().isDeleted != true) &&
-             (!('status' in getUserData()) || !(getUserData().status is string) ||
-              (getUserData().status.lower() != 'removed' &&
-               getUserData().status.lower() != 'deleted' &&
-               getUserData().status.lower() != 'disabled'));
+      return isActiveUserData(getUserData());
     }
 
     function isAdmin() {
@@ -44,6 +48,113 @@ service cloud.firestore {
       return isAdmin() || isTreasurer();
     }
 
+    function govDocPath() {
+      return /databases/$(database)/documents/config/role_governance;
+    }
+
+    function isOwnerNonRoleProfileUpdate(userId) {
+      return isOwner(userId) &&
+        isNotRemoved() &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
+        request.resource.data.get('status', 'Active') == resource.data.get('status', 'Active') &&
+        request.resource.data.get('role', 'Member') == resource.data.get('role', 'Member');
+    }
+
+    function checkAdminSelfStepDownGov(userId) {
+      let beforeGov = get(govDocPath()).data;
+      let afterGov = getAfter(govDocPath()).data;
+      return beforeGov.adminUids is list &&
+        beforeGov.adminUids.size() >= 2 &&
+        userId in beforeGov.adminUids &&
+        afterGov.adminUids is list &&
+        afterGov.adminUids.size() >= 1 &&
+        !(userId in afterGov.adminUids);
+    }
+
+    function isAdminSelfStepDown(userId) {
+      return isOwner(userId) &&
+        isAdmin() &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
+        request.resource.data.get('status', 'Active') == resource.data.get('status', 'Active') &&
+        request.resource.data.role is string &&
+        request.resource.data.role.lower() == 'member' &&
+        exists(govDocPath()) &&
+        checkAdminSelfStepDownGov(userId);
+    }
+
+    function checkAdminTargetRoleChange(userId, oldRole, newRole) {
+      let afterGov = getAfter(govDocPath()).data;
+      return isActiveUserData(resource.data) &&
+        newRole in ['member', 'treasurer', 'admin'] &&
+        afterGov.adminUids is list &&
+        afterGov.adminUids.size() >= 1 &&
+        afterGov.adminUids.size() <= 2 &&
+        request.auth.uid in afterGov.adminUids &&
+        (
+          newRole != 'admin' ||
+          (
+            userId in afterGov.adminUids &&
+            (!exists(govDocPath()) || (
+              !(userId in get(govDocPath()).data.adminUids) &&
+              get(govDocPath()).data.adminUids.size() < 2
+            )) &&
+            (oldRole != 'treasurer' || afterGov.get('treasurerUid', '') == '')
+          )
+        ) &&
+        (
+          newRole != 'treasurer' ||
+          (
+            afterGov.get('treasurerUid', '') == userId &&
+            !(userId in afterGov.adminUids) &&
+            (!exists(govDocPath()) || get(govDocPath()).data.get('treasurerUid', '') == '')
+          )
+        ) &&
+        (
+          newRole != 'member' ||
+          (
+            !(userId in afterGov.adminUids) &&
+            (oldRole != 'treasurer' || afterGov.get('treasurerUid', '') == '')
+          )
+        );
+    }
+
+    function isAuthorizedAdminTargetUpdate(userId) {
+      let oldRole = resource.data.get('role', 'Member') is string ? resource.data.get('role', 'Member').lower() : 'member';
+      let newRole = request.resource.data.get('role', 'Member') is string ? request.resource.data.get('role', 'Member').lower() : 'member';
+      return isAdmin() &&
+        userId != request.auth.uid &&
+        (oldRole == newRole || checkAdminTargetRoleChange(userId, oldRole, newRole));
+    }
+
+    function checkTreasurerHandoffTransfer(userId, transferId) {
+      let afterGov = getAfter(govDocPath()).data;
+      let transferBefore = get(/databases/$(database)/documents/treasurer_transfers/$(transferId)).data;
+      let transferAfter = getAfter(/databases/$(database)/documents/treasurer_transfers/$(transferId)).data;
+      return transferBefore.status == 'PENDING' &&
+        transferAfter.status == 'ACCEPTED' &&
+        transferBefore.fromTreasurerUid == request.auth.uid &&
+        afterGov.get('treasurerUid', '') == transferBefore.nomineeUid &&
+        afterGov.get('pendingTransferId', '') == '' &&
+        (
+          (userId == request.auth.uid && request.resource.data.role is string && request.resource.data.role.lower() == 'member') ||
+          (userId == transferBefore.nomineeUid && isActiveUserData(resource.data) && request.resource.data.role is string && request.resource.data.role.lower() == 'treasurer')
+        );
+    }
+
+    function checkTreasurerHandoffBeforeGov(userId) {
+      let beforeGov = get(govDocPath()).data;
+      let transferId = beforeGov.get('pendingTransferId', '');
+      return transferId != '' &&
+        exists(/databases/$(database)/documents/treasurer_transfers/$(transferId)) &&
+        checkTreasurerHandoffTransfer(userId, transferId);
+    }
+
+    function isTreasurerTransferAcceptanceUserUpdate(userId) {
+      return isTreasurer() &&
+        exists(govDocPath()) &&
+        checkTreasurerHandoffBeforeGov(userId);
+    }
+
     // --- USERS COLLECTION ---
     match /users/{userId} {
       allow read: if isAuthenticated();
@@ -58,16 +169,10 @@ service cloud.firestore {
            !exists(/databases/$(database)/documents/config/admin_lock))
         )
       );
-      // Temporary development role-switcher allowance for owner (to be locked down before final release)
-      allow update: if isAdmin() || (
-        isOwner(userId) &&
-        (!('isDeleted' in resource.data) || resource.data.isDeleted != true) &&
-        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
-        (!('status' in request.resource.data) || request.resource.data.status == resource.data.status) &&
-        (!('role' in request.resource.data) ||
-          (request.resource.data.role is string &&
-           request.resource.data.role.lower() in ['member', 'treasurer', 'admin']))
-      );
+      allow update: if isOwnerNonRoleProfileUpdate(userId) ||
+        isAdminSelfStepDown(userId) ||
+        isAuthorizedAdminTargetUpdate(userId) ||
+        isTreasurerTransferAcceptanceUserUpdate(userId);
       allow delete: if isAdmin();
     }
 
@@ -90,9 +195,102 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    match /config/role_governance {
+      allow read: if isAuthenticated();
+      allow create: if (
+        isAdmin() &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids.size() >= 1 &&
+        request.resource.data.adminUids.size() <= 2 &&
+        request.auth.uid in request.resource.data.adminUids &&
+        request.resource.data.get('treasurerUid', '') is string &&
+        (
+          request.resource.data.get('pendingTransferId', '') == '' ||
+          getAfter(/databases/$(database)/documents/treasurer_transfers/$(request.resource.data.pendingTransferId)).data.status == 'PENDING'
+        )
+      ) || (
+        isAuthenticated() &&
+        !exists(/databases/$(database)/documents/config/admin_lock) &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids == [request.auth.uid] &&
+        request.resource.data.get('treasurerUid', '') == '' &&
+        request.resource.data.get('pendingTransferId', '') == ''
+      );
+      allow update: if (
+        isAdmin() &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids.size() >= 1 &&
+        request.resource.data.adminUids.size() <= 2 &&
+        request.resource.data.get('treasurerUid', '') is string &&
+        (
+          request.resource.data.get('treasurerUid', '') == resource.data.get('treasurerUid', '') ||
+          resource.data.get('treasurerUid', '') == '' ||
+          request.resource.data.get('treasurerUid', '') == ''
+        ) &&
+        (
+          request.resource.data.get('pendingTransferId', '') == resource.data.get('pendingTransferId', '') ||
+          (
+            resource.data.get('pendingTransferId', '') == '' &&
+            request.resource.data.get('pendingTransferId', '') != '' &&
+            getAfter(/databases/$(database)/documents/treasurer_transfers/$(request.resource.data.pendingTransferId)).data.status == 'PENDING'
+          )
+        )
+      ) || (
+        isTreasurer() &&
+        resource.data.get('pendingTransferId', '') != '' &&
+        request.resource.data.get('pendingTransferId', '') == '' &&
+        request.resource.data.adminUids == resource.data.adminUids &&
+        get(/databases/$(database)/documents/treasurer_transfers/$(resource.data.pendingTransferId)).data.fromTreasurerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/treasurer_transfers/$(resource.data.pendingTransferId)).data.status in ['ACCEPTED', 'REJECTED']
+      );
+      allow delete: if false;
+    }
+
     match /config/{docId} {
       allow read: if isAuthenticated();
       allow write: if isStaff();
+    }
+
+    // --- TREASURER TRANSFERS COLLECTION ---
+    match /treasurer_transfers/{transferId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.requestedByAdminUid == request.auth.uid &&
+        request.resource.data.nomineeUid is string &&
+        request.resource.data.nomineeUid != '' &&
+        request.resource.data.nomineeUid != request.auth.uid &&
+        request.resource.data.fromTreasurerUid is string &&
+        request.resource.data.fromTreasurerUid != '' &&
+        request.resource.data.nomineeUid != request.resource.data.fromTreasurerUid &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)).data) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)).data) &&
+        get(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)).data.role.lower() == 'treasurer' &&
+        (!exists(govDocPath()) || get(govDocPath()).data.get('pendingTransferId', '') == '') &&
+        getAfter(govDocPath()).data.get('pendingTransferId', '') == transferId &&
+        getAfter(govDocPath()).data.get('treasurerUid', '') == request.resource.data.fromTreasurerUid;
+      allow update: if isTreasurer() &&
+        resource.data.status == 'PENDING' &&
+        resource.data.fromTreasurerUid == request.auth.uid &&
+        request.resource.data.nomineeUid == resource.data.nomineeUid &&
+        request.resource.data.fromTreasurerUid == resource.data.fromTreasurerUid &&
+        request.resource.data.requestedByAdminUid == resource.data.requestedByAdminUid &&
+        request.resource.data.status in ['ACCEPTED', 'REJECTED'] &&
+        getAfter(govDocPath()).data.get('pendingTransferId', '') == '' &&
+        (
+          (
+            request.resource.data.status == 'ACCEPTED' &&
+            getAfter(govDocPath()).data.get('treasurerUid', '') == resource.data.nomineeUid &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.nomineeUid)).data.role.lower() == 'treasurer' &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.fromTreasurerUid)).data.role.lower() == 'member'
+          ) || (
+            request.resource.data.status == 'REJECTED' &&
+            getAfter(govDocPath()).data.get('treasurerUid', '') == resource.data.fromTreasurerUid
+          )
+        );
+      allow delete: if false;
     }
 
     // --- LOANS COLLECTION ---

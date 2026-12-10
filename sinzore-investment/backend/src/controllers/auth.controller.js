@@ -1,6 +1,7 @@
 const { successResponse, errorResponse } = require('../utils/response');
 const { auth, db, FieldValue, Timestamp, initialized } = require('../firebase/admin');
 const firebaseService = require('../services/firebase.service');
+const roleService = require('../services/role.service');
 const { clearUserAuthCache } = require('../middleware/auth');
 const logger = require('../utils/logger');
 
@@ -60,30 +61,68 @@ class AuthController {
   }
 
   /**
-   * Update user custom role (Admin only)
+   * Update user role (Strict Admin only) enforcing max-2 Admins,
+   * Admin self-step-down guard, max-1 Treasurer, and Treasurer transfer handoff.
    */
   async updateUserRole(req, res, next) {
     try {
-      const { targetUid, role } = req.body;
+      const { targetUid, role } = req.body || {};
       if (!targetUid || !role) {
         return errorResponse(res, 'Target user ID (targetUid) and role are required', 400);
       }
 
-      if (initialized && auth) {
-        await auth.setCustomUserClaims(targetUid, { role: role.toUpperCase() });
-      }
-
-      clearUserAuthCache(targetUid);
-
-      await firebaseService.logAuditEvent({
-        action: 'UPDATE_USER_ROLE',
-        userId: req.user.uid,
-        userEmail: req.user.email,
-        details: { targetUid, newRole: role },
+      const result = await roleService.updateUserRole({
+        actorUid: req.user.uid,
+        targetUid,
+        role,
       });
 
-      return successResponse(res, { targetUid, role: role.toUpperCase() }, 'User role updated successfully');
+      return successResponse(res, result, result.message || 'User role updated successfully');
     } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
+      next(error);
+    }
+  }
+
+  /**
+   * Retrieve the currently pending Treasurer transfer request (if any).
+   */
+  async getPendingTreasurerTransfer(req, res, next) {
+    try {
+      const transfer = await roleService.getPendingTreasurerTransfer();
+      return successResponse(res, transfer, transfer ? 'Pending Treasurer transfer found' : 'No pending Treasurer transfer');
+    } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
+      next(error);
+    }
+  }
+
+  /**
+   * Accept or reject a pending Treasurer transfer request (sitting Treasurer only).
+   */
+  async respondToTreasurerTransfer(req, res, next) {
+    try {
+      const transferId = String(req.params?.transferId || req.body?.transferId || '').trim();
+      const action = String(req.body?.action || '').trim().toUpperCase();
+      if (!action) {
+        return errorResponse(res, 'Action (ACCEPT or REJECT) is required', 400);
+      }
+
+      const result = await roleService.respondToTreasurerTransfer({
+        actorUid: req.user.uid,
+        transferId,
+        action,
+      });
+
+      return successResponse(res, result, result.message || 'Treasurer transfer response recorded');
+    } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
       next(error);
     }
   }
@@ -193,14 +232,19 @@ class AuthController {
 
       clearUserAuthCache(targetUid);
 
-      // Recompute active members count excluding removed/deleted users
+      // Recompute active members count and role governance index excluding removed/deleted users
       let activeCount = 0;
+      const activeAdminUids = [];
+      let activeTreasurerUid = '';
       const usersSnap = await db.collection('users').get();
       for (const doc of usersSnap.docs) {
         const data = doc.data() || {};
         const status = String(data.status || 'ACTIVE').toUpperCase();
         if (data.isDeleted !== true && status !== 'REMOVED' && status !== 'DELETED' && status !== 'DISABLED') {
           activeCount += 1;
+          const r = String(data.role || '').trim().toLowerCase();
+          if (r === 'admin') activeAdminUids.push(doc.id);
+          if (r === 'treasurer' && !activeTreasurerUid) activeTreasurerUid = doc.id;
         }
       }
 
@@ -208,6 +252,11 @@ class AuthController {
         db.collection('config').doc('global').set({
           registeredMembers: activeCount,
           lastUpdated: Date.now(),
+        }, { merge: true }),
+        db.collection('config').doc('role_governance').set({
+          adminUids: activeAdminUids,
+          treasurerUid: activeTreasurerUid,
+          updatedAt: Date.now(),
         }, { merge: true }),
         db.collection('summary').doc('statistics').set({
           totalMembers: activeCount,

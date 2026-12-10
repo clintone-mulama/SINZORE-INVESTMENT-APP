@@ -25,6 +25,7 @@ const COLLECTIONS_TO_WIPE = [
   'system_health',
   'summary',
   'config',
+  'treasurer_transfers',
 ];
 
 const BATCH_LIMIT = 450;
@@ -137,6 +138,12 @@ class AdminService {
       resetBatch.set(db.collection('config').doc('admin_lock'), {
         adminUid,
         initializedAt: Date.now(),
+      });
+      resetBatch.set(db.collection('config').doc('role_governance'), {
+        adminUids: [adminUid],
+        treasurerUid: '',
+        pendingTransferId: '',
+        updatedAt: Date.now(),
       });
     }
 
