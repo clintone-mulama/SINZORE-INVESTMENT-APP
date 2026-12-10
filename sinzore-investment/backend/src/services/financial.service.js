@@ -694,8 +694,17 @@ class FinancialService {
           throw new Error('Member already has an active loan application or outstanding loan balance.');
         }
 
-        let currentSummary = summaryDoc.exists ? summaryDoc.data() : this.getDefaultSummary();
+        const {
+          balance: availableTreasury,
+          currentSummary,
+        } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
         const currentConfig = configDoc.exists ? configDoc.data() : {};
+
+        if (availableTreasury < totalRequiredFromTreasury) {
+          const err = new Error('Insufficient balance for loan plus transaction.');
+          err.statusCode = 400;
+          throw err;
+        }
 
         currentSummary.pendingLoans = (currentSummary.pendingLoans || 0) + 1;
         currentSummary.lastUpdated = Timestamp.now();
@@ -841,9 +850,7 @@ class FinancialService {
         } = this.resolveAuthoritativeTreasuryBalance(configDoc, summaryDoc);
 
         if (before < totalDeductedFromTreasury) {
-          const err = new Error(
-            `Insufficient treasury cash to disburse loan (includes Buy Goods fee). Available: Ksh ${before}, Required: Ksh ${totalDeductedFromTreasury} (Principal: Ksh ${principal} + Fee: Ksh ${disbursementFee})`
-          );
+          const err = new Error('Insufficient balance for loan plus transaction.');
           err.statusCode = 400;
           throw err;
         }
@@ -1190,9 +1197,7 @@ class FinancialService {
 
         const totalDeductedFromTreasury = this.roundCurrency(principal + disbursementFee);
         if (before < totalDeductedFromTreasury) {
-          const err = new Error(
-            `Insufficient treasury cash to issue manual loan (includes Buy Goods fee). Available: Ksh ${before}, Required: Ksh ${totalDeductedFromTreasury} (Principal: Ksh ${principal} + Fee: Ksh ${disbursementFee})`
-          );
+          const err = new Error('Insufficient balance for loan plus transaction.');
           err.statusCode = 400;
           throw err;
         }

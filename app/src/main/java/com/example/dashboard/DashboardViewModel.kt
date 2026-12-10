@@ -680,6 +680,16 @@ class DashboardViewModel(
         val interestAmount = kotlin.math.round(amount * 0.10 * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
         val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
+        val insufficientBalanceMessage = "Insufficient balance for loan plus transaction."
+
+        currentConfig?.let { cfg ->
+            if (totalRequiredFromTreasury > cfg.totalBalance) {
+                onFailure(insufficientBalanceMessage)
+                return
+            }
+        }
+
+        val configRef = firestore.collection("config").document("global")
 
         val loanData = hashMapOf(
             "id" to loanDocRef.id,
@@ -715,21 +725,30 @@ class DashboardViewModel(
             "dateSubmitted" to now
         )
 
-        loanDocRef.set(loanData)
-            .addOnSuccessListener {
-                com.example.common.ActivityLogger.logActivity(
-                    userId = user.uid,
-                    userName = user.fullName,
-                    activityType = "Loan Application",
-                    amount = amount,
-                    details = "You applied for a loan of KES ${String.format("%,.2f", amount)} (Buy Goods fee: KES ${String.format("%,.2f", disbursementFee)})",
-                    isTreasuryAction = false
-                )
-                onSuccess()
+        firestore.runTransaction { transaction ->
+            val liveTotalBalance = transaction.get(configRef).getDouble("totalBalance") ?: 0.0
+            if (totalRequiredFromTreasury > liveTotalBalance) {
+                throw Exception(insufficientBalanceMessage)
             }
-            .addOnFailureListener { e ->
-                onFailure(e.localizedMessage ?: "Failed to submit loan request.")
+            transaction.set(loanDocRef, loanData)
+        }.addOnSuccessListener {
+            com.example.common.ActivityLogger.logActivity(
+                userId = user.uid,
+                userName = user.fullName,
+                activityType = "Loan Application",
+                amount = amount,
+                details = "You applied for a loan of KES ${String.format("%,.2f", amount)}",
+                isTreasuryAction = false
+            )
+            onSuccess()
+        }.addOnFailureListener { e ->
+            val msg = if (e.message == insufficientBalanceMessage) {
+                insufficientBalanceMessage
+            } else {
+                e.localizedMessage ?: "Failed to submit loan request."
             }
+            onFailure(msg)
+        }
     }
 
     fun startContributionPayment(
@@ -1416,7 +1435,7 @@ class DashboardViewModel(
             val activeLoansVal = configSnapshot.getDouble("activeLoans") ?: 0.0
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient Available Treasury Cash (Available KES ${String.format("%,.2f", totalBalance)}, Required KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", amount)} + Fee KES ${String.format("%,.2f", disbursementFee)}).")
+                throw Exception("Insufficient balance for loan plus transaction.")
             }
 
             val loanData = hashMapOf(
@@ -1670,7 +1689,7 @@ class DashboardViewModel(
             finalPrincipal = principal
 
             if (totalDeductedFromTreasury > totalBalance) {
-                throw Exception("Insufficient Available Treasury Cash to approve this loan including Buy Goods fee (Requires KES ${String.format("%,.2f", totalDeductedFromTreasury)} = Principal KES ${String.format("%,.2f", principal)} + Fee KES ${String.format("%,.2f", disbursementFee)}, Available KES ${String.format("%,.2f", totalBalance)}).")
+                throw Exception("Insufficient balance for loan plus transaction.")
             }
 
             val nextBalance = kotlin.math.round((totalBalance - totalDeductedFromTreasury) * 100.0) / 100.0

@@ -246,11 +246,32 @@ test('calculateBuyGoodsToMobileFee handles half-up whole-KES rounding and reject
   }
 });
 
-test('Loan approval rejects cleanly when treasury covers principal ONLY (less than principal + fee) and mutates nothing', async () => {
+test('Loan application and queued approval reject cleanly when treasury < principal + fee with exact short message', async () => {
   const ctx = setupFinancialContext();
   try {
     // 5000 loan has fee 29 -> totalRequired = 5029
     await ctx.financialService.initializeTreasuryBalance({ amount: 5000, performedBy: 'Admin' });
+
+    // 1. Direct loan application must be blocked when treasury (5000) < principal + fee (5029)
+    await assert.rejects(
+      () => ctx.financialService.applyLoan({
+        memberId: 'm_guard',
+        memberName: 'Faith Wanjiku',
+        principalAmount: 5000,
+      }),
+      (err) => err.statusCode === 400 && err.message === 'Insufficient balance for loan plus transaction.'
+    );
+    assert.equal(ctx.mockDb._dump('loans').size, 0);
+    assert.equal((await ctx.mockDb.collection('config').doc('global').get()).data().totalBalance, 5000);
+
+    // 2. Queued loan application succeeds when treasury is 6000 (>= 5029), then becomes underfunded after a debit
+    await ctx.financialService.manualTreasuryAdjustment({
+      amount: 1000,
+      type: 'CREDIT',
+      reason: 'Liquidity buffer',
+      performedBy: 'Admin',
+    });
+
     const app = await ctx.financialService.applyLoan({
       memberId: 'm_guard',
       memberName: 'Faith Wanjiku',
@@ -260,10 +281,18 @@ test('Loan approval rejects cleanly when treasury covers principal ONLY (less th
     assert.equal(app.profitAmount, 500); // 10% on 5000 only, zero interest on 29 fee
     assert.equal(app.totalRepayment, 5529); // 5000 + 500 + 29
 
-    // Treasury has 5000 (covers principal 5000, fails 5029)
+    // Another disbursement/debit lowers treasury to 5000 (covers principal 5000, fails 5029)
+    await ctx.financialService.manualTreasuryAdjustment({
+      amount: 1000,
+      type: 'DEBIT',
+      reason: 'Prior disbursement',
+      performedBy: 'Admin',
+    });
+
+    // Approval must still check treasury balance and fail with exact short message
     await assert.rejects(
       () => ctx.financialService.approveLoan({ loanId: app.loanId, performedBy: 'Treasurer' }),
-      (err) => err.statusCode === 400 && /5,?029/i.test(err.message)
+      (err) => err.statusCode === 400 && err.message === 'Insufficient balance for loan plus transaction.'
     );
 
     const cfgAfterReject = (await ctx.mockDb.collection('config').doc('global').get()).data();
@@ -272,7 +301,7 @@ test('Loan approval rejects cleanly when treasury covers principal ONLY (less th
     assert.equal(cfgAfterReject.totalBalance, 5000);
     assert.equal(sumAfterReject.availableTreasuryCash, 5000);
     assert.equal(loanAfterReject.status, 'PENDING');
-    assert.equal(ctx.mockDb._dump('ledger').size, 1); // Only INITIALIZE_TREASURY, zero LOAN_DISBURSAL entries
+    assert.equal(ctx.mockDb._dump('ledger').size, 3); // Init + Credit + Debit; zero LOAN_DISBURSAL entries
 
     // Top up treasury by exact 29 so treasury == 5029 (exact principal + fee)
     await ctx.financialService.manualTreasuryAdjustment({
