@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -37,12 +37,20 @@ jobs:
           mkdir -p app
           printf '%s' "$SIGNING_KEY_BASE64" | tr -d '\r\n' | base64 --decode > app/release.jks
 
+      - name: Verify Firebase Configuration
+        run: |
+          if [ ! -f "app/google-services.json" ]; then
+            echo "Error: app/google-services.json is missing. Commit it or generate it in CI before building the release APK."
+            exit 1
+          fi
+
       - name: Build & Sign Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
           STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GRADLE_OPTS: -Djava.awt.headless=true
         run: |
           if [ -z "$KEY_ALIAS" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
             echo "Error: KEY_ALIAS, KEY_STORE_PASSWORD, and KEY_PASSWORD secrets must all be set."

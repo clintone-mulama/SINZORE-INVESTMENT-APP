@@ -91,10 +91,11 @@ sealed interface AppUpdateState {
 class AppUpdateManager(
     context: Context,
     private val firestoreProvider: () -> FirebaseFirestore = { FirebaseFirestore.getInstance() },
-    private val httpClient: OkHttpClient = createDefaultUpdateHttpClient(),
+    private val httpClientProvider: () -> OkHttpClient = { createDefaultUpdateHttpClient() },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     private val appContext = context.applicationContext
+    private val httpClient: OkHttpClient by lazy { httpClientProvider() }
     private val hasCheckedThisLaunch = AtomicBoolean(false)
     private var downloadJob: Job? = null
 
