@@ -246,9 +246,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /config/app_release {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
     match /config/{docId} {
       allow read: if isAuthenticated();
-      allow write: if isStaff();
+      allow write: if isStaff() && docId != 'app_release';
     }
 
     // --- TREASURER TRANSFERS COLLECTION ---

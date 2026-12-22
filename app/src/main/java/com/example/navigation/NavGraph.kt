@@ -1,6 +1,7 @@
 package com.example.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -8,10 +9,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.update.AppUpdateDialog
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateState
 import com.example.admin.AdminScreen
 import com.example.authentication.LoginScreen
 import com.example.authentication.RegisterScreen
@@ -70,6 +79,45 @@ fun AppNavGraph(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
+    val appContext = LocalContext.current
+    val appUpdateManager = remember(appContext) { AppUpdateManager.getInstance(appContext) }
+    val updateState by appUpdateManager.state.collectAsState()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == Screen.Dashboard.route) {
+            appUpdateManager.checkForUpdateOnce()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, appUpdateManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                appUpdateManager.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val isAuthenticatedShellRoute = currentRoute != null &&
+        currentRoute != Screen.Splash.route &&
+        currentRoute != Screen.Login.route &&
+        currentRoute != Screen.Register.route
+
+    if (isAuthenticatedShellRoute && updateState !is AppUpdateState.Hidden) {
+        AppUpdateDialog(
+            state = updateState,
+            onDownloadClick = { appUpdateManager.startDownload() },
+            onInstallClick = { appUpdateManager.onInstallActionClicked() },
+            onLaterClick = { appUpdateManager.dismiss() }
+        )
+    }
+
     NavHost(
         navController = navController,
         startDestination = Screen.Splash.route,

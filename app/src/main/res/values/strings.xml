@@ -3,4 +3,22 @@
     <string name="splash_brand_wordmark">SINZORE INVESTMENT</string>
     <string name="splash_brand_tagline">Shared Savings • United Future</string>
     <string name="splash_animation_content_description">Sinzore Investment collective savings and united family emblem</string>
+    <string name="update_title_format">Update Available (v%1$s)</string>
+    <string name="update_badge_new">NEW RELEASE</string>
+    <string name="update_badge_required">REQUIRED UPDATE</string>
+    <string name="update_default_notes">Improvements and fixes are ready to install.</string>
+    <string name="update_action_download_install">Download &amp; Install</string>
+    <string name="update_action_install">Install Update</string>
+    <string name="update_action_allow_install">Allow &amp; Install</string>
+    <string name="update_action_retry">Retry Download</string>
+    <string name="update_action_later">Later</string>
+    <string name="update_downloading_label">Downloading update… %1$d%%</string>
+    <string name="update_downloading_label_generic">Downloading update…</string>
+    <string name="update_permission_prompt">Allow installs from this source to continue.</string>
+    <string name="update_ready_prompt">Download complete. Tap below to install.</string>
+    <string name="update_error_download">Download failed. Check your connection and try again.</string>
+    <string name="update_error_invalid_apk">Update file could not be verified. Try again.</string>
+    <string name="update_error_installer">Could not open installer. Try again.</string>
+    <string name="update_error_settings">Could not open install settings.</string>
+    <string name="update_icon_content_description">App update</string>
 </resources>
