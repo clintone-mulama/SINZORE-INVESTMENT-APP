@@ -81,7 +81,7 @@ class NotificationsController {
       }
 
       const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
-      if (userRole !== 'ADMIN') {
+      if (userRole !== 'ADMIN' && userRole !== 'SECRETARY') {
         return errorResponse(res, 'Permission denied.', 403);
       }
 
@@ -92,6 +92,13 @@ class NotificationsController {
 
       if (String(existing.type || '').toLowerCase() !== 'announcement') {
         return errorResponse(res, 'Cannot modify system alerts.', 403);
+      }
+
+      if (userRole === 'SECRETARY') {
+        const ownerUid = String(existing.createdBy || existing.authorId || '').trim();
+        if (!ownerUid || ownerUid !== req.user?.uid) {
+          return errorResponse(res, 'Permission denied.', 403);
+        }
       }
 
       const updated = await notificationService.updateNotification(id, {
@@ -125,7 +132,7 @@ class NotificationsController {
       }
 
       const userRole = String(req.user?.role || 'MEMBER').toUpperCase();
-      if (userRole !== 'ADMIN') {
+      if (userRole !== 'ADMIN' && userRole !== 'SECRETARY') {
         return errorResponse(res, 'Permission denied.', 403);
       }
 
@@ -136,6 +143,13 @@ class NotificationsController {
 
       if (String(existing.type || '').toLowerCase() !== 'announcement') {
         return errorResponse(res, 'Cannot modify system alerts.', 403);
+      }
+
+      if (userRole === 'SECRETARY') {
+        const ownerUid = String(existing.createdBy || existing.authorId || '').trim();
+        if (!ownerUid || ownerUid !== req.user?.uid) {
+          return errorResponse(res, 'Permission denied.', 403);
+        }
       }
 
       const result = await notificationService.deleteNotification(id);
@@ -170,6 +184,9 @@ class NotificationsController {
         message,
         type: type || 'SYSTEM_ALERT',
         metadata,
+        createdBy: req.user?.uid || '',
+        authorId: req.user?.uid || '',
+        senderName: req.user?.fullName || '',
       });
 
       return successResponse(res, result, 'Broadcast notification sent');

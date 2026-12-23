@@ -235,7 +235,7 @@ class FinancialService {
     const rawRate = Number(loan.interestRate);
     const rateDecimal = Number.isFinite(rawRate) && rawRate > 0
       ? (rawRate > 1 ? rawRate / 100 : rawRate)
-      : 0.10;
+      : 0.05;
 
     const disbursementFee = this.roundCurrency(
       Math.max(0, Number(loan.disbursementFee ?? 0))
@@ -651,7 +651,7 @@ class FinancialService {
     logger.info(`[FINANCIAL CORE] Member applying for loan: ${memberName} (${memberId}), Principal: Ksh ${principal}, Buy Goods Fee: Ksh ${disbursementFee}`);
 
     if (!initialized || !db) {
-      const interestAmount = this.roundCurrency(principal * 0.10);
+      const interestAmount = this.roundCurrency(principal * 0.05);
       return {
         success: true,
         loanId: `LN_${Date.now()}`,
@@ -666,8 +666,8 @@ class FinancialService {
 
     try {
       return await db.runTransaction(async (transaction) => {
-        const interestRate = 10.0;
-        // Interest (10%) is strictly applied to principal only (not on disbursementFee)
+        const interestRate = 5.0;
+        // Interest (5%) is strictly applied to principal only (not on disbursementFee)
         const profitAmount = this.roundCurrency(principal * (interestRate / 100));
         const totalRepayment = this.roundCurrency(principal + profitAmount + disbursementFee);
         const totalRequiredFromTreasury = this.roundCurrency(principal + disbursementFee);
@@ -827,9 +827,9 @@ class FinancialService {
         const rawRate = Number(loan.interestRate);
         const rateDecimal = Number.isFinite(rawRate) && rawRate > 0
           ? (rawRate > 1 ? rawRate / 100 : rawRate)
-          : 0.10;
+          : 0.05;
         const storedProfit = Number(loan.profitAmount ?? loan.interestAmount ?? 0);
-        // Interest (10%) is strictly applied to principal only (zero interest on disbursementFee)
+        // Interest (5%) is strictly applied to principal only (zero interest on disbursementFee)
         const profitAmount = storedProfit > 0
           ? this.roundCurrency(storedProfit)
           : this.roundCurrency(principal * rateDecimal);
@@ -1125,7 +1125,7 @@ class FinancialService {
     memberId,
     memberName,
     principalAmount,
-    interestRate = 10.0,
+    interestRate = 5.0,
     durationMonths = 1,
     purpose = 'General Loan',
     paymentMethod = 'CASH',

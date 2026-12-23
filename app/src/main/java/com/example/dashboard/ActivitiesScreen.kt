@@ -54,6 +54,28 @@ fun ActivitiesScreen(
 ) {
     val activities by viewModel.userActivities.collectAsState()
     val removedUserIds by viewModel.removedUserIds.collectAsState()
+    ActivitiesContent(
+        title = "My Activities",
+        activities = activities,
+        removedUserIds = removedUserIds,
+        onBack = onBack,
+        emptyTitle = "No Activities",
+        testTagPrefix = "activities",
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActivitiesContent(
+    title: String,
+    activities: List<UserActivity>,
+    removedUserIds: Set<String>,
+    onBack: () -> Unit,
+    emptyTitle: String = "No Activities",
+    testTagPrefix: String = "activities",
+    modifier: Modifier = Modifier
+) {
     val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
 
     val sortedActivities = remember(activities) {
@@ -73,12 +95,14 @@ fun ActivitiesScreen(
                 TopAppBar(
                     title = {
                         Text(
-                            text = "My Activities",
+                            text = title,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.3).sp
                             ),
-                            color = PrimaryText
+                            color = PrimaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     navigationIcon = {
@@ -86,7 +110,7 @@ fun ActivitiesScreen(
                             onClick = onBack,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .testTag("activities_back_button")
+                                .testTag("${testTagPrefix}_back_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -102,7 +126,7 @@ fun ActivitiesScreen(
                 HorizontalDivider(color = GlassBorder)
             }
         },
-        modifier = modifier.testTag("activities_screen_root")
+        modifier = modifier.testTag("${testTagPrefix}_screen_root")
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -143,7 +167,7 @@ fun ActivitiesScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "No Activities",
+                        text = emptyTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = PrimaryText
                     )
@@ -154,7 +178,7 @@ fun ActivitiesScreen(
                     contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
                 ) {
                     groupedActivities.forEach { (dateHeader, dayActivities) ->
-                        item(key = "activity_header_$dateHeader") {
+                        item(key = "${testTagPrefix}_header_$dateHeader") {
                             Text(
                                 text = dateHeader,
                                 style = MaterialTheme.typography.titleSmall.copy(

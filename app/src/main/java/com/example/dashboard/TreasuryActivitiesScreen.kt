@@ -37,6 +37,7 @@ import com.example.common.components.GlassPrimaryPillButton
 import com.example.common.components.GlassSlabCard
 import com.example.common.components.GlassStatusBadge
 import com.example.common.components.sculptedPillSlab
+import com.example.models.SecretaryTransferRequest
 import com.example.models.TreasurerTransferRequest
 import com.example.models.UserActivity
 import com.example.ui.theme.FintechBlue
@@ -69,16 +70,24 @@ fun TreasuryActivitiesScreen(
     val activities by viewModel.treasuryActivities.collectAsState()
     val removedUserIds by viewModel.removedUserIds.collectAsState()
     val pendingTransfer by viewModel.pendingTreasurerTransfer.collectAsState()
+    val pendingSecretaryTransfer by viewModel.pendingSecretaryTransfer.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
 
     val currentUser = (uiState as? DashboardUiState.Success)?.user
     var isRespondingTransfer by remember { mutableStateOf(false) }
     var transferErrorMessage by remember { mutableStateOf<String?>(null) }
+    var isRespondingSecretaryTransfer by remember { mutableStateOf(false) }
+    var secretaryTransferErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val showTreasurerDecisionCard = pendingTransfer != null &&
         pendingTransfer?.status.equals("PENDING", ignoreCase = true) &&
         currentUser?.role.equals("Treasurer", ignoreCase = true) &&
         currentUser?.uid == pendingTransfer?.fromTreasurerUid
+
+    val showSecretaryDecisionCard = pendingSecretaryTransfer != null &&
+        pendingSecretaryTransfer?.status.equals("PENDING", ignoreCase = true) &&
+        currentUser?.role.equals("Secretary", ignoreCase = true) &&
+        currentUser?.uid == pendingSecretaryTransfer?.fromSecretaryUid
 
     val treasuryTypes = listOf(
         "Manual Loan Record Added",
@@ -89,7 +98,10 @@ fun TreasuryActivitiesScreen(
         "Role Update",
         "Treasurer Transfer Requested",
         "Treasurer Handoff",
-        "Treasurer Transfer Rejected"
+        "Treasurer Transfer Rejected",
+        "Secretary Transfer Requested",
+        "Secretary Handoff",
+        "Secretary Transfer Rejected"
     )
     val dateHeaderFormatter = remember { SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()) }
     val filteredActivities = remember(activities) {
@@ -193,6 +205,52 @@ fun TreasuryActivitiesScreen(
                                 onFailure = { err ->
                                     isRespondingTransfer = false
                                     transferErrorMessage = err
+                                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+
+                val activePendingSecretaryTransfer = pendingSecretaryTransfer
+                if (showSecretaryDecisionCard && activePendingSecretaryTransfer != null) {
+                    PendingSecretaryTransferNoticeCard(
+                        transfer = activePendingSecretaryTransfer,
+                        isProcessing = isRespondingSecretaryTransfer,
+                        errorMessage = secretaryTransferErrorMessage,
+                        onAccept = {
+                            if (isRespondingSecretaryTransfer) return@PendingSecretaryTransferNoticeCard
+                            isRespondingSecretaryTransfer = true
+                            secretaryTransferErrorMessage = null
+                            viewModel.respondToSecretaryTransfer(
+                                transfer = activePendingSecretaryTransfer,
+                                accept = true,
+                                onSuccess = { msg ->
+                                    isRespondingSecretaryTransfer = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                },
+                                onFailure = { err ->
+                                    isRespondingSecretaryTransfer = false
+                                    secretaryTransferErrorMessage = err
+                                    Toast.makeText(context, err, Toast.LENGTH_LONG).show()
+                                }
+                            )
+                        },
+                        onReject = {
+                            if (isRespondingSecretaryTransfer) return@PendingSecretaryTransferNoticeCard
+                            isRespondingSecretaryTransfer = true
+                            secretaryTransferErrorMessage = null
+                            viewModel.respondToSecretaryTransfer(
+                                transfer = activePendingSecretaryTransfer,
+                                accept = false,
+                                onSuccess = { msg ->
+                                    isRespondingSecretaryTransfer = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                },
+                                onFailure = { err ->
+                                    isRespondingSecretaryTransfer = false
+                                    secretaryTransferErrorMessage = err
                                     Toast.makeText(context, err, Toast.LENGTH_LONG).show()
                                 }
                             )
@@ -379,13 +437,113 @@ private fun PendingTreasurerTransferNoticeCard(
 }
 
 @Composable
+private fun PendingSecretaryTransferNoticeCard(
+    transfer: SecretaryTransferRequest,
+    isProcessing: Boolean,
+    errorMessage: String?,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    GlassSlabCard(
+        containerColor = SurfaceContainer,
+        borderColor = InstitutionalGoldBorder,
+        cornerRadius = 18.dp,
+        elevation = 8.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("pending_secretary_transfer_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .sculptedPillSlab(
+                            containerColor = WarmAmberContainer,
+                            borderColor = InstitutionalGoldBorder,
+                            elevation = 4.dp
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = "Secretary Transfer Request",
+                        tint = WarmAmber,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Secretary Handoff Request",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = PrimaryText
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    GlassStatusBadge(
+                        text = "Pending Approval",
+                        tone = GlassBadgeTone.AMBER
+                    )
+                }
+            }
+
+            Text(
+                text = "Admin ${transfer.requestedByAdminName} has appointed ${transfer.nomineeName} as the incoming Secretary. Accepting will transfer the Secretary role to ${transfer.nomineeName} and change your role to Member.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SecondaryText
+            )
+
+            errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SoftCoral,
+                    modifier = Modifier.testTag("pending_secretary_transfer_error")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GlassDangerPillButton(
+                    text = "Reject",
+                    onClick = onReject,
+                    enabled = !isProcessing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_reject_secretary_transfer")
+                )
+                GlassPrimaryPillButton(
+                    text = if (isProcessing) "Processing..." else "Accept",
+                    onClick = onAccept,
+                    enabled = !isProcessing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("btn_accept_secretary_transfer")
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun TreasuryActivityItemCard(activity: UserActivity, isRemovedUser: Boolean = false) {
     val cleanDetails = rememberSanitizedDetails(activity.details)
     val isDenial = activity.activityType.contains("Denial", ignoreCase = true)
     val isRejectedTransfer = activity.activityType.contains("Rejected", ignoreCase = true)
     val isLoan = activity.activityType.contains("Loan", ignoreCase = true)
     val isRoleOrTransfer = activity.activityType.contains("Role", ignoreCase = true) ||
-        activity.activityType.contains("Treasurer", ignoreCase = true)
+        activity.activityType.contains("Treasurer", ignoreCase = true) ||
+        activity.activityType.contains("Secretary", ignoreCase = true)
 
     val (iconBg, iconTint, icon) = when {
         isDenial || isRejectedTransfer -> Triple(SoftCoralContainer, SoftCoral, Icons.Default.Block)
@@ -474,6 +632,8 @@ fun TreasuryActivityItemCard(activity: UserActivity, isRemovedUser: Boolean = fa
                     isRejectedTransfer -> "Rejected"
                     activity.activityType.equals("Treasurer Transfer Requested", ignoreCase = true) -> "Pending"
                     activity.activityType.equals("Treasurer Handoff", ignoreCase = true) -> "Completed"
+                    activity.activityType.equals("Secretary Transfer Requested", ignoreCase = true) -> "Pending"
+                    activity.activityType.equals("Secretary Handoff", ignoreCase = true) -> "Completed"
                     else -> "Updated"
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(

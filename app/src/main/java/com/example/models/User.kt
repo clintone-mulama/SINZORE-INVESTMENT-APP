@@ -17,7 +17,7 @@ data class User(
     val phoneNumber: String = "",
     val phone: String = "",
     val email: String = "",
-    val role: String = "Member", // "Member", "Treasurer", "Admin"
+    val role: String = "Member", // "Member", "Secretary", "Treasurer", "Admin"
     val status: String = "Active",
     @get:PropertyName("isDeleted")
     @PropertyName("isDeleted")

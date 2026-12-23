@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Person
@@ -232,7 +233,7 @@ fun MembersScreen(
                         items(members) { member ->
                             GlassSlabCard(
                                 containerColor = SurfaceContainer,
-                                borderColor = if (member.role == "Admin" || member.role == "Treasurer") InstitutionalGoldBorder else SubtleGoldBorder,
+                                borderColor = if (member.role == "Admin" || member.role == "Treasurer" || member.role == "Secretary") InstitutionalGoldBorder else SubtleGoldBorder,
                                 cornerRadius = 16.dp,
                                 elevation = 4.dp,
                                 modifier = Modifier
@@ -251,16 +252,19 @@ fun MembersScreen(
                                     val badgeBg = when (member.role) {
                                         "Admin" -> SoftCoralContainer
                                         "Treasurer" -> WarmAmberContainer
+                                        "Secretary" -> FintechBlueContainer
                                         else -> FintechBlueContainer
                                     }
                                     val badgeBorder = when (member.role) {
                                         "Admin" -> SoftCoral.copy(alpha = 0.5f)
                                         "Treasurer" -> WarmAmber.copy(alpha = 0.5f)
+                                        "Secretary" -> InstitutionalGoldBorder
                                         else -> HeroBlueBorder
                                     }
                                     val badgeTint = when (member.role) {
                                         "Admin" -> SoftCoral
                                         "Treasurer" -> WarmAmber
+                                        "Secretary" -> FintechBlue
                                         else -> FintechBlue
                                     }
 
@@ -278,6 +282,7 @@ fun MembersScreen(
                                             imageVector = when (member.role) {
                                                 "Admin" -> Icons.Default.Shield
                                                 "Treasurer" -> Icons.Default.ManageAccounts
+                                                "Secretary" -> Icons.Default.EditNote
                                                 else -> Icons.Default.Person
                                             },
                                             contentDescription = member.role,
@@ -510,6 +515,7 @@ fun MembersScreen(
                     val roleTag = when (roleOption) {
                         "Admin" -> "rb_role_admin"
                         "Treasurer" -> "rb_role_treasurer"
+                        "Secretary" -> "rb_role_secretary"
                         else -> "rb_role_member"
                     }
                     Row(

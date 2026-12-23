@@ -1,23 +1,23 @@
 const express = require('express');
 const router = express.Router();
 const mpesaController = require('../controllers/mpesa.controller');
-const { verifyToken, requireAdmin } = require('../middleware/auth');
+const { verifyToken, requireTreasuryStaff } = require('../middleware/auth');
 
 // Protected transaction actions
 router.post('/stkpush', verifyToken, mpesaController.initiateStkPush);
 router.post('/stkpush/query', verifyToken, mpesaController.queryStkStatus);
 router.get('/stkpush/status/:checkoutRequestId', verifyToken, mpesaController.queryStkStatus);
-router.post('/b2c', verifyToken, requireAdmin, mpesaController.disburseB2cLoan);
+router.post('/b2c', verifyToken, requireTreasuryStaff, mpesaController.disburseB2cLoan);
 router.post('/retry', verifyToken, mpesaController.retryTransaction);
 
 // Dev Mode simulation routes
-router.post('/simulate/stk-callback', verifyToken, requireAdmin, mpesaController.simulateStkCallback);
-router.post('/simulate/b2c-callback', verifyToken, requireAdmin, mpesaController.simulateB2cCallback);
+router.post('/simulate/stk-callback', verifyToken, requireTreasuryStaff, mpesaController.simulateStkCallback);
+router.post('/simulate/b2c-callback', verifyToken, requireTreasuryStaff, mpesaController.simulateB2cCallback);
 
 // Transaction History & Reconciliation
 router.get('/transactions', verifyToken, mpesaController.getPaymentTransactions);
 router.get('/transactions/:id', verifyToken, mpesaController.getPaymentTransactionById);
-router.get('/reconcile', verifyToken, requireAdmin, mpesaController.reconcileTransactions);
+router.get('/reconcile', verifyToken, requireTreasuryStaff, mpesaController.reconcileTransactions);
 
 // Public webhook callback routes (triggered directly by Safaricom Daraja servers)
 router.post('/callback', mpesaController.handleStkCallback);

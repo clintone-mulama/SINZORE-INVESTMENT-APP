@@ -5,7 +5,8 @@ import com.example.models.User
 enum class RoleChangeAction {
     SELF_STEP_DOWN,
     IMMEDIATE_UPDATE,
-    CREATE_TREASURER_TRANSFER
+    CREATE_TREASURER_TRANSFER,
+    CREATE_SECRETARY_TRANSFER
 }
 
 sealed class RoleChangeEvaluation {
@@ -13,7 +14,8 @@ sealed class RoleChangeEvaluation {
         val action: RoleChangeAction,
         val normalizedRole: String,
         val activeAdminUids: List<String>,
-        val sittingTreasurer: User? = null
+        val sittingTreasurer: User? = null,
+        val sittingSecretary: User? = null
     ) : RoleChangeEvaluation()
 
     data class Blocked(val reason: String) : RoleChangeEvaluation()
@@ -21,14 +23,16 @@ sealed class RoleChangeEvaluation {
 
 object RoleGovernanceHelper {
 
-    val SELECTABLE_ROLES = listOf("Admin", "Treasurer", "Member")
+    val SELECTABLE_ROLES = listOf("Admin", "Treasurer", "Secretary", "Member")
     const val MAX_ADMINS = 2
     const val MAX_TREASURERS = 1
+    const val MAX_SECRETARIES = 1
 
     fun normalizeRole(role: String): String? {
         return when (role.trim().lowercase()) {
             "admin" -> "Admin"
             "treasurer" -> "Treasurer"
+            "secretary" -> "Secretary"
             "member" -> "Member"
             else -> null
         }
@@ -39,7 +43,8 @@ object RoleGovernanceHelper {
         target: User,
         requestedRole: String,
         allUsers: List<User>,
-        hasPendingTransfer: Boolean
+        hasPendingTransfer: Boolean,
+        hasPendingSecretaryTransfer: Boolean = false
     ): RoleChangeEvaluation {
         if (!actor.isActiveMember || !actor.role.equals("Admin", ignoreCase = true)) {
             return RoleChangeEvaluation.Blocked("Permission denied.")
@@ -59,6 +64,7 @@ object RoleGovernanceHelper {
         val activeUsers = allUsers.filter { it.isActiveMember }
         val activeAdmins = activeUsers.filter { it.role.equals("Admin", ignoreCase = true) }
         val activeTreasurers = activeUsers.filter { it.role.equals("Treasurer", ignoreCase = true) }
+        val activeSecretaries = activeUsers.filter { it.role.equals("Secretary", ignoreCase = true) }
         val adminUids = activeAdmins.map { it.uid }.distinct()
 
         // 1. Self-role change rules for Admin
@@ -73,7 +79,8 @@ object RoleGovernanceHelper {
                 action = RoleChangeAction.SELF_STEP_DOWN,
                 normalizedRole = "Member",
                 activeAdminUids = adminUids,
-                sittingTreasurer = activeTreasurers.firstOrNull()
+                sittingTreasurer = activeTreasurers.firstOrNull(),
+                sittingSecretary = activeSecretaries.firstOrNull()
             )
         }
 
@@ -86,7 +93,8 @@ object RoleGovernanceHelper {
                 action = RoleChangeAction.IMMEDIATE_UPDATE,
                 normalizedRole = "Admin",
                 activeAdminUids = adminUids,
-                sittingTreasurer = activeTreasurers.firstOrNull()
+                sittingTreasurer = activeTreasurers.firstOrNull(),
+                sittingSecretary = activeSecretaries.firstOrNull()
             )
         }
 
@@ -98,7 +106,8 @@ object RoleGovernanceHelper {
                     action = RoleChangeAction.IMMEDIATE_UPDATE,
                     normalizedRole = "Treasurer",
                     activeAdminUids = adminUids,
-                    sittingTreasurer = null
+                    sittingTreasurer = null,
+                    sittingSecretary = activeSecretaries.firstOrNull()
                 )
             }
             if (hasPendingTransfer) {
@@ -108,7 +117,32 @@ object RoleGovernanceHelper {
                 action = RoleChangeAction.CREATE_TREASURER_TRANSFER,
                 normalizedRole = "Treasurer",
                 activeAdminUids = adminUids,
-                sittingTreasurer = sittingTreasurer
+                sittingTreasurer = sittingTreasurer,
+                sittingSecretary = activeSecretaries.firstOrNull()
+            )
+        }
+
+        // 3b. Secretary governance (max 1 Secretary + handoff when Secretary already exists — mirrors Treasurer)
+        if (normalizedRole == "Secretary") {
+            val sittingSecretary = activeSecretaries.firstOrNull()
+            if (sittingSecretary == null) {
+                return RoleChangeEvaluation.Allowed(
+                    action = RoleChangeAction.IMMEDIATE_UPDATE,
+                    normalizedRole = "Secretary",
+                    activeAdminUids = adminUids,
+                    sittingTreasurer = activeTreasurers.firstOrNull(),
+                    sittingSecretary = null
+                )
+            }
+            if (hasPendingSecretaryTransfer) {
+                return RoleChangeEvaluation.Blocked("A Secretary transfer request is already pending.")
+            }
+            return RoleChangeEvaluation.Allowed(
+                action = RoleChangeAction.CREATE_SECRETARY_TRANSFER,
+                normalizedRole = "Secretary",
+                activeAdminUids = adminUids,
+                sittingTreasurer = activeTreasurers.firstOrNull(),
+                sittingSecretary = sittingSecretary
             )
         }
 
@@ -116,12 +150,16 @@ object RoleGovernanceHelper {
         if (currentTargetRole == "Treasurer" && hasPendingTransfer) {
             return RoleChangeEvaluation.Blocked("A Treasurer transfer request is already pending.")
         }
+        if (currentTargetRole == "Secretary" && hasPendingSecretaryTransfer) {
+            return RoleChangeEvaluation.Blocked("A Secretary transfer request is already pending.")
+        }
 
         return RoleChangeEvaluation.Allowed(
             action = RoleChangeAction.IMMEDIATE_UPDATE,
             normalizedRole = "Member",
             activeAdminUids = adminUids,
-            sittingTreasurer = activeTreasurers.firstOrNull()
+            sittingTreasurer = activeTreasurers.firstOrNull(),
+            sittingSecretary = activeSecretaries.firstOrNull()
         )
     }
 }

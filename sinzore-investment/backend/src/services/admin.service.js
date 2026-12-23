@@ -26,6 +26,7 @@ const COLLECTIONS_TO_WIPE = [
   'summary',
   'config',
   'treasurer_transfers',
+  'secretary_transfers',
 ];
 
 const BATCH_LIMIT = 450;
@@ -143,6 +144,8 @@ class AdminService {
         adminUids: [adminUid],
         treasurerUid: '',
         pendingTransferId: '',
+        secretaryUid: '',
+        pendingSecretaryTransferId: '',
         updatedAt: Date.now(),
       });
     }

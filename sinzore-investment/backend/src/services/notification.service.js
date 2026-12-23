@@ -16,22 +16,32 @@ class NotificationService {
    * Creates a targeted user or role notification
    */
   async createNotification({
-    recipientId, // Specific user UID or 'ALL_MEMBERS' | 'ALL_ADMINS' | 'ALL_TREASURERS'
+    recipientId, // Specific user UID or 'ALL_MEMBERS' | 'ALL_ADMINS' | 'ALL_TREASURERS' | 'ALL_SECRETARIES'
     title,
     message,
-    type = 'SYSTEM_ALERT', // CONTRIBUTION_SUCCESS | REPAYMENT_SUCCESS | LOAN_APPROVED | LOAN_DENIED | LOAN_CLEARED | TREASURY_ADJUSTMENT | SYSTEM_ALERT
+    type = 'SYSTEM_ALERT', // CONTRIBUTION_SUCCESS | REPAYMENT_SUCCESS | LOAN_APPROVED | LOAN_DENIED | LOAN_CLEARED | TREASURY_ADJUSTMENT | LOAN_REMINDER | SYSTEM_ALERT
     metadata = {},
+    createdBy = '',
+    authorId = '',
+    senderName = '',
   }) {
     const notificationId = this.generateNotificationId();
+    const resolvedAuthor = String(createdBy || authorId || '').trim();
+    const nowMs = Date.now();
     const notificationDoc = {
+      id: notificationId,
       notificationId,
       recipientId: recipientId || 'ALL_MEMBERS',
       title: title || 'Notification',
       message: message || '',
       type,
       metadata,
+      senderName: senderName || 'System',
+      createdBy: resolvedAuthor,
+      authorId: resolvedAuthor,
+      timestamp: nowMs,
       isRead: false,
-      createdAt: Timestamp ? Timestamp.now() : new Date().toISOString(),
+      createdAt: Timestamp ? Timestamp.now() : new Date(nowMs).toISOString(),
     };
 
     logger.info(`[NOTIFICATION SERVICE] Dispatching notification #${notificationId} [${type}] to ${recipientId}`);
@@ -48,13 +58,25 @@ class NotificationService {
   /**
    * Broadcast notification to multiple users / roles
    */
-  async broadcastNotification({ recipientRole = 'ALL_MEMBERS', title, message, type = 'SYSTEM_ALERT', metadata = {} }) {
+  async broadcastNotification({
+    recipientRole = 'ALL_MEMBERS',
+    title,
+    message,
+    type = 'SYSTEM_ALERT',
+    metadata = {},
+    createdBy = '',
+    authorId = '',
+    senderName = '',
+  }) {
     return await this.createNotification({
       recipientId: recipientRole,
       title,
       message,
       type,
       metadata,
+      createdBy,
+      authorId,
+      senderName,
     });
   }
 
@@ -65,8 +87,10 @@ class NotificationService {
     logger.info(`[NOTIFICATION SERVICE] Fetching notifications for user: ${userId}, role: ${role}`);
 
     const recipientTargets = [userId, 'ALL_MEMBERS'];
-    if (role === 'ADMIN') recipientTargets.push('ALL_ADMINS');
-    if (role === 'TREASURER') recipientTargets.push('ALL_TREASURERS');
+    const normalizedRole = String(role || 'MEMBER').toUpperCase();
+    if (normalizedRole === 'ADMIN') recipientTargets.push('ALL_ADMINS');
+    if (normalizedRole === 'TREASURER') recipientTargets.push('ALL_TREASURERS');
+    if (normalizedRole === 'SECRETARY') recipientTargets.push('ALL_SECRETARIES');
 
     if (initialized && db) {
       const snap = await db.collection('notifications')

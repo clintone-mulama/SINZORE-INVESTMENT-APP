@@ -278,8 +278,8 @@ test('Loan application and queued approval reject cleanly when treasury < princi
       principalAmount: 5000,
     });
     assert.equal(app.disbursementFee, 29);
-    assert.equal(app.profitAmount, 500); // 10% on 5000 only, zero interest on 29 fee
-    assert.equal(app.totalRepayment, 5529); // 5000 + 500 + 29
+    assert.equal(app.profitAmount, 250); // 5% on 5000 only, zero interest on 29 fee
+    assert.equal(app.totalRepayment, 5279); // 5000 + 250 + 29
 
     // Another disbursement/debit lowers treasury to 5000 (covers principal 5000, fails 5029)
     await ctx.financialService.manualTreasuryAdjustment({
@@ -321,13 +321,13 @@ test('Loan application and queued approval reject cleanly when treasury < princi
     const sumAfterApprove = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
     assert.equal(cfgAfterApprove.totalBalance, 0);
     assert.equal(sumAfterApprove.availableTreasuryCash, 0);
-    assert.equal(cfgAfterApprove.activeLoans, 5529);
+    assert.equal(cfgAfterApprove.activeLoans, 5279);
   } finally {
     ctx.restore();
   }
 });
 
-test('Loan interest is strictly 10% on principal only, totalInterestEarned excludes fee, and treasury integrity reconciles', async () => {
+test('Loan interest is strictly 5% on principal only, totalInterestEarned excludes fee, and treasury integrity reconciles', async () => {
   const ctx = setupFinancialContext();
   try {
     await ctx.financialService.initializeTreasuryBalance({ amount: 50000, performedBy: 'Admin' });
@@ -338,7 +338,7 @@ test('Loan interest is strictly 10% on principal only, totalInterestEarned exclu
       receiptNumber: 'CONTRIB_1',
     });
 
-    // Principal 12,000 -> fee = 50 (10,001..15,000 band), interest = 1,200 (10% of 12,000 ONLY)
+    // Principal 12,000 -> fee = 50 (10,001..15,000 band), interest = 600 (5% of 12,000 ONLY)
     const manual = await ctx.financialService.recordManualLoan({
       memberId: 'm_1',
       memberName: 'John Kamau',
@@ -346,12 +346,12 @@ test('Loan interest is strictly 10% on principal only, totalInterestEarned exclu
       performedBy: 'Treasurer',
     });
     assert.equal(manual.disbursementFee, 50);
-    assert.equal(manual.profitAmount, 1200);
+    assert.equal(manual.profitAmount, 600);
     assert.equal(manual.totalDeductedFromTreasury, 12050);
-    assert.equal(manual.totalRepayment, 13250); // 12,000 + 1,200 + 50
+    assert.equal(manual.totalRepayment, 12650); // 12,000 + 600 + 50
     assert.equal(manual.treasuryBalanceAfter, 47950); // 60,000 - 12,050
 
-    // Partial repayment 1230: fee-first allocation covers 50 fee + 1180 profit -> 0 fee, 20 profit, 12000 principal remaining
+    // Partial repayment 1230: fee-first allocation covers 50 fee + 600 profit + 580 principal -> 0 fee, 0 profit, 11420 principal remaining
     const partial = await ctx.financialService.recordLoanRepayment({
       loanId: manual.loanId,
       memberId: 'm_1',
@@ -360,28 +360,28 @@ test('Loan interest is strictly 10% on principal only, totalInterestEarned exclu
       receiptNumber: 'REPAY_PART_1',
     });
     assert.equal(partial.feePaid, 50);
-    assert.equal(partial.profitPaid, 1180);
-    assert.equal(partial.principalPaid, 0);
+    assert.equal(partial.profitPaid, 600);
+    assert.equal(partial.principalPaid, 580);
     assert.equal(partial.remainingFee, 0);
-    assert.equal(partial.remainingProfit, 20);
-    assert.equal(partial.remainingPrincipal, 12000);
-    assert.equal(partial.balanceRemaining, 12020);
+    assert.equal(partial.remainingProfit, 0);
+    assert.equal(partial.remainingPrincipal, 11420);
+    assert.equal(partial.balanceRemaining, 11420);
 
     let sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(sum.totalInterestEarned, 1180); // Fee (50) is NOT counted as earned interest
+    assert.equal(sum.totalInterestEarned, 600); // Fee (50) is NOT counted as earned interest
 
-    // Pay off the remaining 12020 via recordLoanRepayment (20 remaining profit + 12000 remaining principal)
+    // Pay off the remaining 11420 via recordLoanRepayment
     const payoff = await ctx.financialService.recordLoanRepayment({
       loanId: manual.loanId,
       memberId: 'm_1',
       memberName: 'John Kamau',
-      amount: 12020,
+      amount: 11420,
       receiptNumber: 'REPAY_CLR_1',
     });
     assert.equal(payoff.isLoanCleared, true);
     assert.equal(payoff.feePaid, 0);
-    assert.equal(payoff.profitPaid, 20);
-    assert.equal(payoff.principalPaid, 12000);
+    assert.equal(payoff.profitPaid, 0);
+    assert.equal(payoff.principalPaid, 11420);
 
     const loanDoc = (await ctx.mockDb.collection('loans').doc(manual.loanId).get()).data();
     assert.equal(loanDoc.status, 'CLEARED');
@@ -391,14 +391,14 @@ test('Loan interest is strictly 10% on principal only, totalInterestEarned exclu
     assert.equal(loanDoc.balanceRemaining, 0);
 
     sum = (await ctx.mockDb.collection('summary').doc('statistics').get()).data();
-    assert.equal(sum.totalInterestEarned, 1200);
+    assert.equal(sum.totalInterestEarned, 600);
 
-    // 60000 - 12050 + 13250 = 61200; integrity check must balance cleanly
+    // 60000 - 12050 + 12650 = 60600; integrity check must balance cleanly
     const cfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
-    assert.equal(cfg.totalBalance, 61200);
+    assert.equal(cfg.totalBalance, 60600);
     const audit = await ctx.integrityService.verifyTreasuryIntegrity({ performedBy: 'System', autoRepair: false });
     assert.equal(audit.isBalanced, true);
-    assert.equal(audit.recalculatedBalance, 61200);
+    assert.equal(audit.recalculatedBalance, 60600);
     assert.equal(audit.discrepancy, 0);
   } finally {
     ctx.restore();

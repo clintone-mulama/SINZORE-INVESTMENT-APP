@@ -733,10 +733,20 @@ fun DashboardSuccessState(
             )
         }
 
+        // Secretary quick action buttons
+        val secretaryActions = remember {
+            listOf(
+                ActionItem("Individual Member Activity", Icons.Default.PersonSearch, "member_activity_picker", isCoded = true),
+                ActionItem("Send Announcement", Icons.Default.Campaign, "send_announcement", isCoded = true),
+                ActionItem("Treasury Activities", Icons.Default.History, "treasury_activities", isCoded = true)
+            )
+        }
+
         // Chunk lists into pairs of 2 to display in 2-column layout without nested LazyVerticalGrid scroll issues
         val commonChunked = remember(commonActions) { commonActions.chunked(2) }
         val treasurerChunked = remember(treasurerActions) { treasurerActions.chunked(2) }
         val adminChunked = remember(adminActions) { adminActions.chunked(2) }
+        val secretaryChunked = remember(secretaryActions) { secretaryActions.chunked(2) }
 
         // Render sections based on roles and requirements
         val customNavigate: (String) -> Unit = { destination ->
@@ -803,6 +813,16 @@ fun DashboardSuccessState(
             ActionsSection(
                 title = "ADMIN ACTIONS",
                 chunkedItems = adminChunked,
+                context = context,
+                onNavigate = customNavigate
+            )
+        }
+
+        // 4. Secretary quick action buttons (ONLY for Secretary role, on top of default buttons)
+        if (user.role.equals("Secretary", ignoreCase = true)) {
+            ActionsSection(
+                title = "SECRETARY ACTIONS",
+                chunkedItems = secretaryChunked,
                 context = context,
                 onNavigate = customNavigate
             )
@@ -1190,6 +1210,7 @@ fun ActionTile(
         "update_current_balance" -> R.drawable.ic_fin_wallet_gold
         "treasury_activities" -> R.drawable.ic_fin_history
         "send_announcement" -> R.drawable.ic_fin_announcement
+        "member_activity_picker" -> R.drawable.ic_fin_group_blue
         else -> null
     }
 
@@ -1490,7 +1511,7 @@ fun ApplyLoanDialog(
 
                     val amountVal = amountText.toDoubleOrNull() ?: 0.0
                     val feeVal = if (amountVal > 0) FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal) else null
-                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
+                    val interestVal = kotlin.math.round((amountVal * 0.05) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(16.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -1505,7 +1526,7 @@ fun ApplyLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10% on Principal):", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text("Interest (5% on Principal):", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(
@@ -1917,7 +1938,7 @@ fun ManualAddLoanDialog(
                     val amountVal = amountText.toDoubleOrNull() ?: 0.0
                     if (amountVal > 0) {
                         val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
-                        val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
+                        val interestVal = kotlin.math.round((amountVal * 0.05) * 100.0) / 100.0
                         Spacer(modifier = Modifier.height(14.dp))
                         GlassSlabCard(
                             containerColor = SurfaceContainer,
@@ -1934,7 +1955,7 @@ fun ManualAddLoanDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("Interest Rate (Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
-                                    Text("10%", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
+                                    Text("5%", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -2020,7 +2041,7 @@ fun ManualAddLoanDialog(
         val member = selectedMember
         val amount = amountText.toDoubleOrNull() ?: 0.0
         val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amount) ?: 0.0
-        val interestVal = kotlin.math.round((amount * 0.10) * 100.0) / 100.0
+        val interestVal = kotlin.math.round((amount * 0.05) * 100.0) / 100.0
         val treasuryDeduction = kotlin.math.round((amount + feeVal) * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestVal + feeVal) * 100.0) / 100.0
         if (member != null) {

@@ -475,3 +475,234 @@ test('Treasurer rules: Case A immediate when 0 treasurers, Case B pending transf
     ctx.restore();
   }
 });
+
+test('Secretary rules: immediate when 0 secretaries, pending transfer + duplicate guard + sitting Secretary Reject & Accept swap, Admin cannot self-assign Secretary', async () => {
+  const ctx = setupRoleGovernanceContext();
+  try {
+    await seedUsers(ctx.mockDb);
+
+    // Admin cannot self-assign Secretary -> 400
+    const resSelfSecretary = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { targetUid: 'admin_1', role: 'Secretary' } },
+      resSelfSecretary
+    );
+    assert.equal(resSelfSecretary.out.statusCode, 400);
+    assert.equal(resSelfSecretary.out.body.message, 'Admins can only change their own role to Member.');
+
+    // Case A: 0 active secretaries -> member_1 immediately becomes Secretary
+    const resCaseA = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { targetUid: 'member_1', role: 'Secretary' } },
+      resCaseA
+    );
+    assert.equal(resCaseA.out.statusCode, 200);
+    assert.equal(resCaseA.out.body.data.immediate, true);
+    assert.equal((await ctx.mockDb.collection('users').doc('member_1').get()).data().role, 'Secretary');
+
+    // Secretary is blocked from strict admin & treasury staff endpoints
+    const resSecRoleBlocked = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' }, body: { targetUid: 'member_2', role: 'Treasurer' } },
+      resSecRoleBlocked
+    );
+    assert.equal(resSecRoleBlocked.out.statusCode, 403);
+
+    const resSecTreasuryBlocked = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireTreasuryStaff, (req, res) => res.status(200).json({ ok: true })],
+      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' } },
+      resSecTreasuryBlocked
+    );
+    assert.equal(resSecTreasuryBlocked.out.statusCode, 403);
+
+    // Case B: 1 active secretary -> appointing member_2 creates PENDING transfer
+    const resCaseB = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { targetUid: 'member_2', role: 'Secretary' } },
+      resCaseB
+    );
+    assert.equal(resCaseB.out.statusCode, 200);
+    assert.equal(resCaseB.out.body.data.immediate, false);
+    assert.equal(resCaseB.out.body.data.transferCreated, true);
+    const transferId = resCaseB.out.body.data.transferId;
+    assert.ok(transferId);
+
+    // Duplicate pending Secretary transfer blocked -> 409
+    const resDup = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { targetUid: 'member_3', role: 'Secretary' } },
+      resDup
+    );
+    assert.equal(resDup.out.statusCode, 409);
+    assert.equal(resDup.out.body.message, 'A Secretary transfer request is already pending.');
+
+    // Admin/Member cannot spoof Accept/Reject -> 403
+    const resSpoofAdmin = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => ctx.authController.respondToSecretaryTransfer(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { transferId, action: 'ACCEPT' } },
+      resSpoofAdmin
+    );
+    assert.equal(resSpoofAdmin.out.statusCode, 403);
+
+    // Sitting Secretary rejects -> roles unchanged
+    const resReject = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => ctx.authController.respondToSecretaryTransfer(req, res, next)],
+      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' }, body: { transferId, action: 'REJECT' } },
+      resReject
+    );
+    assert.equal(resReject.out.statusCode, 200);
+    assert.equal(resReject.out.body.data.status, 'REJECTED');
+    assert.equal((await ctx.mockDb.collection('users').doc('member_1').get()).data().role, 'Secretary');
+    assert.equal((await ctx.mockDb.collection('users').doc('member_2').get()).data().role, 'Member');
+
+    // New transfer -> Accept atomic swap
+    const resCaseB2 = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireStrictAdmin, (req, res, next) => ctx.authController.updateUserRole(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, body: { targetUid: 'member_3', role: 'Secretary' } },
+      resCaseB2
+    );
+    const transferId2 = resCaseB2.out.body.data.transferId;
+
+    const resAccept = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => ctx.authController.respondToSecretaryTransfer(req, res, next)],
+      { headers: { authorization: 'Bearer token:member_1:m1@sinzore.org' }, body: { transferId: transferId2, action: 'ACCEPT' } },
+      resAccept
+    );
+    assert.equal(resAccept.out.statusCode, 200);
+    assert.equal(resAccept.out.body.data.status, 'ACCEPTED');
+    assert.equal((await ctx.mockDb.collection('users').doc('member_3').get()).data().role, 'Secretary');
+    assert.equal((await ctx.mockDb.collection('users').doc('member_1').get()).data().role, 'Member');
+
+    const gov = (await ctx.mockDb.collection('config').doc('role_governance').get()).data();
+    assert.equal(gov.secretaryUid, 'member_3');
+    assert.equal(gov.pendingSecretaryTransferId, '');
+
+    const activities = Array.from(ctx.mockDb._dump('activities').values());
+    assert.ok(activities.some((a) => a.activityType === 'Secretary Handoff' && a.isTreasuryAction === true));
+    assert.ok(activities.some((a) => a.activityType === 'Secretary Transfer Rejected' && a.isTreasuryAction === true));
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Secretary announcements: Secretary can only edit/delete own announcements while Admin manages all', async () => {
+  const ctx = setupRoleGovernanceContext();
+  try {
+    await seedUsers(ctx.mockDb);
+    await ctx.mockDb.collection('users').doc('sec_1').set({ uid: 'sec_1', fullName: 'Jane Sec', role: 'Secretary', status: 'Active', isDeleted: false });
+    await ctx.mockDb.collection('notifications').doc('ann_admin').set({
+      id: 'ann_admin',
+      title: 'Admin Notice',
+      message: 'From admin',
+      type: 'announcement',
+      createdBy: 'admin_1',
+      authorId: 'admin_1',
+    });
+    await ctx.mockDb.collection('notifications').doc('ann_sec').set({
+      id: 'ann_sec',
+      title: 'Sec Notice',
+      message: 'From secretary',
+      type: 'announcement',
+      createdBy: 'sec_1',
+      authorId: 'sec_1',
+    });
+
+    const notificationsController = require('../src/controllers/notifications.controller');
+
+    // Secretary CANNOT delete Admin's announcement
+    const resDelAdmin = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireAdminOrSecretary, (req, res, next) => notificationsController.deleteNotification(req, res, next)],
+      { headers: { authorization: 'Bearer token:sec_1:sec@sinzore.org' }, params: { id: 'ann_admin' } },
+      resDelAdmin
+    );
+    assert.equal(resDelAdmin.out.statusCode, 403);
+
+    // Secretary CAN edit and delete own announcement
+    const resEditOwn = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireAdminOrSecretary, (req, res, next) => notificationsController.updateNotification(req, res, next)],
+      { headers: { authorization: 'Bearer token:sec_1:sec@sinzore.org' }, params: { id: 'ann_sec' }, body: { title: 'Updated Sec Notice', message: 'Updated body' } },
+      resEditOwn
+    );
+    assert.equal(resEditOwn.out.statusCode, 200);
+
+    const resDelOwn = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireAdminOrSecretary, (req, res, next) => notificationsController.deleteNotification(req, res, next)],
+      { headers: { authorization: 'Bearer token:sec_1:sec@sinzore.org' }, params: { id: 'ann_sec' } },
+      resDelOwn
+    );
+    assert.equal(resDelOwn.out.statusCode, 200);
+
+    // Admin CAN delete any announcement
+    const resAdminDel = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, ctx.authMiddleware.requireAdminOrSecretary, (req, res, next) => notificationsController.deleteNotification(req, res, next)],
+      { headers: { authorization: 'Bearer token:admin_1:a1@sinzore.org' }, params: { id: 'ann_admin' } },
+      resAdminDel
+    );
+    assert.equal(resAdminDel.out.statusCode, 200);
+  } finally {
+    ctx.restore();
+  }
+});
+
+test('Monthly loan reminder job runs on 1st of month (EAT), skips zero/cleared/pending/removed, and deduplicates per user/month', async () => {
+  const ctx = setupRoleGovernanceContext();
+  try {
+    await ctx.mockDb.collection('users').doc('u_active').set({ uid: 'u_active', fullName: 'Mary Njeri', role: 'Member', status: 'Active', isDeleted: false });
+    await ctx.mockDb.collection('users').doc('u_cleared').set({ uid: 'u_cleared', fullName: 'Paul Ochieng', role: 'Member', status: 'Active', isDeleted: false });
+    await ctx.mockDb.collection('users').doc('u_pending').set({ uid: 'u_pending', fullName: 'Grace Wambui', role: 'Member', status: 'Active', isDeleted: false });
+    await ctx.mockDb.collection('users').doc('u_removed').set({ uid: 'u_removed', fullName: 'Old Member', role: 'Member', status: 'REMOVED', isDeleted: true });
+
+    await ctx.mockDb.collection('loans').doc('l1').set({ applicantId: 'u_active', status: 'APPROVED', balanceRemaining: 5279 });
+    await ctx.mockDb.collection('loans').doc('l2').set({ applicantId: 'u_cleared', status: 'CLEARED', balanceRemaining: 0 });
+    await ctx.mockDb.collection('loans').doc('l3').set({ applicantId: 'u_pending', status: 'PENDING', balanceRemaining: 4000 });
+    await ctx.mockDb.collection('loans').doc('l4').set({ applicantId: 'u_removed', status: 'APPROVED', balanceRemaining: 2000 });
+
+    const jobsService = require('../src/services/jobs.service');
+
+    // Non-1st day in EAT (2027-01-02 09:00 EAT = 06:00 UTC) -> skipped
+    const skipRes = await jobsService.processMonthlyLoanReminders({ now: new Date('2027-01-02T06:00:00Z') });
+    assert.equal(skipRes.skipped, true);
+    assert.equal(skipRes.reason, 'NOT_FIRST_OF_MONTH');
+    assert.equal(ctx.mockDb._dump('notifications').size, 0);
+
+    // 1st day in EAT via UTC boundary (2026-12-31 22:00 UTC = 2027-01-01 01:00 EAT) -> sends ONLY to u_active
+    const run1 = await jobsService.processMonthlyLoanReminders({ now: new Date('2026-12-31T22:00:00Z') });
+    assert.equal(run1.skipped, false);
+    assert.equal(run1.monthKey, '2027-01');
+    assert.equal(run1.sentCount, 1);
+
+    const notifs = Array.from(ctx.mockDb._dump('notifications').values());
+    assert.equal(notifs.length, 1);
+    assert.equal(notifs[0].recipientId, 'u_active');
+    assert.equal(notifs[0].type, 'loan_reminder');
+    assert.equal(notifs[0].title, 'Loan Reminder');
+    assert.equal(
+      notifs[0].message,
+      'Hello Mary, you currently have an active loan balance of KES 5,279. Whenever you can, please consider making even a small installment to help keep the family strong and moving forward. Thank you!'
+    );
+
+    const uActive = (await ctx.mockDb.collection('users').doc('u_active').get()).data();
+    assert.equal(uActive.lastLoanReminderMonth, '2027-01');
+
+    // Re-running on same month (even forced) deduplicates via lastLoanReminderMonth
+    const run2 = await jobsService.processMonthlyLoanReminders({ now: new Date('2027-01-01T10:00:00Z'), force: true });
+    assert.equal(run2.sentCount, 0);
+    assert.equal(ctx.mockDb._dump('notifications').size, 1);
+  } finally {
+    ctx.restore();
+  }
+});

@@ -246,8 +246,8 @@ class LoansViewModel(
 
         val configRef = firestore.collection("config").document("global")
         val loanDocRef = firestore.collection("loans").document()
-        val interestRate = 0.10
-        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestRate = 0.05
+        // Interest (5%) strictly on principal only (never on disbursementFee)
         val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
 
@@ -377,10 +377,16 @@ class LoansViewModel(
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
             val disbursementFee = FeeCalculator.calculateBuyGoodsToMobileFee(principal)
-            // Interest (10%) strictly on principal only
+            val rawRate = loanSnapshot.getDouble("interestRate") ?: 0.0
+            val rateDecimal = when {
+                rawRate > 1.0 -> rawRate / 100.0
+                rawRate > 0.0 -> rawRate
+                else -> 0.05
+            }
+            // Interest (default 5% for new loans; preserves stored rate/profit on historical loans) strictly on principal only
             val profitAmount = loanSnapshot.getDouble("profitAmount")
                 ?: loanSnapshot.getDouble("interestAmount")
-                ?: (kotlin.math.round(principal * 10.0) / 100.0)
+                ?: (kotlin.math.round(principal * rateDecimal * 100.0) / 100.0)
             val totalRepayment = kotlin.math.round((principal + profitAmount + disbursementFee) * 100.0) / 100.0
             val totalDeductedFromTreasury = kotlin.math.round((principal + disbursementFee) * 100.0) / 100.0
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
@@ -798,8 +804,8 @@ class LoansViewModel(
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
         val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
-        val interestRate = 0.10
-        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestRate = 0.05
+        // Interest (5%) strictly on principal only (never on disbursementFee)
         val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
         val totalDeductedFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0

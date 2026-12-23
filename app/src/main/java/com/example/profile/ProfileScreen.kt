@@ -41,6 +41,7 @@ import com.example.common.components.sculptedHeroSlab
 import com.example.common.components.sculptedPillSlab
 import com.example.dashboard.DashboardUiState
 import com.example.dashboard.DashboardViewModel
+import com.example.models.calculateUserActiveLoanBalance
 import com.example.settings.PreferencesManager
 import com.example.ui.theme.AccentBlueBorder
 import com.example.ui.theme.FintechBlue
@@ -75,6 +76,7 @@ fun ProfileScreen(
     val uiState by viewModel.uiState.collectAsState()
     val isBiometricsEnabled by preferencesManager.biometricsEnabledFlow.collectAsState(initial = false)
     val userActivities by viewModel.userActivities.collectAsState()
+    val activeLoans by viewModel.activeLoans.collectAsState()
 
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -142,11 +144,8 @@ fun ProfileScreen(
                         it.activityType.contains("Contribution", ignoreCase = true)
                     }.sumOf { it.amount }
                 }
-                val totalLoans = remember(userActivities) {
-                    userActivities.filter {
-                        it.activityType.contains("Loan", ignoreCase = true) &&
-                        !it.activityType.contains("Denial", ignoreCase = true)
-                    }.sumOf { it.amount }
+                val totalLoans = remember(activeLoans, user.uid) {
+                    calculateUserActiveLoanBalance(activeLoans, user.uid)
                 }
                 val transactionsCount = remember(userActivities) { userActivities.size }
 
@@ -262,7 +261,7 @@ fun ProfileScreen(
                             modifier = Modifier.weight(1f)
                         )
                         ProfileStatCard(
-                            number = "KSh ${formatStatValue(totalLoans)}",
+                            number = "KES ${formatStatValue(totalLoans)}",
                             label = "Loans",
                             valueColor = WarmAmber,
                             modifier = Modifier.weight(1f)

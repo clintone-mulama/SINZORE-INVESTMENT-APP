@@ -348,7 +348,9 @@ fun ApproveDenyLoansDialog(
                     val principal = currentLoanToApprove.effectiveAmount
                     val fee = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(principal) ?: currentLoanToApprove.effectiveDisbursementFee
                     val treasuryDeduction = kotlin.math.round((principal + fee) * 100.0) / 100.0
-                    val interest = kotlin.math.round((principal * 0.10) * 100.0) / 100.0
+                    val interestRatePct = kotlin.math.round(currentLoanToApprove.effectiveInterestRateDecimal * 10000.0) / 100.0
+                    val interestRateLabel = if (interestRatePct % 1.0 == 0.0) "${interestRatePct.toInt()}%" else "$interestRatePct%"
+                    val interest = currentLoanToApprove.effectiveProfitAmount
                     val totalRepayable = kotlin.math.round((principal + interest + fee) * 100.0) / 100.0
 
                     Text(
@@ -383,7 +385,7 @@ fun ApproveDenyLoansDialog(
                             }
                             HorizontalDivider(color = InstitutionalBorderSubtle)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("10% Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = InstitutionalTextSecondary)
+                                Text("$interestRateLabel Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = InstitutionalTextSecondary)
                                 Text("KES ${String.format("%,.2f", interest)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = InstitutionalTextPrimary)
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -252,15 +252,19 @@ function requireRole(allowedRoles = []) {
 }
 
 /**
- * Shortcut helper for Admin and Treasurer access
+ * Shortcut helpers for role-based access control
  */
 const requireAdmin = requireRole(['ADMIN', 'TREASURER', 'SECRETARY', 'CHAIRMAN']);
+const requireTreasuryStaff = requireRole(['ADMIN', 'TREASURER']);
+const requireAdminOrSecretary = requireRole(['ADMIN', 'SECRETARY']);
 const requireStrictAdmin = requireRole(['ADMIN']);
 
 module.exports = {
   verifyToken,
   requireRole,
   requireAdmin,
+  requireTreasuryStaff,
+  requireAdminOrSecretary,
   requireStrictAdmin,
   clearUserAuthCache,
   warmUserAuthFromHeader,

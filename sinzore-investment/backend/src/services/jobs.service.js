@@ -11,6 +11,9 @@ let jobSchedulerInterval = null;
 class BackgroundJobSystem {
   constructor() {
     this.isProcessing = false;
+    this.isSendingMonthlyReminders = false;
+    this.lastMonthlyReminderScanAtMs = 0;
+    this.lastMonthlyReminderDateKey = '';
   }
 
   /**
@@ -52,6 +55,9 @@ class BackgroundJobSystem {
 
     jobSchedulerInterval = setInterval(() => {
       this.processPendingJobs();
+      this.processMonthlyLoanReminders().catch((err) => {
+        logger.error(`[MONTHLY LOAN REMINDER ERROR] ${err.message}`);
+      });
     }, intervalMs);
   }
 
@@ -161,6 +167,10 @@ class BackgroundJobSystem {
 
         case 'cleanupExpiredTempRecords':
           result = await this.cleanupExpiredTempRecordsJob();
+          break;
+
+        case 'monthlyLoanReminder':
+          result = await this.processMonthlyLoanReminders({ force: Boolean(job.payload?.force) });
           break;
 
         default:
@@ -357,6 +367,181 @@ class BackgroundJobSystem {
     }
 
     return { status: 'CLEANED', expiredRecordsRemoved };
+  }
+
+  /**
+   * Returns current year, month, day, and keys in Kenya time (Africa/Nairobi, EAT).
+   */
+  getEatDateParts(now = new Date()) {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Nairobi',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const parts = formatter.formatToParts(now);
+    const get = (type) => parts.find((p) => p.type === type)?.value || '';
+    const year = get('year');
+    const month = get('month');
+    const day = get('day');
+    return {
+      year: Number(year),
+      month: Number(month),
+      day: Number(day),
+      monthKey: `${year}-${month}`,
+      dateKey: `${year}-${month}-${day}`,
+    };
+  }
+
+  /**
+   * Job 5: Monthly Loan Reminder Notifications (1st of every month, EAT)
+   * Sends a personalized, immutable notification to each active user with active loan balance > 0.
+   * Deduplicates per user/month via `users/{uid}.lastLoanReminderMonth`.
+   */
+  async processMonthlyLoanReminders({ now = new Date(), force = false } = {}) {
+    const eat = this.getEatDateParts(now);
+    if (!force && eat.day !== 1) {
+      return { skipped: true, reason: 'NOT_FIRST_OF_MONTH', dateKey: eat.dateKey };
+    }
+
+    const nowMs = now.getTime();
+    const scanIntervalMs = 60 * 60 * 1000; // Re-scan at most once per hour during the 1st
+    if (
+      !force &&
+      this.lastMonthlyReminderDateKey === eat.dateKey &&
+      this.lastMonthlyReminderScanAtMs > 0 &&
+      (nowMs - this.lastMonthlyReminderScanAtMs) < scanIntervalMs
+    ) {
+      return { skipped: true, reason: 'THROTTLED', dateKey: eat.dateKey };
+    }
+
+    if (this.isSendingMonthlyReminders) {
+      return { skipped: true, reason: 'ALREADY_RUNNING', dateKey: eat.dateKey };
+    }
+
+    if (!initialized || !db) {
+      return { skipped: true, reason: 'DB_NOT_INITIALIZED', dateKey: eat.dateKey };
+    }
+
+    this.isSendingMonthlyReminders = true;
+    this.lastMonthlyReminderDateKey = eat.dateKey;
+    this.lastMonthlyReminderScanAtMs = nowMs;
+
+    let sentCount = 0;
+    let skippedCount = 0;
+    const errors = [];
+
+    try {
+      const loansSnap = await db.collection('loans').get();
+      const balancesByUid = new Map();
+
+      for (const doc of (loansSnap.docs || [])) {
+        const loan = typeof doc.data === 'function' ? (doc.data() || {}) : {};
+        const statusUpper = String(loan.status || '').trim().toUpperCase();
+        if (statusUpper !== 'APPROVED' && statusUpper !== 'DISBURSED') continue;
+
+        const uid = String(
+          loan.applicantId || loan.memberId || loan.userId || loan.applicantUid || ''
+        ).trim();
+        if (!uid) continue;
+
+        let remaining = 0;
+        if (loan.balanceRemaining !== undefined && loan.balanceRemaining !== null) {
+          remaining = Number(loan.balanceRemaining);
+        } else if (loan.remainingPrincipal !== undefined && loan.remainingPrincipal !== null) {
+          remaining =
+            Number(loan.remainingPrincipal || 0) +
+            Number(loan.remainingProfit ?? loan.remainingInterest ?? 0) +
+            Number(loan.remainingFee || 0);
+        } else {
+          remaining = Number(loan.totalRepayment || 0);
+        }
+
+        if (!Number.isFinite(remaining) || remaining <= 0) continue;
+        balancesByUid.set(uid, Math.round(((balancesByUid.get(uid) || 0) + remaining) * 100) / 100);
+      }
+
+      for (const [uid, amountOwed] of balancesByUid.entries()) {
+        if (amountOwed <= 0) continue;
+        try {
+          const sent = await db.runTransaction(async (tx) => {
+            const userRef = db.collection('users').doc(uid);
+            const userSnap = await tx.get(userRef);
+            if (!userSnap.exists) return false;
+
+            const user = userSnap.data() || {};
+            const userStatus = String(user.status || 'Active').trim().toUpperCase();
+            if (
+              user.isDeleted === true ||
+              userStatus === 'REMOVED' ||
+              userStatus === 'DELETED' ||
+              userStatus === 'DISABLED'
+            ) {
+              return false;
+            }
+
+            if (user.lastLoanReminderMonth === eat.monthKey) {
+              return false;
+            }
+
+            const fullName = String(user.fullName || user.name || '').trim();
+            const firstName = fullName ? fullName.split(/\s+/)[0] : 'Member';
+            const roundedAmount = Math.round(amountOwed * 100) / 100;
+            const formattedAmount = roundedAmount.toLocaleString('en-KE', {
+              minimumFractionDigits: Number.isInteger(roundedAmount) ? 0 : 2,
+              maximumFractionDigits: 2,
+            });
+
+            const title = 'Loan Reminder';
+            const message = `Hello ${firstName}, you currently have an active loan balance of KES ${formattedAmount}. Whenever you can, please consider making even a small installment to help keep the family strong and moving forward. Thank you!`;
+
+            const notifRef = db.collection('notifications').doc();
+            const notifTimestamp = Date.now();
+            tx.set(notifRef, {
+              id: notifRef.id,
+              notificationId: notifRef.id,
+              title,
+              message,
+              timestamp: notifTimestamp,
+              senderName: 'System',
+              type: 'loan_reminder',
+              recipientId: uid,
+              reminderMonth: eat.monthKey,
+              isSystemGenerated: true,
+              createdAt: Timestamp ? Timestamp.now() : new Date(notifTimestamp).toISOString(),
+            });
+
+            tx.update(userRef, {
+              lastLoanReminderMonth: eat.monthKey,
+              lastLoanReminderSentAt: notifTimestamp,
+            });
+
+            return true;
+          });
+
+          if (sent) {
+            sentCount += 1;
+          } else {
+            skippedCount += 1;
+          }
+        } catch (err) {
+          logger.error(`[JOB: MONTHLY LOAN REMINDER] Failed for user ${uid}: ${err.message}`);
+          errors.push({ uid, error: err.message });
+        }
+      }
+
+      logger.info(`[JOB: MONTHLY LOAN REMINDER] Month ${eat.monthKey}: sent=${sentCount}, skipped=${skippedCount}, errors=${errors.length}`);
+      return {
+        skipped: false,
+        monthKey: eat.monthKey,
+        dateKey: eat.dateKey,
+        sentCount,
+        skippedCount,
+        errors,
+      };
+    } finally {
+      this.isSendingMonthlyReminders = false;
+    }
   }
 
   /**

@@ -3,12 +3,13 @@ const { clearUserAuthCache } = require('../middleware/auth');
 const firebaseService = require('./firebase.service');
 const logger = require('../utils/logger');
 
-const VALID_ROLES = ['Admin', 'Treasurer', 'Member'];
+const VALID_ROLES = ['Admin', 'Treasurer', 'Secretary', 'Member'];
 
 function normalizeRole(role) {
   const raw = String(role || '').trim().toLowerCase();
   if (raw === 'admin') return 'Admin';
   if (raw === 'treasurer') return 'Treasurer';
+  if (raw === 'secretary') return 'Secretary';
   if (raw === 'member') return 'Member';
   const err = new Error('Invalid role.');
   err.statusCode = 400;
@@ -57,13 +58,22 @@ class RoleService {
       const usersCol = db.collection('users');
       const govRef = db.collection('config').doc('role_governance');
       const transfersCol = db.collection('treasurer_transfers');
+      const secretaryTransfersCol = db.collection('secretary_transfers');
 
-      const [actorSnap, targetSnap, govSnap, allUsersSnap, pendingTransfersSnap] = await Promise.all([
+      const [
+        actorSnap,
+        targetSnap,
+        govSnap,
+        allUsersSnap,
+        pendingTransfersSnap,
+        pendingSecretaryTransfersSnap,
+      ] = await Promise.all([
         tx.get(usersCol.doc(cleanActorUid)),
         tx.get(usersCol.doc(cleanTargetUid)),
         tx.get(govRef),
         tx.get(usersCol),
         tx.get(transfersCol.where('status', '==', 'PENDING')),
+        tx.get(secretaryTransfersCol.where('status', '==', 'PENDING')),
       ]);
 
       if (!actorSnap.exists || !isActiveUser(actorSnap.data())) {
@@ -93,17 +103,21 @@ class RoleService {
 
       const activeAdmins = [];
       const activeTreasurers = [];
+      const activeSecretaries = [];
       for (const doc of (allUsersSnap.docs || [])) {
         const d = doc.data() || {};
         if (!isActiveUser(d)) continue;
         const r = String(d.role || 'Member').trim().toLowerCase();
         if (r === 'admin') activeAdmins.push({ uid: doc.id, fullName: d.fullName || 'Admin', ...d });
         if (r === 'treasurer') activeTreasurers.push({ uid: doc.id, fullName: d.fullName || 'Treasurer', ...d });
+        if (r === 'secretary') activeSecretaries.push({ uid: doc.id, fullName: d.fullName || 'Secretary', ...d });
       }
 
       const existingGov = govSnap.exists ? (govSnap.data() || {}) : {};
       const existingPendingDoc = (pendingTransfersSnap.docs || []).find((d) => (d.data() || {}).status === 'PENDING') || null;
       const existingPendingId = existingPendingDoc ? existingPendingDoc.id : '';
+      const existingPendingSecretaryDoc = (pendingSecretaryTransfersSnap.docs || []).find((d) => (d.data() || {}).status === 'PENDING') || null;
+      const existingPendingSecretaryId = existingPendingSecretaryDoc ? existingPendingSecretaryDoc.id : '';
 
       if (currentTargetRole === targetRole) {
         const err = new Error(`Already ${targetRole}.`);
@@ -126,12 +140,15 @@ class RoleService {
 
         const nextAdminUids = activeAdmins.map((a) => a.uid).filter((id) => id !== cleanActorUid);
         const nextTreasurerUid = activeTreasurers[0]?.uid || '';
+        const nextSecretaryUid = activeSecretaries[0]?.uid || '';
 
         tx.update(usersCol.doc(cleanTargetUid), { role: 'Member' });
         tx.set(govRef, {
           adminUids: nextAdminUids,
           treasurerUid: nextTreasurerUid,
           pendingTransferId: existingPendingId,
+          secretaryUid: nextSecretaryUid,
+          pendingSecretaryTransferId: existingPendingSecretaryId,
           updatedAt: nowMs,
         }, { merge: true });
 
@@ -179,12 +196,36 @@ class RoleService {
 
         const nextAdminUids = Array.from(new Set([...activeAdmins.map((a) => a.uid), cleanTargetUid]));
         const nextTreasurerUid = currentTargetRole === 'Treasurer' ? '' : (activeTreasurers[0]?.uid || '');
+        const nextSecretaryUid = currentTargetRole === 'Secretary' ? '' : (activeSecretaries[0]?.uid || '');
+        let nextPendingId = existingPendingId;
+        let nextPendingSecretaryId = existingPendingSecretaryId;
+
+        if (currentTargetRole === 'Treasurer' && existingPendingDoc) {
+          tx.update(existingPendingDoc.ref, {
+            status: 'CANCELLED',
+            resolvedAt: nowMs,
+            resolvedByUid: cleanActorUid,
+            resolvedByName: actorName,
+          });
+          nextPendingId = '';
+        }
+        if (currentTargetRole === 'Secretary' && existingPendingSecretaryDoc) {
+          tx.update(existingPendingSecretaryDoc.ref, {
+            status: 'CANCELLED',
+            resolvedAt: nowMs,
+            resolvedByUid: cleanActorUid,
+            resolvedByName: actorName,
+          });
+          nextPendingSecretaryId = '';
+        }
 
         tx.update(usersCol.doc(cleanTargetUid), { role: 'Admin' });
         tx.set(govRef, {
           adminUids: nextAdminUids,
           treasurerUid: nextTreasurerUid,
-          pendingTransferId: existingPendingId,
+          pendingTransferId: nextPendingId,
+          secretaryUid: nextSecretaryUid,
+          pendingSecretaryTransferId: nextPendingSecretaryId,
           updatedAt: nowMs,
         }, { merge: true });
 
@@ -227,11 +268,24 @@ class RoleService {
         if (activeTreasurers.length === 0) {
           // Case A: No active Treasurer -> takes effect immediately
           const nextAdminUids = activeAdmins.map((a) => a.uid).filter((id) => id !== cleanTargetUid);
+          const nextSecretaryUid = currentTargetRole === 'Secretary' ? '' : (activeSecretaries[0]?.uid || '');
+          let nextPendingSecretaryId = existingPendingSecretaryId;
+          if (currentTargetRole === 'Secretary' && existingPendingSecretaryDoc) {
+            tx.update(existingPendingSecretaryDoc.ref, {
+              status: 'CANCELLED',
+              resolvedAt: nowMs,
+              resolvedByUid: cleanActorUid,
+              resolvedByName: actorName,
+            });
+            nextPendingSecretaryId = '';
+          }
           tx.update(usersCol.doc(cleanTargetUid), { role: 'Treasurer' });
           tx.set(govRef, {
             adminUids: nextAdminUids,
             treasurerUid: cleanTargetUid,
             pendingTransferId: existingPendingId,
+            secretaryUid: nextSecretaryUid,
+            pendingSecretaryTransferId: nextPendingSecretaryId,
             updatedAt: nowMs,
           }, { merge: true });
 
@@ -299,6 +353,8 @@ class RoleService {
           adminUids: activeAdmins.map((a) => a.uid),
           treasurerUid: sittingTreasurer.uid,
           pendingTransferId: transferRef.id,
+          secretaryUid: activeSecretaries[0]?.uid || '',
+          pendingSecretaryTransferId: existingPendingSecretaryId,
           updatedAt: nowMs,
         }, { merge: true });
 
@@ -340,9 +396,144 @@ class RoleService {
         };
       }
 
+      // 3b. Appointing Secretary (max 1 Secretary + Handoff when Secretary exists — mirrors Treasurer)
+      if (targetRole === 'Secretary') {
+        if (activeSecretaries.length === 0) {
+          // Case A: No active Secretary -> takes effect immediately
+          const nextAdminUids = activeAdmins.map((a) => a.uid).filter((id) => id !== cleanTargetUid);
+          const nextTreasurerUid = currentTargetRole === 'Treasurer' ? '' : (activeTreasurers[0]?.uid || '');
+          let nextPendingId = existingPendingId;
+          if (currentTargetRole === 'Treasurer' && existingPendingDoc) {
+            tx.update(existingPendingDoc.ref, {
+              status: 'CANCELLED',
+              resolvedAt: nowMs,
+              resolvedByUid: cleanActorUid,
+              resolvedByName: actorName,
+            });
+            nextPendingId = '';
+          }
+          tx.update(usersCol.doc(cleanTargetUid), { role: 'Secretary' });
+          tx.set(govRef, {
+            adminUids: nextAdminUids,
+            treasurerUid: nextTreasurerUid,
+            pendingTransferId: nextPendingId,
+            secretaryUid: cleanTargetUid,
+            pendingSecretaryTransferId: existingPendingSecretaryId,
+            updatedAt: nowMs,
+          }, { merge: true });
+
+          const actRef = db.collection('activities').doc();
+          tx.set(actRef, {
+            id: actRef.id,
+            userId: cleanActorUid,
+            userName: actorName,
+            activityType: 'Role Update',
+            amount: 0,
+            details: `Admin ${actorName} changed ${targetName}'s role from ${currentTargetRole} to Secretary.`,
+            timestamp: nowMs,
+            dateStr: exactDateStr,
+            isTreasuryAction: true,
+          });
+
+          const notifRef = db.collection('notifications').doc();
+          tx.set(notifRef, {
+            id: notifRef.id,
+            notificationId: notifRef.id,
+            title: 'Secretary Appointed',
+            message: `Admin ${actorName} appointed ${targetName} as Secretary.`,
+            timestamp: nowMs,
+            senderName: actorName,
+            type: 'role_update',
+            recipientId: 'ALL_MEMBERS',
+          });
+
+          return {
+            immediate: true,
+            transferCreated: false,
+            targetUid: cleanTargetUid,
+            role: 'Secretary',
+            message: `${targetName}'s role has been changed to Secretary.`,
+          };
+        }
+
+        // Case B: An active Secretary already exists -> create pending transfer request
+        if (existingPendingSecretaryDoc || existingGov.pendingSecretaryTransferId) {
+          const err = new Error('A Secretary transfer request is already pending.');
+          err.statusCode = 409;
+          throw err;
+        }
+
+        const sittingSecretary = activeSecretaries[0];
+        const sittingName = String(sittingSecretary.fullName || 'Secretary').trim() || 'Secretary';
+        const transferRef = secretaryTransfersCol.doc();
+        const transferDoc = {
+          id: transferRef.id,
+          status: 'PENDING',
+          nomineeUid: cleanTargetUid,
+          nomineeName: targetName,
+          fromSecretaryUid: sittingSecretary.uid,
+          fromSecretaryName: sittingName,
+          requestedByAdminUid: cleanActorUid,
+          requestedByAdminName: actorName,
+          createdAt: nowMs,
+          resolvedAt: null,
+          resolvedByUid: null,
+          resolvedByName: null,
+        };
+
+        tx.set(transferRef, transferDoc);
+        tx.set(govRef, {
+          adminUids: activeAdmins.map((a) => a.uid),
+          treasurerUid: activeTreasurers[0]?.uid || '',
+          pendingTransferId: existingPendingId,
+          secretaryUid: sittingSecretary.uid,
+          pendingSecretaryTransferId: transferRef.id,
+          updatedAt: nowMs,
+        }, { merge: true });
+
+        const notifRef = db.collection('notifications').doc();
+        tx.set(notifRef, {
+          id: notifRef.id,
+          notificationId: notifRef.id,
+          title: 'Secretary Transfer Request',
+          message: `Admin ${actorName} appointed ${targetName} as incoming Secretary. ${sittingName}, please Accept or Reject in Treasury Activity.`,
+          timestamp: nowMs,
+          senderName: actorName,
+          type: 'secretary_transfer_pending',
+          recipientId: sittingSecretary.uid,
+        });
+
+        const actRef = db.collection('activities').doc();
+        tx.set(actRef, {
+          id: actRef.id,
+          userId: cleanActorUid,
+          userName: actorName,
+          activityType: 'Secretary Transfer Requested',
+          amount: 0,
+          details: `Admin ${actorName} initiated a Secretary transfer from ${sittingName} to ${targetName}.`,
+          timestamp: nowMs,
+          dateStr: exactDateStr,
+          isTreasuryAction: true,
+        });
+
+        return {
+          immediate: false,
+          transferCreated: true,
+          transferRole: 'Secretary',
+          transferId: transferRef.id,
+          targetUid: cleanTargetUid,
+          nomineeName: targetName,
+          fromSecretaryUid: sittingSecretary.uid,
+          fromSecretaryName: sittingName,
+          role: currentTargetRole,
+          message: `Secretary transfer request sent to ${sittingName} for ${targetName}.`,
+        };
+      }
+
       // 4. Demoting another user to Member
       const nextAdminUids = activeAdmins.map((a) => a.uid).filter((id) => id !== cleanTargetUid);
       const nextTreasurerUid = currentTargetRole === 'Treasurer' ? '' : (activeTreasurers[0]?.uid || '');
+      const nextSecretaryUid = currentTargetRole === 'Secretary' ? '' : (activeSecretaries[0]?.uid || '');
 
       let nextPendingId = existingPendingId;
       if (currentTargetRole === 'Treasurer' && existingPendingDoc) {
@@ -354,12 +545,24 @@ class RoleService {
         });
         nextPendingId = '';
       }
+      let nextPendingSecretaryId = existingPendingSecretaryId;
+      if (currentTargetRole === 'Secretary' && existingPendingSecretaryDoc) {
+        tx.update(existingPendingSecretaryDoc.ref, {
+          status: 'CANCELLED',
+          resolvedAt: nowMs,
+          resolvedByUid: cleanActorUid,
+          resolvedByName: actorName,
+        });
+        nextPendingSecretaryId = '';
+      }
 
       tx.update(usersCol.doc(cleanTargetUid), { role: 'Member' });
       tx.set(govRef, {
         adminUids: nextAdminUids,
         treasurerUid: nextTreasurerUid,
         pendingTransferId: nextPendingId,
+        secretaryUid: nextSecretaryUid,
+        pendingSecretaryTransferId: nextPendingSecretaryId,
         updatedAt: nowMs,
       }, { merge: true });
 
@@ -397,7 +600,9 @@ class RoleService {
     }
 
     await firebaseService.logAuditEvent({
-      action: txResult.transferCreated ? 'TREASURER_TRANSFER_REQUESTED' : 'UPDATE_USER_ROLE',
+      action: txResult.transferCreated
+        ? (txResult.transferRole === 'Secretary' ? 'SECRETARY_TRANSFER_REQUESTED' : 'TREASURER_TRANSFER_REQUESTED')
+        : 'UPDATE_USER_ROLE',
       userId: cleanActorUid,
       details: { targetUid: cleanTargetUid, ...txResult },
     });
@@ -618,6 +823,226 @@ class RoleService {
       return null;
     }
     const snap = await db.collection('treasurer_transfers').where('status', '==', 'PENDING').limit(1).get();
+    if (!snap || snap.empty || !snap.docs || snap.docs.length === 0) {
+      return null;
+    }
+    const doc = snap.docs[0];
+    return { id: doc.id, ...(doc.data() || {}) };
+  }
+
+  async respondToSecretaryTransfer({ actorUid, transferId = '', action }) {
+    if (!initialized || !db) {
+      const err = new Error('Service unavailable.');
+      err.statusCode = 503;
+      throw err;
+    }
+
+    const cleanActorUid = String(actorUid || '').trim();
+    const normalizedAction = String(action || '').trim().toUpperCase();
+    if (!['ACCEPT', 'REJECT'].includes(normalizedAction)) {
+      const err = new Error('Invalid action.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const nowMs = Date.now();
+    const exactDateStr = formatDateStr(nowMs);
+
+    const txResult = await db.runTransaction(async (tx) => {
+      const usersCol = db.collection('users');
+      const govRef = db.collection('config').doc('role_governance');
+      const transfersCol = db.collection('secretary_transfers');
+
+      const govSnap = await tx.get(govRef);
+      const govData = govSnap.exists ? (govSnap.data() || {}) : {};
+      const resolvedTransferId = String(transferId || govData.pendingSecretaryTransferId || '').trim();
+
+      if (!resolvedTransferId) {
+        const err = new Error('No pending transfer.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const transferRef = transfersCol.doc(resolvedTransferId);
+      const [transferSnap, actorSnap, allUsersSnap] = await Promise.all([
+        tx.get(transferRef),
+        tx.get(usersCol.doc(cleanActorUid)),
+        tx.get(usersCol),
+      ]);
+
+      if (!transferSnap.exists) {
+        const err = new Error('No pending transfer.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const transferData = transferSnap.data() || {};
+      if (String(transferData.status || '').toUpperCase() !== 'PENDING') {
+        const err = new Error('Transfer already resolved.');
+        err.statusCode = 409;
+        throw err;
+      }
+
+      if (!actorSnap.exists || !isActiveUser(actorSnap.data())) {
+        const err = new Error('Permission denied.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const actorData = actorSnap.data() || {};
+      const actorRole = normalizeRole(actorData.role || 'Member');
+      if (actorRole !== 'Secretary' || cleanActorUid !== transferData.fromSecretaryUid) {
+        const err = new Error('Permission denied.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const actorName = String(actorData.fullName || transferData.fromSecretaryName || 'Secretary').trim();
+      const nomineeSnap = await tx.get(usersCol.doc(transferData.nomineeUid));
+      const nomineeData = nomineeSnap.exists ? (nomineeSnap.data() || {}) : null;
+      const nomineeName = String(nomineeData?.fullName || transferData.nomineeName || 'Member').trim();
+
+      const activeAdminUids = [];
+      for (const doc of (allUsersSnap.docs || [])) {
+        const d = doc.data() || {};
+        if (isActiveUser(d) && String(d.role || '').trim().toLowerCase() === 'admin') {
+          activeAdminUids.push(doc.id);
+        }
+      }
+
+      if (normalizedAction === 'REJECT') {
+        tx.update(transferRef, {
+          status: 'REJECTED',
+          resolvedAt: nowMs,
+          resolvedByUid: cleanActorUid,
+          resolvedByName: actorName,
+        });
+        tx.set(govRef, {
+          adminUids: activeAdminUids,
+          secretaryUid: cleanActorUid,
+          pendingSecretaryTransferId: '',
+          updatedAt: nowMs,
+        }, { merge: true });
+
+        const actRef = db.collection('activities').doc();
+        tx.set(actRef, {
+          id: actRef.id,
+          userId: cleanActorUid,
+          userName: actorName,
+          activityType: 'Secretary Transfer Rejected',
+          amount: 0,
+          details: `Secretary ${actorName} rejected the Secretary transfer to ${nomineeName}.`,
+          timestamp: nowMs,
+          dateStr: exactDateStr,
+          isTreasuryAction: true,
+        });
+
+        const notifRef = db.collection('notifications').doc();
+        tx.set(notifRef, {
+          id: notifRef.id,
+          notificationId: notifRef.id,
+          title: 'Secretary Transfer Rejected',
+          message: `Secretary ${actorName} declined the Secretary transfer to ${nomineeName}. An Admin may appoint again if desired.`,
+          timestamp: nowMs,
+          senderName: actorName,
+          type: 'secretary_transfer_rejected',
+          recipientId: transferData.requestedByAdminUid || 'ALL_MEMBERS',
+        });
+
+        return {
+          status: 'REJECTED',
+          transferId: resolvedTransferId,
+          nomineeUid: transferData.nomineeUid,
+          nomineeName,
+          fromSecretaryUid: cleanActorUid,
+          fromSecretaryName: actorName,
+          message: 'Secretary transfer rejected.',
+        };
+      }
+
+      // ACCEPT path -> atomic handoff
+      if (!nomineeSnap.exists || !isActiveUser(nomineeData)) {
+        const err = new Error('Nominee unavailable.');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      tx.update(usersCol.doc(transferData.nomineeUid), { role: 'Secretary' });
+      tx.update(usersCol.doc(cleanActorUid), { role: 'Member' });
+      tx.update(transferRef, {
+        status: 'ACCEPTED',
+        resolvedAt: nowMs,
+        resolvedByUid: cleanActorUid,
+        resolvedByName: actorName,
+      });
+      tx.set(govRef, {
+        adminUids: activeAdminUids.filter((id) => id !== transferData.nomineeUid && id !== cleanActorUid),
+        secretaryUid: transferData.nomineeUid,
+        pendingSecretaryTransferId: '',
+        updatedAt: nowMs,
+      }, { merge: true });
+
+      const actRef = db.collection('activities').doc();
+      tx.set(actRef, {
+        id: actRef.id,
+        userId: cleanActorUid,
+        userName: actorName,
+        activityType: 'Secretary Handoff',
+        amount: 0,
+        details: `Secretary ${actorName} accepted handoff and transferred Secretary role to ${nomineeName}.`,
+        timestamp: nowMs,
+        dateStr: exactDateStr,
+        isTreasuryAction: true,
+      });
+
+      const notifRef = db.collection('notifications').doc();
+      tx.set(notifRef, {
+        id: notifRef.id,
+        notificationId: notifRef.id,
+        title: 'Secretary Handoff Completed',
+        message: `${nomineeName} is now the active Secretary after ${actorName} accepted the role transfer.`,
+        timestamp: nowMs,
+        senderName: actorName,
+        type: 'secretary_handoff',
+        recipientId: 'ALL_MEMBERS',
+      });
+
+      return {
+        status: 'ACCEPTED',
+        transferId: resolvedTransferId,
+        nomineeUid: transferData.nomineeUid,
+        nomineeName,
+        fromSecretaryUid: cleanActorUid,
+        fromSecretaryName: actorName,
+        message: `Secretary role transferred to ${nomineeName}.`,
+      };
+    });
+
+    if (txResult.status === 'ACCEPTED') {
+      clearUserAuthCache(txResult.fromSecretaryUid);
+      clearUserAuthCache(txResult.nomineeUid);
+      if (auth && typeof auth.setCustomUserClaims === 'function') {
+        await Promise.allSettled([
+          auth.setCustomUserClaims(txResult.nomineeUid, { role: 'SECRETARY' }),
+          auth.setCustomUserClaims(txResult.fromSecretaryUid, { role: 'MEMBER' }),
+        ]);
+      }
+    }
+
+    await firebaseService.logAuditEvent({
+      action: txResult.status === 'ACCEPTED' ? 'SECRETARY_HANDOFF_ACCEPTED' : 'SECRETARY_HANDOFF_REJECTED',
+      userId: cleanActorUid,
+      details: txResult,
+    });
+
+    return txResult;
+  }
+
+  async getPendingSecretaryTransfer() {
+    if (!initialized || !db) {
+      return null;
+    }
+    const snap = await db.collection('secretary_transfers').where('status', '==', 'PENDING').limit(1).get();
     if (!snap || snap.empty || !snap.docs || snap.docs.length === 0) {
       return null;
     }

@@ -77,7 +77,7 @@ fun DevelopmentRoleSwitcherDialog(
         }
     }
 
-    val roles = listOf("Member", "Treasurer", "Admin")
+    val roles = listOf("Member", "Secretary", "Treasurer", "Admin")
 
     AnimatedGlassDialog(
         onDismissRequest = { if (!isUpdating) onDismiss() },

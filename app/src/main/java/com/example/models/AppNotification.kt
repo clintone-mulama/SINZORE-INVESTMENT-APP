@@ -12,7 +12,10 @@ data class AppNotification(
     val message: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val senderName: String = "",
-    val type: String = "announcement", // e.g., "announcement", "member_joined", "loan_decision", "manual_record", "member_removed", "loan_repayment", "balance_update"
+    val type: String = "announcement", // e.g., "announcement", "member_joined", "loan_decision", "manual_record", "member_removed", "loan_repayment", "balance_update", "loan_reminder"
+    val createdBy: String = "",
+    val authorId: String = "",
+    val recipientId: String = "",
     val edited: Boolean = false,
     val editedAt: Long? = null,
     @ServerTimestamp

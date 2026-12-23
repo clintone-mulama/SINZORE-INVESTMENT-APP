@@ -124,6 +124,12 @@ class DashboardViewModel(
     private val _pendingTreasurerTransfer = MutableStateFlow<com.example.models.TreasurerTransferRequest?>(null)
     val pendingTreasurerTransfer: StateFlow<com.example.models.TreasurerTransferRequest?> = _pendingTreasurerTransfer.asStateFlow()
 
+    private val _pendingSecretaryTransfer = MutableStateFlow<com.example.models.SecretaryTransferRequest?>(null)
+    val pendingSecretaryTransfer: StateFlow<com.example.models.SecretaryTransferRequest?> = _pendingSecretaryTransfer.asStateFlow()
+
+    private val _selectedMemberActivities = MutableStateFlow<List<com.example.models.UserActivity>>(emptyList())
+    val selectedMemberActivities: StateFlow<List<com.example.models.UserActivity>> = _selectedMemberActivities.asStateFlow()
+
     private val _lastReadNotificationsTimestamp = MutableStateFlow<Long>(0L)
     val lastReadNotificationsTimestamp: StateFlow<Long> = _lastReadNotificationsTimestamp.asStateFlow()
 
@@ -146,6 +152,8 @@ class DashboardViewModel(
     private var notificationsListenerRegistration: ListenerRegistration? = null
     private var contributionsListenerRegistration: ListenerRegistration? = null
     private var treasurerTransferListenerRegistration: ListenerRegistration? = null
+    private var secretaryTransferListenerRegistration: ListenerRegistration? = null
+    private var memberActivitiesListenerRegistration: ListenerRegistration? = null
     private var paymentTxListenerRegistration: ListenerRegistration? = null
     private var contributionJob: Job? = null
     private var repaymentTxListenerRegistration: ListenerRegistration? = null
@@ -306,6 +314,8 @@ class DashboardViewModel(
                     _treasuryActivities.value = emptyList()
                     _removedUserIds.value = emptySet()
                     _pendingTreasurerTransfer.value = null
+                    _pendingSecretaryTransfer.value = null
+                    _selectedMemberActivities.value = emptyList()
                     updateSuccessState()
                     refreshTreasuryState()
                     onSuccess?.invoke()
@@ -399,11 +409,16 @@ class DashboardViewModel(
                                                 val treasId = parsedUsers
                                                     .firstOrNull { it.role.equals("Treasurer", ignoreCase = true) }
                                                     ?.uid ?: ""
+                                                val secId = parsedUsers
+                                                    .firstOrNull { it.role.equals("Secretary", ignoreCase = true) }
+                                                    ?.uid ?: ""
                                                 firestore.collection("config").document("role_governance").set(
                                                     mapOf(
                                                         "adminUids" to adminIds,
                                                         "treasurerUid" to treasId,
                                                         "pendingTransferId" to "",
+                                                        "secretaryUid" to secId,
+                                                        "pendingSecretaryTransferId" to "",
                                                         "updatedAt" to System.currentTimeMillis()
                                                     )
                                                 )
@@ -550,10 +565,21 @@ class DashboardViewModel(
         notificationsListenerRegistration = firestore.collection("notifications")
             .addSnapshotListener { snapshot, error ->
                 if (error == null && snapshot != null) {
+                    val userRoleUpper = (currentUser?.role ?: "").trim().uppercase(Locale.getDefault())
                     val list = mutableListOf<com.example.models.AppNotification>()
                     for (doc in snapshot.documents) {
                         val notif = doc.toObject(com.example.models.AppNotification::class.java)
                         if (notif != null) {
+                            val target = notif.recipientId.trim()
+                            val isVisible = target.isEmpty() ||
+                                target.equals("ALL_MEMBERS", ignoreCase = true) ||
+                                target == uid ||
+                                (target.equals("ALL_ADMINS", ignoreCase = true) && userRoleUpper == "ADMIN") ||
+                                (target.equals("ALL_TREASURERS", ignoreCase = true) && userRoleUpper == "TREASURER") ||
+                                (target.equals("ALL_SECRETARIES", ignoreCase = true) && userRoleUpper == "SECRETARY")
+
+                            if (!isVisible) continue
+
                             list.add(notif.copy(id = doc.id))
                             
                             // Check if this is a newly received notification while the app is active
@@ -607,6 +633,55 @@ class DashboardViewModel(
                     _pendingTreasurerTransfer.value = pending
                 }
             }
+
+        // 11. Real-time Pending Secretary Transfer sync
+        secretaryTransferListenerRegistration = firestore.collection("secretary_transfers")
+            .whereEqualTo("status", "PENDING")
+            .addSnapshotListener { snapshot, error ->
+                if (error == null && snapshot != null) {
+                    val pending = snapshot.documents
+                        .mapNotNull { doc ->
+                            doc.toObject(com.example.models.SecretaryTransferRequest::class.java)
+                                ?.copy(id = doc.id)
+                        }
+                        .filter { it.status.equals("PENDING", ignoreCase = true) }
+                        .maxByOrNull { it.createdAt }
+                    _pendingSecretaryTransfer.value = pending
+                }
+            }
+    }
+
+    /**
+     * Observes a specific member's non-treasury activities in read-only mode
+     * (reusing the exact same collection/filtering as "My Activities").
+     */
+    fun observeMemberActivities(memberUid: String) {
+        memberActivitiesListenerRegistration?.remove()
+        memberActivitiesListenerRegistration = null
+        _selectedMemberActivities.value = emptyList()
+        val cleanUid = memberUid.trim()
+        if (cleanUid.isEmpty()) return
+
+        memberActivitiesListenerRegistration = firestore.collection("activities")
+            .whereEqualTo("userId", cleanUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error == null && snapshot != null) {
+                    val list = mutableListOf<com.example.models.UserActivity>()
+                    for (doc in snapshot.documents) {
+                        val act = doc.toObject(com.example.models.UserActivity::class.java)
+                        if (act != null && !act.isTreasuryAction) {
+                            list.add(act.copy(id = doc.id))
+                        }
+                    }
+                    _selectedMemberActivities.value = list.sortedByDescending { it.timestamp }
+                }
+            }
+    }
+
+    fun clearObservedMemberActivities() {
+        memberActivitiesListenerRegistration?.remove()
+        memberActivitiesListenerRegistration = null
+        _selectedMemberActivities.value = emptyList()
     }
 
     private fun updateSuccessState() {
@@ -662,6 +737,10 @@ class DashboardViewModel(
         contributionsListenerRegistration = null
         treasurerTransferListenerRegistration?.remove()
         treasurerTransferListenerRegistration = null
+        secretaryTransferListenerRegistration?.remove()
+        secretaryTransferListenerRegistration = null
+        memberActivitiesListenerRegistration?.remove()
+        memberActivitiesListenerRegistration = null
         isSyncActive = false
     }
 
@@ -724,8 +803,8 @@ class DashboardViewModel(
         val localDateStr = SimpleDateFormat("MMMM dd, yyyy", Locale.getDefault()).format(now)
         val localTimeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(now)
 
-        // Interest (10%) strictly on principal only (never on disbursementFee)
-        val interestAmount = kotlin.math.round(amount * 0.10 * 100.0) / 100.0
+        // Interest (5%) strictly on principal only (never on disbursementFee)
+        val interestAmount = kotlin.math.round(amount * 0.05 * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
         val totalRequiredFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
         val insufficientBalanceMessage = com.example.common.UserErrorMapper.INSUFFICIENT_FUNDS
@@ -767,7 +846,7 @@ class DashboardViewModel(
             "applicantPhoneNumber" to user.phoneNumber,
             "principalAmount" to amount,
             "loanAmount" to amount,
-            "interestRate" to 0.10,
+            "interestRate" to 0.05,
             "source" to "Member",
             "isManual" to false,
             "dateSubmitted" to now
@@ -1471,8 +1550,8 @@ class DashboardViewModel(
         val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(now)
         val exactTimeStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(now)
 
-        val interestRate = 0.10
-        // Interest (10%) strictly on principal only (never on disbursementFee)
+        val interestRate = 0.05
+        // Interest (5%) strictly on principal only (never on disbursementFee)
         val interestAmount = kotlin.math.round(amount * interestRate * 100.0) / 100.0
         val totalRepayment = kotlin.math.round((amount + interestAmount + disbursementFee) * 100.0) / 100.0
         val totalDeductedFromTreasury = kotlin.math.round((amount + disbursementFee) * 100.0) / 100.0
@@ -1724,10 +1803,16 @@ class DashboardViewModel(
 
             val principal = loanSnapshot.getDouble("amount") ?: loanSnapshot.getDouble("principalAmount") ?: loanSnapshot.getDouble("loanAmount") ?: 0.0
             val disbursementFee = com.example.common.FeeCalculator.calculateBuyGoodsToMobileFee(principal)
-            // Interest (10%) strictly on principal only
+            val rawRate = loanSnapshot.getDouble("interestRate") ?: 0.0
+            val rateDecimal = when {
+                rawRate > 1.0 -> rawRate / 100.0
+                rawRate > 0.0 -> rawRate
+                else -> 0.05
+            }
+            // Interest (default 5% for new loans; preserves stored rate/profit on historical loans) strictly on principal only
             val profitAmount = loanSnapshot.getDouble("profitAmount")
                 ?: loanSnapshot.getDouble("interestAmount")
-                ?: (kotlin.math.round(principal * 10.0) / 100.0)
+                ?: (kotlin.math.round(principal * rateDecimal * 100.0) / 100.0)
             val totalRepayment = kotlin.math.round((principal + profitAmount + disbursementFee) * 100.0) / 100.0
             val totalDeductedFromTreasury = kotlin.math.round((principal + disbursementFee) * 100.0) / 100.0
             val applicantName = loanSnapshot.getString("applicantName") ?: loanSnapshot.getString("applicantFullName") ?: "Member"
@@ -1979,12 +2064,14 @@ class DashboardViewModel(
 
         val usersCol = firestore.collection("users")
         val transfersCol = firestore.collection("treasurer_transfers")
+        val secretaryTransfersCol = firestore.collection("secretary_transfers")
         val govRef = firestore.collection("config").document("role_governance")
 
         viewModelScope.launch {
             try {
                 val usersSnap = usersCol.get().await()
                 val pendingSnap = transfersCol.whereEqualTo("status", "PENDING").get().await()
+                val pendingSecSnap = secretaryTransfersCol.whereEqualTo("status", "PENDING").get().await()
 
                 val allUsers = usersSnap.documents.mapNotNull { doc ->
                     doc.toObject(User::class.java)?.let { parsed ->
@@ -1996,13 +2083,17 @@ class DashboardViewModel(
                 val hasPendingTransfer = pendingSnap.documents.any { doc ->
                     (doc.getString("status") ?: "").equals("PENDING", ignoreCase = true)
                 }
+                val hasPendingSecretaryTransfer = pendingSecSnap.documents.any { doc ->
+                    (doc.getString("status") ?: "").equals("PENDING", ignoreCase = true)
+                }
 
                 when (val evaluation = com.example.common.RoleGovernanceHelper.evaluateRoleChange(
                     actor = liveActor,
                     target = liveTarget,
                     requestedRole = newRole,
                     allUsers = allUsers,
-                    hasPendingTransfer = hasPendingTransfer
+                    hasPendingTransfer = hasPendingTransfer,
+                    hasPendingSecretaryTransfer = hasPendingSecretaryTransfer
                 )) {
                     is com.example.common.RoleChangeEvaluation.Blocked -> {
                         onFailure(evaluation.reason)
@@ -2050,6 +2141,16 @@ class DashboardViewModel(
                             } else {
                                 ""
                             }
+                            val govSecretaryUid = if (govExists) {
+                                govSnap.getString("secretaryUid") ?: (evaluation.sittingSecretary?.uid ?: "")
+                            } else {
+                                evaluation.sittingSecretary?.uid ?: ""
+                            }
+                            val govPendingSecId = if (govExists) {
+                                govSnap.getString("pendingSecretaryTransferId") ?: ""
+                            } else {
+                                ""
+                            }
 
                             val activityRef = firestore.collection("activities").document()
                             val notifRef = firestore.collection("notifications").document()
@@ -2065,6 +2166,8 @@ class DashboardViewModel(
                                         "adminUids" to nextAdminUids,
                                         "treasurerUid" to govTreasurerUid,
                                         "pendingTransferId" to govPendingId,
+                                        "secretaryUid" to govSecretaryUid,
+                                        "pendingSecretaryTransferId" to govPendingSecId,
                                         "updatedAt" to nowMs
                                     )
                                     if (govExists) {
@@ -2108,6 +2211,9 @@ class DashboardViewModel(
                                     if (evaluation.normalizedRole == "Treasurer" && govTreasurerUid.isNotBlank()) {
                                         throw Exception("Transfer approval required.")
                                     }
+                                    if (evaluation.normalizedRole == "Secretary" && govSecretaryUid.isNotBlank()) {
+                                        throw Exception("Transfer approval required.")
+                                    }
 
                                     val nextAdminUids = if (evaluation.normalizedRole == "Admin") {
                                         (govAdminUids + txTarget.uid).distinct()
@@ -2119,12 +2225,19 @@ class DashboardViewModel(
                                         txTarget.uid == govTreasurerUid || txTarget.role.equals("Treasurer", ignoreCase = true) -> ""
                                         else -> govTreasurerUid
                                     }
+                                    val nextSecretaryUid = when {
+                                        evaluation.normalizedRole == "Secretary" -> txTarget.uid
+                                        txTarget.uid == govSecretaryUid || txTarget.role.equals("Secretary", ignoreCase = true) -> ""
+                                        else -> govSecretaryUid
+                                    }
 
                                     transaction.update(usersCol.document(txTarget.uid), "role", evaluation.normalizedRole)
                                     val govPayload = mapOf(
                                         "adminUids" to nextAdminUids,
                                         "treasurerUid" to nextTreasurerUid,
                                         "pendingTransferId" to govPendingId,
+                                        "secretaryUid" to nextSecretaryUid,
+                                        "pendingSecretaryTransferId" to govPendingSecId,
                                         "updatedAt" to nowMs
                                     )
                                     if (govExists) {
@@ -2147,11 +2260,16 @@ class DashboardViewModel(
                                             serverTimestamp = null
                                         )
                                     )
+                                    val apptTitle = when (evaluation.normalizedRole) {
+                                        "Treasurer" -> "Treasurer Appointed"
+                                        "Secretary" -> "Secretary Appointed"
+                                        else -> "Role Updated"
+                                    }
                                     transaction.set(
                                         notifRef,
                                         com.example.models.AppNotification(
                                             id = notifRef.id,
-                                            title = if (evaluation.normalizedRole == "Treasurer") "Treasurer Appointed" else "Role Updated",
+                                            title = apptTitle,
                                             message = "Admin ${txActor.fullName} updated ${txTarget.fullName}'s role to ${evaluation.normalizedRole}.",
                                             timestamp = nowMs,
                                             senderName = txActor.fullName,
@@ -2186,6 +2304,8 @@ class DashboardViewModel(
                                         "adminUids" to govAdminUids,
                                         "treasurerUid" to sittingTreasurer.uid,
                                         "pendingTransferId" to transferRef.id,
+                                        "secretaryUid" to govSecretaryUid,
+                                        "pendingSecretaryTransferId" to govPendingSecId,
                                         "updatedAt" to nowMs
                                     )
                                     if (govExists) {
@@ -2217,7 +2337,73 @@ class DashboardViewModel(
                                             message = "Admin ${txActor.fullName} appointed ${txTarget.fullName} as incoming Treasurer. ${sittingTreasurer.fullName}, please Accept or Reject in Treasury Activity.",
                                             timestamp = nowMs,
                                             senderName = txActor.fullName,
-                                            type = "treasurer_transfer_pending"
+                                            type = "treasurer_transfer_pending",
+                                            recipientId = sittingTreasurer.uid
+                                        )
+                                    )
+                                    "Transfer request sent."
+                                }
+
+                                com.example.common.RoleChangeAction.CREATE_SECRETARY_TRANSFER -> {
+                                    if (govPendingSecId.isNotBlank()) {
+                                        throw Exception("A Secretary transfer request is already pending.")
+                                    }
+                                    val sittingSecretary = evaluation.sittingSecretary
+                                        ?: throw Exception("No active Secretary.")
+
+                                    val transferRef = secretaryTransfersCol.document()
+                                    val transferRequest = com.example.models.SecretaryTransferRequest(
+                                        id = transferRef.id,
+                                        status = "PENDING",
+                                        nomineeUid = txTarget.uid,
+                                        nomineeName = txTarget.fullName,
+                                        fromSecretaryUid = sittingSecretary.uid,
+                                        fromSecretaryName = sittingSecretary.fullName,
+                                        requestedByAdminUid = txActor.uid,
+                                        requestedByAdminName = txActor.fullName,
+                                        createdAt = nowMs
+                                    )
+                                    transaction.set(transferRef, transferRequest)
+
+                                    val govPayload = mapOf(
+                                        "adminUids" to govAdminUids,
+                                        "treasurerUid" to govTreasurerUid,
+                                        "pendingTransferId" to govPendingId,
+                                        "secretaryUid" to sittingSecretary.uid,
+                                        "pendingSecretaryTransferId" to transferRef.id,
+                                        "updatedAt" to nowMs
+                                    )
+                                    if (govExists) {
+                                        transaction.update(govRef, govPayload)
+                                    } else {
+                                        transaction.set(govRef, govPayload)
+                                    }
+
+                                    transaction.set(
+                                        activityRef,
+                                        com.example.models.UserActivity(
+                                            id = activityRef.id,
+                                            userId = txActor.uid,
+                                            userName = txActor.fullName,
+                                            activityType = "Secretary Transfer Requested",
+                                            amount = 0.0,
+                                            details = "Admin ${txActor.fullName} initiated a Secretary transfer from ${sittingSecretary.fullName} to ${txTarget.fullName}.",
+                                            timestamp = nowMs,
+                                            dateStr = exactDateStr,
+                                            isTreasuryAction = true,
+                                            serverTimestamp = null
+                                        )
+                                    )
+                                    transaction.set(
+                                        notifRef,
+                                        com.example.models.AppNotification(
+                                            id = notifRef.id,
+                                            title = "Secretary Transfer Request",
+                                            message = "Admin ${txActor.fullName} appointed ${txTarget.fullName} as incoming Secretary. ${sittingSecretary.fullName}, please Accept or Reject in Treasury Activity.",
+                                            timestamp = nowMs,
+                                            senderName = txActor.fullName,
+                                            type = "secretary_transfer_pending",
+                                            recipientId = sittingSecretary.uid
                                         )
                                     )
                                     "Transfer request sent."
@@ -2400,6 +2586,172 @@ class DashboardViewModel(
         }
     }
 
+    fun respondToSecretaryTransfer(
+        transfer: com.example.models.SecretaryTransferRequest,
+        accept: Boolean,
+        onSuccess: (String) -> Unit,
+        onFailure: (String) -> Unit
+    ) {
+        val user = currentUser ?: run {
+            onFailure("Profile not ready.")
+            return
+        }
+        if (!user.role.equals("Secretary", ignoreCase = true) || user.uid != transfer.fromSecretaryUid) {
+            onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
+            return
+        }
+        if (transfer.id.isBlank()) {
+            onFailure("Invalid request.")
+            return
+        }
+
+        val usersCol = firestore.collection("users")
+        val transfersCol = firestore.collection("secretary_transfers")
+        val govRef = firestore.collection("config").document("role_governance")
+
+        viewModelScope.launch {
+            try {
+                val nowMs = System.currentTimeMillis()
+                val exactDateStr = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(nowMs))
+
+                val resultMessage = firestore.runTransaction { transaction ->
+                    val transferRef = transfersCol.document(transfer.id)
+                    val transferSnap = transaction.get(transferRef)
+                    val govSnap = transaction.get(govRef)
+                    val fromSnap = transaction.get(usersCol.document(transfer.fromSecretaryUid))
+                    val nomineeSnap = transaction.get(usersCol.document(transfer.nomineeUid))
+
+                    if (!transferSnap.exists()) {
+                        throw Exception("Request not found.")
+                    }
+                    val currentStatus = transferSnap.getString("status") ?: ""
+                    if (!currentStatus.equals("PENDING", ignoreCase = true)) {
+                        throw Exception("Request already resolved.")
+                    }
+
+                    val fromUser = fromSnap.toObject(User::class.java)?.let {
+                        if (it.uid.isBlank()) it.copy(uid = fromSnap.id) else it
+                    }
+                    if (fromUser == null || !fromUser.isActiveMember || !fromUser.role.equals("Secretary", ignoreCase = true) || fromUser.uid != user.uid) {
+                        throw Exception(com.example.common.UserErrorMapper.PERMISSION_DENIED)
+                    }
+
+                    val activityRef = firestore.collection("activities").document()
+                    val notifRef = firestore.collection("notifications").document()
+
+                    if (!accept) {
+                        transaction.update(
+                            transferRef,
+                            mapOf(
+                                "status" to "REJECTED",
+                                "resolvedAt" to nowMs,
+                                "resolvedByUid" to user.uid,
+                                "resolvedByName" to user.fullName
+                            )
+                        )
+                        if (govSnap.exists()) {
+                            transaction.update(
+                                govRef,
+                                mapOf(
+                                    "secretaryUid" to transfer.fromSecretaryUid,
+                                    "pendingSecretaryTransferId" to "",
+                                    "updatedAt" to nowMs
+                                )
+                            )
+                        }
+                        transaction.set(
+                            activityRef,
+                            com.example.models.UserActivity(
+                                id = activityRef.id,
+                                userId = user.uid,
+                                userName = user.fullName,
+                                activityType = "Secretary Transfer Rejected",
+                                amount = 0.0,
+                                details = "Secretary ${user.fullName} rejected the Secretary transfer to ${transfer.nomineeName}.",
+                                timestamp = nowMs,
+                                dateStr = exactDateStr,
+                                isTreasuryAction = true,
+                                serverTimestamp = null
+                            )
+                        )
+                        transaction.set(
+                            notifRef,
+                            com.example.models.AppNotification(
+                                id = notifRef.id,
+                                title = "Secretary Transfer Rejected",
+                                message = "Secretary ${user.fullName} declined the Secretary transfer to ${transfer.nomineeName}. An Admin may appoint again if desired.",
+                                timestamp = nowMs,
+                                senderName = user.fullName,
+                                type = "secretary_transfer_rejected"
+                            )
+                        )
+                        "Transfer rejected."
+                    } else {
+                        val nomineeUser = nomineeSnap.toObject(User::class.java)?.let {
+                            if (it.uid.isBlank()) it.copy(uid = nomineeSnap.id) else it
+                        }
+                        if (nomineeUser == null || !nomineeUser.isActiveMember) {
+                            throw Exception("Member is inactive.")
+                        }
+
+                        transaction.update(usersCol.document(transfer.nomineeUid), "role", "Secretary")
+                        transaction.update(usersCol.document(transfer.fromSecretaryUid), "role", "Member")
+                        transaction.update(
+                            transferRef,
+                            mapOf(
+                                "status" to "ACCEPTED",
+                                "resolvedAt" to nowMs,
+                                "resolvedByUid" to user.uid,
+                                "resolvedByName" to user.fullName
+                            )
+                        )
+                        if (govSnap.exists()) {
+                            transaction.update(
+                                govRef,
+                                mapOf(
+                                    "secretaryUid" to transfer.nomineeUid,
+                                    "pendingSecretaryTransferId" to "",
+                                    "updatedAt" to nowMs
+                                )
+                            )
+                        }
+                        transaction.set(
+                            activityRef,
+                            com.example.models.UserActivity(
+                                id = activityRef.id,
+                                userId = user.uid,
+                                userName = user.fullName,
+                                activityType = "Secretary Handoff",
+                                amount = 0.0,
+                                details = "Secretary ${user.fullName} accepted handoff and transferred Secretary role to ${transfer.nomineeName}.",
+                                timestamp = nowMs,
+                                dateStr = exactDateStr,
+                                isTreasuryAction = true,
+                                serverTimestamp = null
+                            )
+                        )
+                        transaction.set(
+                            notifRef,
+                            com.example.models.AppNotification(
+                                id = notifRef.id,
+                                title = "Secretary Handoff Completed",
+                                message = "${transfer.nomineeName} is now the active Secretary after ${user.fullName} accepted the role transfer.",
+                                timestamp = nowMs,
+                                senderName = user.fullName,
+                                type = "secretary_handoff"
+                            )
+                        )
+                        "Secretary role transferred."
+                    }
+                }.await()
+
+                onSuccess(resultMessage)
+            } catch (e: Exception) {
+                onFailure(com.example.common.UserErrorMapper.fromException(e, "Transfer failed."))
+            }
+        }
+    }
+
     fun addNotification(title: String, message: String, type: String, senderName: String = "System") {
         val docRef = firestore.collection("notifications").document()
         val notif = com.example.models.AppNotification(
@@ -2423,7 +2775,9 @@ class DashboardViewModel(
             onFailure("Profile not ready.")
             return
         }
-        if (!user.role.equals("Admin", ignoreCase = true)) {
+        val isAdmin = user.role.equals("Admin", ignoreCase = true)
+        val isSecretary = user.role.equals("Secretary", ignoreCase = true)
+        if (!isAdmin && !isSecretary) {
             onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
@@ -2439,7 +2793,10 @@ class DashboardViewModel(
             message = message.trim(),
             timestamp = System.currentTimeMillis(),
             senderName = user.fullName,
-            type = "announcement"
+            type = "announcement",
+            createdBy = user.uid,
+            authorId = user.uid,
+            recipientId = "ALL_MEMBERS"
         )
 
         docRef.set(notif)
@@ -2462,7 +2819,9 @@ class DashboardViewModel(
             onFailure("Profile not ready.")
             return
         }
-        if (!user.role.equals("Admin", ignoreCase = true)) {
+        val isAdmin = user.role.equals("Admin", ignoreCase = true)
+        val isSecretary = user.role.equals("Secretary", ignoreCase = true)
+        if (!isAdmin && !isSecretary) {
             onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
@@ -2488,6 +2847,14 @@ class DashboardViewModel(
                 if (!docType.equals("announcement", ignoreCase = true)) {
                     onFailure("System alerts cannot be edited.")
                     return@addOnSuccessListener
+                }
+                if (!isAdmin) {
+                    val createdBy = snapshot.getString("createdBy") ?: ""
+                    val authorId = snapshot.getString("authorId") ?: ""
+                    if (createdBy != user.uid && authorId != user.uid) {
+                        onFailure("You can only edit your own announcements.")
+                        return@addOnSuccessListener
+                    }
                 }
                 docRef.update(
                     mapOf(
@@ -2516,7 +2883,9 @@ class DashboardViewModel(
             onFailure("Profile not ready.")
             return
         }
-        if (!user.role.equals("Admin", ignoreCase = true)) {
+        val isAdmin = user.role.equals("Admin", ignoreCase = true)
+        val isSecretary = user.role.equals("Secretary", ignoreCase = true)
+        if (!isAdmin && !isSecretary) {
             onFailure(com.example.common.UserErrorMapper.PERMISSION_DENIED)
             return
         }
@@ -2536,6 +2905,14 @@ class DashboardViewModel(
                 if (!docType.equals("announcement", ignoreCase = true)) {
                     onFailure("System alerts cannot be deleted.")
                     return@addOnSuccessListener
+                }
+                if (!isAdmin) {
+                    val createdBy = snapshot.getString("createdBy") ?: ""
+                    val authorId = snapshot.getString("authorId") ?: ""
+                    if (createdBy != user.uid && authorId != user.uid) {
+                        onFailure("You can only delete your own announcements.")
+                        return@addOnSuccessListener
+                    }
                 }
                 docRef.delete()
                     .addOnSuccessListener {

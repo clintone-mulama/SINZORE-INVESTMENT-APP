@@ -28,7 +28,7 @@ data class ManualLoanRequest(
     @Json(name = "memberId") val memberId: String,
     @Json(name = "memberName") val memberName: String,
     @Json(name = "principalAmount") val principalAmount: Double,
-    @Json(name = "interestRate") val interestRate: Double? = 0.10,
+    @Json(name = "interestRate") val interestRate: Double? = 0.05,
     @Json(name = "durationMonths") val durationMonths: Int? = 1,
     @Json(name = "purpose") val purpose: String? = "Manual Loan",
     @Json(name = "paymentMethod") val paymentMethod: String? = "Manual Recording",

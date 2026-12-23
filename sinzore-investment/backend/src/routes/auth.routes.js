@@ -9,6 +9,9 @@ router.post('/role', verifyToken, requireStrictAdmin, authController.updateUserR
 router.get('/treasurer-transfer/pending', verifyToken, authController.getPendingTreasurerTransfer);
 router.post('/treasurer-transfer/respond', verifyToken, authController.respondToTreasurerTransfer);
 router.post('/treasurer-transfer/:transferId/respond', verifyToken, authController.respondToTreasurerTransfer);
+router.get('/secretary-transfer/pending', verifyToken, authController.getPendingSecretaryTransfer);
+router.post('/secretary-transfer/respond', verifyToken, authController.respondToSecretaryTransfer);
+router.post('/secretary-transfer/:transferId/respond', verifyToken, authController.respondToSecretaryTransfer);
 router.post('/remove-user', verifyToken, requireStrictAdmin, authController.removeUser);
 router.delete('/users/:uid', verifyToken, requireStrictAdmin, authController.removeUser);
 

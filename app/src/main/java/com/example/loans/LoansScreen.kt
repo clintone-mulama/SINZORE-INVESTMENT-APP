@@ -762,7 +762,9 @@ fun ApproveLoanConfirmDialog(
                 val principal = loan.effectiveAmount
                 val fee = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(principal) ?: loan.effectiveDisbursementFee
                 val treasuryDeduction = kotlin.math.round((principal + fee) * 100.0) / 100.0
-                val interest = kotlin.math.round((principal * 0.10) * 100.0) / 100.0
+                val interestRatePct = kotlin.math.round(loan.effectiveInterestRateDecimal * 10000.0) / 100.0
+                val interestRateLabel = if (interestRatePct % 1.0 == 0.0) "${interestRatePct.toInt()}%" else "$interestRatePct%"
+                val interest = loan.effectiveProfitAmount
                 val totalRepayable = kotlin.math.round((principal + interest + fee) * 100.0) / 100.0
 
                 Text(
@@ -798,7 +800,7 @@ fun ApproveLoanConfirmDialog(
                         }
                         HorizontalDivider(color = GlassBorder)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("10% Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
+                            Text("$interestRateLabel Interest (Principal)", style = MaterialTheme.typography.bodySmall, color = SecondaryText)
                             Text(CurrencyFormatter.formatToCurrency(interest), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold).tabular(), color = PrimaryText)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -908,7 +910,7 @@ fun ApplyLoanDialog(
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
                     val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
-                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
+                    val interestVal = kotlin.math.round((amountVal * 0.05) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(14.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -924,7 +926,7 @@ fun ApplyLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text("Interest (5% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(
@@ -1113,7 +1115,7 @@ fun ManualLoanDialog(
                 val amountVal = amountText.toDoubleOrNull() ?: 0.0
                 if (amountVal > 0) {
                     val feeVal = FeeCalculator.calculateBuyGoodsToMobileFeeOrNull(amountVal)
-                    val interestVal = kotlin.math.round((amountVal * 0.10) * 100.0) / 100.0
+                    val interestVal = kotlin.math.round((amountVal * 0.05) * 100.0) / 100.0
                     Spacer(modifier = Modifier.height(14.dp))
                     GlassSlabCard(
                         containerColor = SurfaceContainer,
@@ -1129,7 +1131,7 @@ fun ManualLoanDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Interest (10% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                                Text("Interest (5% on Principal)", style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                                 Text(CurrencyFormatter.formatToCurrency(interestVal), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold).tabular(), color = PrimaryText)
                             }
                             Row(

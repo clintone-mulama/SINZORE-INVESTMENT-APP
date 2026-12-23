@@ -33,7 +33,7 @@ data class Loan(
     val applicantPhoneNumber: String = "",
     val loanAmount: Double = 0.0,
     val principalAmount: Double = 0.0,
-    val interestRate: Double = 0.10,
+    val interestRate: Double = 0.05,
     val interestAmount: Double = 0.0,
     val profitAmount: Double? = null,
     val disbursementFee: Double = 0.0,
@@ -90,7 +90,7 @@ data class Loan(
         get() = when {
             interestRate > 1.0 -> interestRate / 100.0
             interestRate > 0.0 -> interestRate
-            else -> 0.10
+            else -> 0.05
         }
 
     val effectiveDisbursementFee: Double
@@ -265,4 +265,23 @@ enum class LoanStatus {
     DENIED,
     CLEARED
 }
+
+/**
+ * Calculates a user's current active loan balance from live loan documents.
+ * Sums remainingBalance strictly for APPROVED/DISBURSED loans owned by [userId] with balance > 0.
+ * Excludes CLEARED, DENIED, REJECTED, and PENDING loans.
+ */
+fun calculateUserActiveLoanBalance(loans: List<Loan>, userId: String): Double {
+    if (userId.isBlank()) return 0.0
+    val sum = loans
+        .asSequence()
+        .filter { loan ->
+            loan.effectiveApplicantId == userId &&
+                (loan.effectiveStatus == "APPROVED" || loan.effectiveStatus == "DISBURSED") &&
+                loan.remainingBalance > 0.0
+        }
+        .sumOf { it.remainingBalance }
+    return kotlin.math.round(sum * 100.0) / 100.0
+}
+
 

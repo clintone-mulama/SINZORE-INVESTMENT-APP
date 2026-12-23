@@ -128,6 +128,47 @@ class AuthController {
   }
 
   /**
+   * Retrieve the currently pending Secretary transfer request (if any).
+   */
+  async getPendingSecretaryTransfer(req, res, next) {
+    try {
+      const transfer = await roleService.getPendingSecretaryTransfer();
+      return successResponse(res, transfer, transfer ? 'Pending Secretary transfer found' : 'No pending Secretary transfer');
+    } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
+      next(error);
+    }
+  }
+
+  /**
+   * Accept or reject a pending Secretary transfer request (sitting Secretary only).
+   */
+  async respondToSecretaryTransfer(req, res, next) {
+    try {
+      const transferId = String(req.params?.transferId || req.body?.transferId || '').trim();
+      const action = String(req.body?.action || '').trim().toUpperCase();
+      if (!action) {
+        return errorResponse(res, 'Action required.', 400);
+      }
+
+      const result = await roleService.respondToSecretaryTransfer({
+        actorUid: req.user.uid,
+        transferId,
+        action,
+      });
+
+      return successResponse(res, result, result.message || 'Secretary transfer response recorded');
+    } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
+      next(error);
+    }
+  }
+
+  /**
    * Permanently remove a user (Strict Admin only):
    * 1. Deletes Firebase Authentication account so email/phone/ID can re-register later.
    * 2. Wipes email, phone, phoneNumber, idNumber, FCM tokens from users & member_profiles.
@@ -236,6 +277,7 @@ class AuthController {
       let activeCount = 0;
       const activeAdminUids = [];
       let activeTreasurerUid = '';
+      let activeSecretaryUid = '';
       const usersSnap = await db.collection('users').get();
       for (const doc of usersSnap.docs) {
         const data = doc.data() || {};
@@ -245,6 +287,7 @@ class AuthController {
           const r = String(data.role || '').trim().toLowerCase();
           if (r === 'admin') activeAdminUids.push(doc.id);
           if (r === 'treasurer' && !activeTreasurerUid) activeTreasurerUid = doc.id;
+          if (r === 'secretary' && !activeSecretaryUid) activeSecretaryUid = doc.id;
         }
       }
 
@@ -256,6 +299,7 @@ class AuthController {
         db.collection('config').doc('role_governance').set({
           adminUids: activeAdminUids,
           treasurerUid: activeTreasurerUid,
+          secretaryUid: activeSecretaryUid,
           updatedAt: Date.now(),
         }, { merge: true }),
         db.collection('summary').doc('statistics').set({

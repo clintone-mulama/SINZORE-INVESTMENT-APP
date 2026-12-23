@@ -65,7 +65,17 @@ fun NotificationsScreen(
     val context = LocalContext.current
     val notifications by viewModel.notifications.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
-    val isAdmin = (uiState as? DashboardUiState.Success)?.user?.role?.equals("Admin", ignoreCase = true) == true
+    val currentUser = (uiState as? DashboardUiState.Success)?.user
+    val currentUid = currentUser?.uid.orEmpty()
+    val isAdmin = currentUser?.role?.equals("Admin", ignoreCase = true) == true
+    val isSecretary = currentUser?.role?.equals("Secretary", ignoreCase = true) == true
+
+    fun canManageAnnouncement(notif: AppNotification): Boolean {
+        if (notif.id.isBlank() || !notif.type.equals("announcement", ignoreCase = true)) return false
+        if (isAdmin) return true
+        return isSecretary && currentUid.isNotBlank() &&
+            (notif.createdBy == currentUid || notif.authorId == currentUid)
+    }
 
     var actionTargetAnnouncement by remember { mutableStateOf<AppNotification?>(null) }
     var editingAnnouncement by remember { mutableStateOf<AppNotification?>(null) }
@@ -77,7 +87,7 @@ fun NotificationsScreen(
     }
 
     val handleLongPressNotification: (AppNotification) -> Unit = { notif ->
-        if (isAdmin && notif.id.isNotBlank() && notif.type.equals("announcement", ignoreCase = true)) {
+        if (canManageAnnouncement(notif)) {
             actionTargetAnnouncement = notif
         }
     }
@@ -118,7 +128,7 @@ fun NotificationsScreen(
             NotificationsFeedContent(
                 notifications = notifications,
                 showSectionTitle = false,
-                isAdmin = isAdmin,
+                canManage = ::canManageAnnouncement,
                 onLongPressNotification = handleLongPressNotification,
                 modifier = Modifier
                     .fillMaxSize()
@@ -131,7 +141,7 @@ fun NotificationsScreen(
         NotificationsFeedContent(
             notifications = notifications,
             showSectionTitle = true,
-            isAdmin = isAdmin,
+            canManage = ::canManageAnnouncement,
             onLongPressNotification = handleLongPressNotification,
             modifier = modifier
                 .fillMaxSize()
@@ -216,7 +226,7 @@ fun NotificationsScreen(
 private fun NotificationsFeedContent(
     notifications: List<AppNotification>,
     showSectionTitle: Boolean,
-    isAdmin: Boolean,
+    canManage: (AppNotification) -> Boolean,
     onLongPressNotification: (AppNotification) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -307,11 +317,11 @@ private fun NotificationsFeedContent(
                 items = notifications,
                 key = { notif -> notif.id.ifBlank { "${notif.timestamp}_${notif.title}" } }
             ) { notif ->
-                val allowAdminActions = isAdmin && notif.id.isNotBlank() && notif.type.equals("announcement", ignoreCase = true)
+                val allowManageActions = canManage(notif)
                 NotificationItemCard(
                     notification = notif,
-                    isLongClickable = allowAdminActions,
-                    onLongPress = if (allowAdminActions) {
+                    isLongClickable = allowManageActions,
+                    onLongPress = if (allowManageActions) {
                         { onLongPressNotification(notif) }
                     } else {
                         null
@@ -349,6 +359,10 @@ fun NotificationItemCard(
             "member_removed" -> Triple(Icons.Default.PersonRemove, SoftCoral, SoftCoral.copy(alpha = 0.45f))
             "loan_repayment" -> Triple(Icons.Default.CheckCircle, FintechBlue, AccentBlueBorder)
             "balance_update" -> Triple(Icons.Default.AccountBalanceWallet, InstitutionalGold, SubtleGoldBorder)
+            "loan_reminder" -> Triple(Icons.Default.EventRepeat, WarmAmber, InstitutionalGoldBorder)
+            "treasurer_transfer_pending", "secretary_transfer_pending" -> Triple(Icons.Default.SwapHoriz, WarmAmber, InstitutionalGoldBorder)
+            "treasurer_transfer_rejected", "secretary_transfer_rejected" -> Triple(Icons.Default.Block, SoftCoral, SoftCoral.copy(alpha = 0.45f))
+            "treasurer_handoff", "secretary_handoff", "role_update" -> Triple(Icons.Default.ManageAccounts, FintechBlue, AccentBlueBorder)
             else -> Triple(Icons.Default.Notifications, SecondaryText, GlassBorder)
         }
     }

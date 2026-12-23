@@ -31,6 +31,8 @@ import com.example.contributions.ContributionsScreen
 import com.example.dashboard.DashboardScreen
 import com.example.dashboard.DashboardViewModel
 import com.example.dashboard.ActivitiesScreen
+import com.example.dashboard.MemberActivitiesScreen
+import com.example.dashboard.MemberActivityPickerScreen
 import com.example.dashboard.TreasuryActivitiesScreen
 import com.example.loans.LoansScreen
 import com.example.loans.LoansViewModel
@@ -478,6 +480,62 @@ fun AppNavGraph(
             )
             TreasuryActivitiesScreen(
                 viewModel = dashboardViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.MemberActivityPicker.route) {
+            val dashboardViewModel: DashboardViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        DashboardViewModel(preferencesManager = preferencesManager)
+                    }
+                }
+            )
+            MemberActivityPickerScreen(
+                viewModel = dashboardViewModel,
+                onMemberSelected = { member ->
+                    navController.navigate(
+                        Screen.MemberActivities.createRoute(
+                            memberId = member.uid,
+                            memberName = member.fullName
+                        )
+                    )
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.MemberActivities.route,
+            arguments = listOf(
+                androidx.navigation.navArgument("memberId") {
+                    type = androidx.navigation.NavType.StringType
+                },
+                androidx.navigation.navArgument("memberName") {
+                    type = androidx.navigation.NavType.StringType
+                }
+            )
+        ) { backStackEntry ->
+            val rawId = backStackEntry.arguments?.getString("memberId").orEmpty()
+            val rawName = backStackEntry.arguments?.getString("memberName").orEmpty()
+            val memberId = remember(rawId) {
+                runCatching { java.net.URLDecoder.decode(rawId, Charsets.UTF_8.name()) }.getOrDefault(rawId)
+            }
+            val memberName = remember(rawName) {
+                runCatching { java.net.URLDecoder.decode(rawName, Charsets.UTF_8.name()) }.getOrDefault(rawName)
+            }
+            val dashboardViewModel: DashboardViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        DashboardViewModel(preferencesManager = preferencesManager)
+                    }
+                }
+            )
+            MemberActivitiesScreen(
+                viewModel = dashboardViewModel,
+                memberId = memberId,
+                memberName = memberName,
                 onBack = { navController.popBackStack() }
             )
         }
