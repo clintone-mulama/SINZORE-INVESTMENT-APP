@@ -23,6 +23,22 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  flavorDimensions += "env"
+  productFlavors {
+    create("prod") {
+      dimension = "env"
+      applicationId = "com.sinzore.investment"
+      resValue("string", "app_name", "Sinzore Investment")
+      buildConfigField("String", "API_BASE_URL", "\"https://sinzore-backend-v2.onrender.com/api/\"")
+    }
+    create("dev") {
+      dimension = "env"
+      applicationIdSuffix = ".dev"
+      resValue("string", "app_name", "Sinzore DEV")
+      buildConfigField("String", "API_BASE_URL", "\"https://sinzore-api-dev.onrender.com/api/\"")
+    }
+  }
+
   signingConfigs {
     create("release") {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
@@ -55,6 +71,7 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+    resValues = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
@@ -67,6 +84,20 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+// Allow local/AI Studio devDebug compilation when only the prod google-services.json is on disk.
+// prodDebug, prodRelease, and devRelease always strictly validate their matching Firebase configs.
+val devFlavorGoogleServices = file("src/dev/google-services.json")
+val rootGoogleServices = file("google-services.json")
+val hasMatchingDevFirebaseClient =
+  devFlavorGoogleServices.exists() ||
+    (rootGoogleServices.exists() &&
+      rootGoogleServices.readText().contains("\"com.sinzore.investment.dev\""))
+if (!hasMatchingDevFirebaseClient) {
+  tasks.matching { it.name == "processDevDebugGoogleServices" }.configureEach {
+    enabled = false
+  }
+}
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

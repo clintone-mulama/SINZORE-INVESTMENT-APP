@@ -14,7 +14,9 @@ import java.util.concurrent.TimeUnit
 
 object ApiClient {
 
-    private const val DEFAULT_BASE_URL = "https://sinzore-backend-v2.onrender.com/api/"
+    private val DEFAULT_BASE_URL: String = BuildConfig.API_BASE_URL.let { url ->
+        if (url.endsWith("/")) url else "$url/"
+    }
     private const val WARMUP_COOLDOWN_MS = 30_000L
 
     @Volatile

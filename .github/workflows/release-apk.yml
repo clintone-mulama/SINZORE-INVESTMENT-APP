@@ -1,4 +1,4 @@
-name: Build & Release Signed APK
+name: Build & Release Production APK
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release-apk:
-    name: Build & Publish Signed APK
+    name: Build & Publish Prod Signed APK
     runs-on: ubuntu-latest
 
     steps:
@@ -37,23 +37,29 @@ jobs:
           mkdir -p app
           printf '%s' "$SIGNING_KEY_BASE64" | tr -d '\r\n' | base64 --decode > app/release.jks
 
-      - name: Decode Temporary Firebase Configuration
+      - name: Decode Temporary Production Firebase Configuration
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ ! -f "app/google-services.json" ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            mkdir -p app
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > app/google-services.json
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "Error: GOOGLE_SERVICES_JSON_BASE64 secret is not set."
+            exit 1
           fi
+          mkdir -p app
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 --decode > app/google-services.json
 
-      - name: Verify Firebase Configuration
+      - name: Verify Production Firebase Configuration
         run: |
           if [ ! -f "app/google-services.json" ]; then
-            echo "Error: app/google-services.json is missing. Commit it or generate it in CI before building the release APK."
+            echo "Error: app/google-services.json is missing."
+            exit 1
+          fi
+          if ! grep -q '"package_name"[[:space:]]*:[[:space:]]*"com\.sinzore\.investment"' app/google-services.json; then
+            echo "Error: app/google-services.json does not match production package com.sinzore.investment."
             exit 1
           fi
 
-      - name: Build & Sign Release APK
+      - name: Build & Sign Production Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/app/release.jks
           STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -66,24 +72,24 @@ jobs:
             exit 1
           fi
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon --no-configuration-cache \
+          ./gradlew :app:assembleProdRelease --no-daemon --no-configuration-cache \
             -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: Verify & Prepare Release APK
+      - name: Verify & Prepare Production Release APK
         run: |
-          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APK_PATH="app/build/outputs/apk/prod/release/app-prod-release.apk"
           if [ ! -f "$APK_PATH" ]; then
-            echo "Error: Expected signed APK not found at $APK_PATH"
+            echo "Error: Expected signed production APK not found at $APK_PATH"
             exit 1
           fi
-          RELEASE_APK="app/build/outputs/apk/release/sinzore-investment-${GITHUB_REF_NAME}.apk"
+          RELEASE_APK="app/build/outputs/apk/prod/release/sinzore-investment-${GITHUB_REF_NAME}.apk"
           cp "$APK_PATH" "$RELEASE_APK"
           echo "RELEASE_APK=$RELEASE_APK" >> "$GITHUB_ENV"
 
-      - name: Upload Signed APK to GitHub Release
+      - name: Upload Signed Production APK to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ env.RELEASE_APK }}
