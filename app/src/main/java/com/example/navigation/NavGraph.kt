@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +49,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.initializer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -190,6 +192,40 @@ fun AppNavGraph(
             }
 
             val resolvedState = startupState
+
+            val splashScope = rememberCoroutineScope()
+
+            LaunchedEffect(resolvedState?.isLoggedIn) {
+                if (resolvedState?.isLoggedIn == true) {
+                    val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+                    val firebaseUser = auth.currentUser
+                    if (firebaseUser == null) {
+                        preferencesManager.clearSession()
+                    } else {
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection("users")
+                            .document(firebaseUser.uid)
+                            .get(com.google.firebase.firestore.Source.SERVER)
+                            .addOnSuccessListener { snapshot ->
+                                val user = snapshot?.toObject(com.example.models.User::class.java)
+                                if (snapshot == null || !snapshot.exists() || user == null || user.isRemovedUser) {
+                                    hasNavigated = true
+                                    auth.signOut()
+                                    splashScope.launch {
+                                        preferencesManager.clearSession()
+                                    }
+                                    navController.navigate(Screen.Login.route) {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                }
+                            }
+                            .addOnFailureListener {
+                                // Ignore transient offline errors during splash check.
+                            }
+                    }
+                }
+            }
+
             if (resolvedState == null) {
                 // Seamless deep-navy hold while DataStore resolves initial session state
                 Box(
@@ -396,7 +432,12 @@ fun AppNavGraph(
             )
             LoansScreen(
                 viewModel = loansViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSessionInvalidated = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
             )
         }
 

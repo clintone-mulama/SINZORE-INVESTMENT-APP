@@ -117,22 +117,40 @@ fun ProfileScreen(
                 }
             }
             is DashboardUiState.Error -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlassSlabCard(
-                        containerColor = SurfaceContainer,
-                        borderColor = SoftCoral.copy(alpha = 0.5f)
+                val shouldSignOut = state.message.equals("Profile not found.", ignoreCase = true) ||
+                    state.message.equals("Account removed.", ignoreCase = true) ||
+                    state.message.equals(com.example.common.UserErrorMapper.SESSION_EXPIRED, ignoreCase = true)
+
+                if (shouldSignOut) {
+                    LaunchedEffect(state.message) {
+                        com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                        preferencesManager.clearSession()
+                        onLogout()
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = state.message,
-                            color = SoftCoral,
-                            modifier = Modifier.padding(18.dp),
-                            textAlign = TextAlign.Center
-                        )
+                        CircularProgressIndicator(color = FintechBlue)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GlassSlabCard(
+                            containerColor = SurfaceContainer,
+                            borderColor = SoftCoral.copy(alpha = 0.5f)
+                        ) {
+                            Text(
+                                text = state.message,
+                                color = SoftCoral,
+                                modifier = Modifier.padding(18.dp),
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }

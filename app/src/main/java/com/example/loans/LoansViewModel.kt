@@ -1,6 +1,7 @@
 package com.example.loans
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.common.FeeCalculator
 import com.example.models.GlobalConfig
 import com.example.models.LedgerEntry
@@ -16,6 +17,7 @@ import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,6 +49,34 @@ class LoansViewModel(
 
     private val _successMessage = MutableStateFlow<String?>(null)
     val successMessage: StateFlow<String?> = _successMessage.asStateFlow()
+
+    private val _sessionInvalidated = MutableStateFlow(false)
+    val sessionInvalidated: StateFlow<Boolean> = _sessionInvalidated.asStateFlow()
+
+    private fun invalidateSessionAndSignOut(message: String) {
+        cleanupListeners()
+        currentUser = null
+        firebaseAuth.signOut()
+        viewModelScope.launch {
+            preferencesManager.clearSession()
+        }
+        _uiState.value = LoansUiState.Error(message)
+        _sessionInvalidated.value = true
+    }
+
+    private fun verifyMissingProfileOnServerOrSignOut(uid: String) {
+        firestore.collection("users")
+            .document(uid)
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { serverSnapshot ->
+                if (serverSnapshot == null || !serverSnapshot.exists() || serverSnapshot.toObject(User::class.java) == null) {
+                    invalidateSessionAndSignOut("Profile not found.")
+                }
+            }
+            .addOnFailureListener {
+                // Keep existing state on transient offline errors.
+            }
+    }
 
     private val firestore = FirebaseFirestore.getInstance()
     private val firebaseAuth = FirebaseAuth.getInstance()
@@ -86,7 +116,7 @@ class LoansViewModel(
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             isSyncActive = false
-            _uiState.value = LoansUiState.Error(com.example.common.UserErrorMapper.SESSION_EXPIRED)
+            invalidateSessionAndSignOut(com.example.common.UserErrorMapper.SESSION_EXPIRED)
             return
         }
 
@@ -106,18 +136,24 @@ class LoansViewModel(
                     val user = snapshot.toObject(User::class.java)
                     if (user != null) {
                         if (user.isRemovedUser) {
-                            firebaseAuth.signOut()
-                            cleanupListeners()
-                            _uiState.value = LoansUiState.Error("Account removed.")
+                            invalidateSessionAndSignOut("Account removed.")
                             return@addSnapshotListener
                         }
                         currentUser = user
                         updateState()
                     } else {
-                        _uiState.value = LoansUiState.Error("Profile not found.")
+                        if (snapshot.metadata.isFromCache) {
+                            verifyMissingProfileOnServerOrSignOut(uid)
+                        } else {
+                            invalidateSessionAndSignOut("Profile not found.")
+                        }
                     }
                 } else {
-                    _uiState.value = LoansUiState.Error("Profile not found.")
+                    if (snapshot != null && snapshot.metadata.isFromCache) {
+                        verifyMissingProfileOnServerOrSignOut(uid)
+                    } else {
+                        invalidateSessionAndSignOut("Profile not found.")
+                    }
                 }
             }
 

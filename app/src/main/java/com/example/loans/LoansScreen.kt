@@ -73,12 +73,20 @@ import kotlinx.coroutines.launch
 fun LoansScreen(
     viewModel: LoansViewModel,
     onBack: () -> Unit,
+    onSessionInvalidated: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val sessionInvalidated by viewModel.sessionInvalidated.collectAsState()
     val isSubmitting by viewModel.isSubmitting.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val successMessage by viewModel.successMessage.collectAsState()
+
+    LaunchedEffect(sessionInvalidated) {
+        if (sessionInvalidated) {
+            onSessionInvalidated()
+        }
+    }
 
     var showApplyDialog by remember { mutableStateOf(false) }
     var showManualLoanDialog by remember { mutableStateOf(false) }

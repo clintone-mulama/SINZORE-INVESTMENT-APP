@@ -133,6 +133,34 @@ class DashboardViewModel(
     private val _lastReadNotificationsTimestamp = MutableStateFlow<Long>(0L)
     val lastReadNotificationsTimestamp: StateFlow<Long> = _lastReadNotificationsTimestamp.asStateFlow()
 
+    private val _sessionInvalidated = MutableStateFlow(false)
+    val sessionInvalidated: StateFlow<Boolean> = _sessionInvalidated.asStateFlow()
+
+    private fun invalidateSessionAndSignOut(message: String) {
+        cleanupListeners()
+        currentUser = null
+        firebaseAuth.signOut()
+        viewModelScope.launch {
+            preferencesManager.clearSession()
+        }
+        _uiState.value = DashboardUiState.Error(message)
+        _sessionInvalidated.value = true
+    }
+
+    private fun verifyMissingProfileOnServerOrSignOut(uid: String) {
+        firestore.collection("users")
+            .document(uid)
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { serverSnapshot ->
+                if (serverSnapshot == null || !serverSnapshot.exists() || serverSnapshot.toObject(User::class.java) == null) {
+                    invalidateSessionAndSignOut("Profile not found.")
+                }
+            }
+            .addOnFailureListener {
+                // Keep existing state on transient offline errors; only sign out when profile is confirmed missing.
+            }
+    }
+
     fun markAllNotificationsAsRead() {
         viewModelScope.launch {
             preferencesManager.saveLastReadNotificationsTimestamp(System.currentTimeMillis())
@@ -231,17 +259,20 @@ class DashboardViewModel(
             .document(uid)
             .get(com.google.firebase.firestore.Source.SERVER)
             .addOnSuccessListener { snapshot ->
-                val user = snapshot?.toObject(User::class.java)
+                if (snapshot == null || !snapshot.exists()) {
+                    invalidateSessionAndSignOut("Profile not found.")
+                    return@addOnSuccessListener
+                }
+                val user = snapshot.toObject(User::class.java)
                 if (user != null) {
                     if (user.isRemovedUser) {
-                        viewModelScope.launch { preferencesManager.clearSession() }
-                        firebaseAuth.signOut()
-                        cleanupListeners()
-                        _uiState.value = DashboardUiState.Error("Account removed.")
+                        invalidateSessionAndSignOut("Account removed.")
                         return@addOnSuccessListener
                     }
                     currentUser = user
                     updateSuccessState()
+                } else {
+                    invalidateSessionAndSignOut("Profile not found.")
                 }
             }
     }
@@ -353,7 +384,7 @@ class DashboardViewModel(
         val uid = firebaseAuth.currentUser?.uid
         if (uid == null) {
             isSyncActive = false
-            _uiState.value = DashboardUiState.Error(com.example.common.UserErrorMapper.SESSION_EXPIRED)
+            invalidateSessionAndSignOut(com.example.common.UserErrorMapper.SESSION_EXPIRED)
             return
         }
 
@@ -374,10 +405,7 @@ class DashboardViewModel(
                     val user = snapshot.toObject(User::class.java)
                     if (user != null) {
                         if (user.isRemovedUser) {
-                            viewModelScope.launch { preferencesManager.clearSession() }
-                            firebaseAuth.signOut()
-                            cleanupListeners()
-                            _uiState.value = DashboardUiState.Error("Account removed.")
+                            invalidateSessionAndSignOut("Account removed.")
                             return@addSnapshotListener
                         }
                         currentUser = user
@@ -443,10 +471,18 @@ class DashboardViewModel(
 
                         updateSuccessState()
                     } else {
-                        _uiState.value = DashboardUiState.Error("Profile not found.")
+                        if (snapshot.metadata.isFromCache) {
+                            verifyMissingProfileOnServerOrSignOut(uid)
+                        } else {
+                            invalidateSessionAndSignOut("Profile not found.")
+                        }
                     }
                 } else {
-                    _uiState.value = DashboardUiState.Error("Profile not found.")
+                    if (snapshot != null && snapshot.metadata.isFromCache) {
+                        verifyMissingProfileOnServerOrSignOut(uid)
+                    } else {
+                        invalidateSessionAndSignOut("Profile not found.")
+                    }
                 }
             }
 

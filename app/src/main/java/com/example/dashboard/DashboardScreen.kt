@@ -104,6 +104,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val sessionInvalidated by viewModel.sessionInvalidated.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     var activeTab by rememberSaveable { mutableStateOf(DashboardTab.DASHBOARD) }
 
@@ -113,6 +114,14 @@ fun DashboardScreen(
     val hasUnreadNotifications by remember(notifications, lastReadNotificationsTimestamp) {
         derivedStateOf {
             notifications.any { it.timestamp > lastReadNotificationsTimestamp }
+        }
+    }
+
+    LaunchedEffect(sessionInvalidated) {
+        if (sessionInvalidated) {
+            viewModel.preferencesManager.clearSession()
+            com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+            onNavigate(com.example.navigation.Screen.Login.route)
         }
     }
 
