@@ -575,7 +575,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (user.role.equals("Admin", ignoreCase = true)) {
+                    if (com.example.BuildConfig.ENABLE_DEV_TOOLS && user.role.equals("Admin", ignoreCase = true)) {
                         Spacer(modifier = Modifier.height(20.dp))
                         GlassSlabCard(
                             containerColor = Color(0xFF281218),
@@ -649,7 +649,7 @@ fun ProfileScreen(
         }
     }
 
-    if (showWipeDataDialog) {
+    if (com.example.BuildConfig.ENABLE_DEV_TOOLS && showWipeDataDialog) {
         var wipeConfirmationText by remember { mutableStateOf("") }
         val isWipeConfirmed = wipeConfirmationText.trim().equals("WIPE", ignoreCase = true)
 

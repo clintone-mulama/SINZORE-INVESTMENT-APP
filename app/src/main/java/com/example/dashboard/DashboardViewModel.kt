@@ -276,6 +276,10 @@ class DashboardViewModel(
     }
 
     fun wipeAllTestDataAndResetToZero(onSuccess: (() -> Unit)? = null, onFailure: ((String) -> Unit)? = null) {
+        if (!com.example.BuildConfig.ENABLE_DEV_TOOLS) {
+            onFailure?.invoke("Disabled in production.")
+            return
+        }
         val user = currentUser ?: run {
             onFailure?.invoke("Profile not ready.")
             return

@@ -7,6 +7,9 @@ class AdminController {
    */
   async wipeAllData(req, res, next) {
     try {
+      if (process.env.ENABLE_DEV_TOOLS !== 'true') {
+        return res.status(403).json({ error: 'Disabled in production' });
+      }
       const confirmation = String(req.body?.confirmation || '').trim().toUpperCase();
       if (confirmation !== 'WIPE') {
         return errorResponse(res, 'Confirmation required.', 400);

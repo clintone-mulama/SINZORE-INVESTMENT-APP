@@ -669,7 +669,9 @@ test('User removal: strict Admin only, deletes Auth user, wipes PII, retains ful
 
 test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs, wipes non-admin Auth users, resets to 0.00, manages admin_lock', async () => {
   const ctx = setupAdminDeletionTestContext();
+  const prevEnableDevTools = process.env.ENABLE_DEV_TOOLS;
   try {
+    delete process.env.ENABLE_DEV_TOOLS;
     ctx.authUsers.set('admin_1', { uid: 'admin_1', email: 'admin@sinzore.org' });
     ctx.authUsers.set('treasurer_1', { uid: 'treasurer_1', email: 'treas@sinzore.org' });
     ctx.authUsers.set('member_1', { uid: 'member_1', email: 'm1@sinzore.org' });
@@ -708,6 +710,26 @@ test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs
       });
     }
     assert.equal(ctx.mockDb._dump('ledger').size, 520);
+
+    // 0. Disabled in production when ENABLE_DEV_TOOLS !== 'true' -> 403
+    const resProdBlocked = makeRes();
+    await runMiddlewareChain(
+      [
+        ctx.authMiddleware.verifyToken,
+        ctx.authMiddleware.requireStrictAdmin,
+        (req, res, next) => ctx.adminController.wipeAllData(req, res, next),
+      ],
+      {
+        headers: { authorization: 'Bearer token:admin_1:admin@sinzore.org' },
+        body: { confirmation: 'WIPE' },
+      },
+      resProdBlocked
+    );
+    assert.equal(resProdBlocked.out.statusCode, 403);
+    assert.equal(resProdBlocked.out.body.error, 'Disabled in production');
+    assert.equal(ctx.mockDb._dump('ledger').size, 520);
+
+    process.env.ENABLE_DEV_TOOLS = 'true';
 
     // 1. Treasurer denied -> 403
     const resTreas = makeRes();
@@ -804,6 +826,11 @@ test('Full app data wipe: strict Admin + confirmation required, chunks >500 docs
     assert.equal(cfgZero.hasAdmin, false);
     assert.equal(cfgZero.registeredMembers, 0);
   } finally {
+    if (prevEnableDevTools === undefined) {
+      delete process.env.ENABLE_DEV_TOOLS;
+    } else {
+      process.env.ENABLE_DEV_TOOLS = prevEnableDevTools;
+    }
     ctx.restore();
   }
 });
