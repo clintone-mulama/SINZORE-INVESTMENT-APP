@@ -27,6 +27,35 @@ class AuthController {
   }
 
   /**
+   * Create user profile on registration or first sign-in.
+   * Assigns Admin when the Firestore `users` collection has 0 documents, otherwise Member.
+   */
+  async onboardUser(req, res, next) {
+    try {
+      const { fullName, idNumber, phoneNumber } = req.body || {};
+      const profile = await roleService.onboardUser({
+        uid: req.user.uid,
+        email: req.user.email || req.user.decodedToken?.email || '',
+        fullName: fullName || req.user.decodedToken?.name || req.user.fullName || '',
+        idNumber: idNumber || '',
+        phoneNumber: phoneNumber || req.user.decodedToken?.phone_number || req.user.phoneNumber || '',
+      });
+
+      return successResponse(
+        res,
+        profile,
+        profile.alreadyExisted ? 'User profile retrieved' : 'User onboarded successfully',
+        profile.alreadyExisted ? 200 : 201
+      );
+    } catch (error) {
+      if (error.statusCode) {
+        return errorResponse(res, error.message, error.statusCode);
+      }
+      next(error);
+    }
+  }
+
+  /**
    * Get authenticated user profile
    */
   async getProfile(req, res, next) {

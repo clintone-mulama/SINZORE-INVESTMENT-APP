@@ -4,6 +4,7 @@ const authController = require('../controllers/auth.controller');
 const { verifyToken, requireAdmin, requireStrictAdmin } = require('../middleware/auth');
 
 router.post('/verify', verifyToken, authController.verifyAuth);
+router.post('/onboard', verifyToken, authController.onboardUser);
 router.get('/profile', verifyToken, authController.getProfile);
 router.post('/role', verifyToken, requireStrictAdmin, authController.updateUserRole);
 router.get('/treasurer-transfer/pending', verifyToken, authController.getPendingTreasurerTransfer);

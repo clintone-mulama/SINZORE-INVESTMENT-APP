@@ -147,3 +147,26 @@ data class UpdateNotificationRequest(
     @Json(name = "title") val title: String,
     @Json(name = "message") val message: String
 )
+
+@JsonClass(generateAdapter = true)
+data class OnboardUserRequest(
+    @Json(name = "fullName") val fullName: String? = null,
+    @Json(name = "idNumber") val idNumber: String? = null,
+    @Json(name = "phoneNumber") val phoneNumber: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class OnboardUserResponseDto(
+    @Json(name = "uid") val uid: String? = null,
+    @Json(name = "fullName") val fullName: String? = null,
+    @Json(name = "idNumber") val idNumber: String? = null,
+    @Json(name = "phoneNumber") val phoneNumber: String? = null,
+    @Json(name = "email") val email: String? = null,
+    @Json(name = "role") val role: String? = null,
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "isDeleted") val isDeleted: Boolean? = false,
+    @Json(name = "createdAt") val createdAt: Long? = null,
+    @Json(name = "lastLogin") val lastLogin: Long? = null,
+    @Json(name = "isFirstAdmin") val isFirstAdmin: Boolean? = false,
+    @Json(name = "alreadyExisted") val alreadyExisted: Boolean? = false
+)

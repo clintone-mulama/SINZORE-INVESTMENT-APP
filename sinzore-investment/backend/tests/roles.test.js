@@ -706,3 +706,118 @@ test('Monthly loan reminder job runs on 1st of month (EAT), skips zero/cleared/p
     ctx.restore();
   }
 });
+
+test('onboardUser assigns Admin when users collection is empty, Member thereafter, enforces uniqueness, and preserves existing roles', async () => {
+  const ctx = setupRoleGovernanceContext();
+  try {
+    const authController = require('../src/controllers/auth.controller');
+
+    // 1. Very first user in empty users collection -> Admin (HTTP 201)
+    const resFirst = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_first:first@sinzore.org' },
+        body: { fullName: 'First Founder', idNumber: '11111111', phoneNumber: '+254700000001' },
+      },
+      resFirst
+    );
+    assert.equal(resFirst.out.statusCode, 201);
+    assert.equal(resFirst.out.body.data.role, 'Admin');
+    assert.equal(resFirst.out.body.data.isFirstAdmin, true);
+    assert.equal(resFirst.out.body.data.alreadyExisted, false);
+    assert.equal(ctx.customClaimsLog.get('u_first')?.role, 'ADMIN');
+
+    const adminLock = (await ctx.mockDb.collection('config').doc('admin_lock').get()).data();
+    assert.equal(adminLock.adminUid, 'u_first');
+    const gov = (await ctx.mockDb.collection('config').doc('role_governance').get()).data();
+    assert.deepEqual(gov.adminUids, ['u_first']);
+    const globalCfg = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(globalCfg.hasAdmin, true);
+    assert.equal(globalCfg.registeredMembers, 1);
+    const notifsAfterFirst = Array.from(ctx.mockDb._dump('notifications').values());
+    assert.equal(notifsAfterFirst.length, 1);
+    assert.equal(notifsAfterFirst[0].type, 'member_joined');
+    assert.equal(notifsAfterFirst[0].recipientId, 'ALL_MEMBERS');
+
+    // 2. Second user -> Member (HTTP 201)
+    const resSecond = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_second:second@sinzore.org' },
+        body: { fullName: 'Second Member', idNumber: '22222222', phoneNumber: '+254700000002' },
+      },
+      resSecond
+    );
+    assert.equal(resSecond.out.statusCode, 201);
+    assert.equal(resSecond.out.body.data.role, 'Member');
+    assert.equal(resSecond.out.body.data.isFirstAdmin, false);
+    assert.equal(resSecond.out.body.data.alreadyExisted, false);
+    assert.equal(ctx.customClaimsLog.get('u_second')?.role, 'MEMBER');
+
+    const globalAfterSecond = (await ctx.mockDb.collection('config').doc('global').get()).data();
+    assert.equal(globalAfterSecond.registeredMembers, 2);
+
+    // 3. Duplicate active ID number -> 409
+    const resDupId = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_dup_id:dupid@sinzore.org' },
+        body: { fullName: 'Dup Id', idNumber: '22222222', phoneNumber: '+254700000099' },
+      },
+      resDupId
+    );
+    assert.equal(resDupId.out.statusCode, 409);
+
+    // 4. Duplicate active phone number -> 409
+    const resDupPhone = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_dup_phone:dupphone@sinzore.org' },
+        body: { fullName: 'Dup Phone', idNumber: '99999999', phoneNumber: '+254700000002' },
+      },
+      resDupPhone
+    );
+    assert.equal(resDupPhone.out.statusCode, 409);
+
+    // 5. Re-onboarding existing Admin -> HTTP 200, alreadyExisted: true, role preserved
+    const resExisting = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_first:first@sinzore.org' },
+        body: { fullName: 'Ignored Name' },
+      },
+      resExisting
+    );
+    assert.equal(resExisting.out.statusCode, 200);
+    assert.equal(resExisting.out.body.data.role, 'Admin');
+    assert.equal(resExisting.out.body.data.alreadyExisted, true);
+    assert.equal(resExisting.out.body.data.isFirstAdmin, false);
+
+    // 6. Removed user -> HTTP 403
+    await ctx.mockDb.collection('users').doc('u_removed').set({
+      uid: 'u_removed',
+      fullName: 'Removed Member',
+      role: 'Member',
+      status: 'REMOVED',
+      isDeleted: true,
+    });
+    const resRemoved = makeRes();
+    await runMiddlewareChain(
+      [ctx.authMiddleware.verifyToken, (req, res, next) => authController.onboardUser(req, res, next)],
+      {
+        headers: { authorization: 'Bearer token:u_removed:removed@sinzore.org' },
+        body: {},
+      },
+      resRemoved
+    );
+    assert.equal(resRemoved.out.statusCode, 403);
+  } finally {
+    ctx.restore();
+  }
+});
+

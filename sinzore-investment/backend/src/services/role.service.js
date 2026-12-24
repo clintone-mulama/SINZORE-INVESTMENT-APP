@@ -1049,6 +1049,167 @@ class RoleService {
     const doc = snap.docs[0];
     return { id: doc.id, ...(doc.data() || {}) };
   }
+
+  /**
+   * Atomically creates a user profile on registration or first sign-in.
+   * Uses a Firestore transaction to inspect the `users` collection:
+   *  - If 0 documents exist, assigns role `Admin` and initializes `config/admin_lock` & `config/role_governance`.
+   *  - Otherwise, assigns role `Member`.
+   * If the user's document already exists, returns it without changing their role.
+   */
+  async onboardUser({ uid, email = '', fullName = '', idNumber = '', phoneNumber = '' }) {
+    if (!initialized || !db) {
+      const err = new Error('Service unavailable.');
+      err.statusCode = 503;
+      throw err;
+    }
+
+    const cleanUid = String(uid || '').trim();
+    if (!cleanUid) {
+      const err = new Error('Sign in required.');
+      err.statusCode = 401;
+      throw err;
+    }
+
+    const cleanEmail = String(email || '').trim();
+    const cleanFullName = String(fullName || '').trim() || cleanEmail.split('@')[0] || 'Member';
+    const cleanIdNumber = String(idNumber || '').trim();
+    const cleanPhoneNumber = String(phoneNumber || '').trim();
+    const nowMs = Date.now();
+
+    const txResult = await db.runTransaction(async (tx) => {
+      const usersCol = db.collection('users');
+      const userRef = usersCol.doc(cleanUid);
+
+      const [userSnap, allUsersSnap] = await Promise.all([
+        tx.get(userRef),
+        tx.get(usersCol),
+      ]);
+
+      if (userSnap.exists) {
+        const existing = userSnap.data() || {};
+        if (!isActiveUser(existing)) {
+          const err = new Error('Account removed.');
+          err.statusCode = 403;
+          throw err;
+        }
+        tx.set(userRef, { lastLogin: nowMs }, { merge: true });
+        return {
+          ...existing,
+          uid: existing.uid || cleanUid,
+          role: existing.role || 'Member',
+          lastLogin: nowMs,
+          alreadyExisted: true,
+          isFirstAdmin: false,
+        };
+      }
+
+      const docs = allUsersSnap?.docs || [];
+      const isEmptyUsers = Boolean(allUsersSnap?.empty) || docs.length === 0;
+
+      // Enforce unique ID number & phone number among active users on new registration
+      for (const doc of docs) {
+        if (doc.id === cleanUid) continue;
+        const data = doc.data() || {};
+        if (!isActiveUser(data)) continue;
+        if (cleanIdNumber && String(data.idNumber || '').trim() === cleanIdNumber) {
+          const err = new Error('ID number already in use.');
+          err.statusCode = 409;
+          throw err;
+        }
+        if (cleanPhoneNumber && String(data.phoneNumber || '').trim() === cleanPhoneNumber) {
+          const err = new Error('Phone number already in use.');
+          err.statusCode = 409;
+          throw err;
+        }
+      }
+
+      const assignedRole = isEmptyUsers ? 'Admin' : 'Member';
+      const userDoc = {
+        uid: cleanUid,
+        fullName: cleanFullName,
+        idNumber: cleanIdNumber,
+        phoneNumber: cleanPhoneNumber,
+        email: cleanEmail,
+        role: assignedRole,
+        status: 'Active',
+        isDeleted: false,
+        createdAt: nowMs,
+        lastLogin: nowMs,
+      };
+
+      tx.set(userRef, userDoc);
+
+      if (isEmptyUsers) {
+        tx.set(db.collection('config').doc('admin_lock'), {
+          adminUid: cleanUid,
+          initializedAt: nowMs,
+        });
+        tx.set(db.collection('config').doc('role_governance'), {
+          adminUids: [cleanUid],
+          treasurerUid: '',
+          pendingTransferId: '',
+          secretaryUid: '',
+          pendingSecretaryTransferId: '',
+          updatedAt: nowMs,
+        });
+      }
+
+      const activeCount = docs.filter((d) => isActiveUser(d.data())).length + 1;
+      const globalUpdate = {
+        registeredMembers: activeCount,
+        lastUpdated: nowMs,
+      };
+      if (isEmptyUsers) {
+        globalUpdate.hasAdmin = true;
+      }
+      tx.set(db.collection('config').doc('global'), globalUpdate, { merge: true });
+
+      const notifRef = db.collection('notifications').doc();
+      tx.set(notifRef, {
+        id: notifRef.id,
+        title: isEmptyUsers ? 'System Administrator Registered' : 'New Member Joined',
+        message: isEmptyUsers
+          ? `${cleanFullName} registered as the initial System Administrator.`
+          : `${cleanFullName} has joined Sinzore Investment Group.`,
+        timestamp: nowMs,
+        senderName: cleanFullName,
+        type: 'member_joined',
+        recipientId: 'ALL_MEMBERS',
+      });
+
+      return {
+        ...userDoc,
+        alreadyExisted: false,
+        isFirstAdmin: isEmptyUsers,
+      };
+    });
+
+    clearUserAuthCache(cleanUid);
+
+    if (!txResult.alreadyExisted && auth && typeof auth.setCustomUserClaims === 'function') {
+      try {
+        await auth.setCustomUserClaims(cleanUid, { role: String(txResult.role).toUpperCase() });
+      } catch (claimErr) {
+        logger.warn(`[ONBOARD USER] Could not set custom claims for ${cleanUid}: ${claimErr.message}`);
+      }
+    }
+
+    if (!txResult.alreadyExisted) {
+      try {
+        await firebaseService.logAuditEvent({
+          action: txResult.isFirstAdmin ? 'FIRST_ADMIN_ONBOARDED' : 'USER_ONBOARDED',
+          userId: cleanUid,
+          userEmail: cleanEmail,
+          details: { role: txResult.role, isFirstAdmin: txResult.isFirstAdmin },
+        });
+      } catch (auditErr) {
+        logger.warn(`[ONBOARD USER] Audit log failed for ${cleanUid}: ${auditErr.message}`);
+      }
+    }
+
+    return txResult;
+  }
 }
 
 module.exports = new RoleService();

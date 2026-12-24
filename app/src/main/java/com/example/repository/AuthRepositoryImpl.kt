@@ -14,6 +14,16 @@ class AuthRepositoryImpl @Inject constructor(
     private val firestore: FirebaseFirestore
 ) : AuthRepository {
 
+    private fun parseApiErrorMessage(rawErrorBody: String?, fallback: String): String {
+        if (rawErrorBody.isNullOrBlank()) return fallback
+        return try {
+            val json = org.json.JSONObject(rawErrorBody)
+            json.optString("error").ifBlank { json.optString("message").ifBlank { fallback } }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
     override suspend fun registerUser(
         fullName: String,
         idNumber: String,
@@ -22,7 +32,7 @@ class AuthRepositoryImpl @Inject constructor(
         password: CharSequence
     ): Result<User> {
         return try {
-            // 1. Create Firebase Authentication Account first so Firestore uniqueness checks run authenticated
+            // 1. Create Firebase Authentication Account
             val authResult = try {
                 withTimeout(10000L) {
                     firebaseAuth.createUserWithEmailAndPassword(email, password.toString()).await()
@@ -32,140 +42,53 @@ class AuthRepositoryImpl @Inject constructor(
             }
             val firebaseUser = authResult.user ?: return Result.failure(Exception("Sign up failed."))
 
-            // 2. Verify ID Number is not held by another active (non-removed) user
-            val idQuery = try {
-                withTimeout(8000L) {
-                    firestore.collection("users")
-                        .whereEqualTo("idNumber", idNumber)
-                        .get()
-                        .await()
+            // 2. Ensure fresh ID token before calling backend onboarding endpoint
+            runCatching {
+                withTimeout(10000L) {
+                    firebaseUser.getIdToken(true).await()
                 }
+            }
+
+            // 3. Atomically create Firestore profile & assign role on the backend
+            //    (0 users in Firestore -> Admin, otherwise -> Member)
+            val response = try {
+                com.example.network.ApiClient.apiService.onboardUser(
+                    com.example.network.OnboardUserRequest(
+                        fullName = fullName,
+                        idNumber = idNumber,
+                        phoneNumber = phoneNumber
+                    )
+                )
             } catch (ex: Exception) {
                 runCatching { firebaseUser.delete().await() }
                 return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
             }
 
-            val idUsedByActiveUser = idQuery.documents.any { doc ->
-                val existing = doc.toObject(User::class.java)
-                doc.id != firebaseUser.uid && existing?.isRemovedUser != true
-            }
-            if (idUsedByActiveUser) {
+            if (!response.isSuccessful) {
+                val errMsg = parseApiErrorMessage(response.errorBody()?.string(), "Sign up failed.")
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("ID number already in use."))
+                return Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(errMsg, "Sign up failed.")))
             }
 
-            // 3. Verify Phone Number is not held by another active (non-removed) user
-            val phoneQuery = try {
-                withTimeout(8000L) {
-                    firestore.collection("users")
-                        .whereEqualTo("phoneNumber", phoneNumber)
-                        .get()
-                        .await()
-                }
-            } catch (ex: Exception) {
+            val dto = response.body()?.data
+            if (dto == null || dto.role.isNullOrBlank()) {
                 runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
+                return Result.failure(Exception("Sign up failed."))
             }
 
-            val phoneUsedByActiveUser = phoneQuery.documents.any { doc ->
-                val existing = doc.toObject(User::class.java)
-                doc.id != firebaseUser.uid && existing?.isRemovedUser != true
-            }
-            if (phoneUsedByActiveUser) {
-                runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception("Phone number already in use."))
-            }
-
-            // 4. Determine initial role: first active registrant when no Admin & no admin_lock exist becomes Admin (any credentials)
-            val adminLockRef = firestore.collection("config").document("admin_lock")
-            val adminLockExists = runCatching {
-                withTimeout(5000L) { adminLockRef.get().await().exists() }
-            }.getOrDefault(false)
-
-            val hasActiveAdmin = runCatching {
-                withTimeout(5000L) {
-                    firestore.collection("users")
-                        .whereIn("role", listOf("Admin", "admin", "ADMIN"))
-                        .get()
-                        .await()
-                        .documents
-                        .any { doc ->
-                            val existing = doc.toObject(User::class.java)
-                            doc.id != firebaseUser.uid && existing?.isRemovedUser != true
-                        }
-                }
-            }.getOrDefault(false)
-
-            val isFirstAdminSetup = !hasActiveAdmin && !adminLockExists
-            val assignedRole = if (isFirstAdminSetup) "Admin" else "Member"
-
-            // 5. Create Firestore Document (and atomic config/admin_lock for first Admin)
             val nowMs = System.currentTimeMillis()
             val user = User(
-                uid = firebaseUser.uid,
-                fullName = fullName,
-                idNumber = idNumber,
-                phoneNumber = phoneNumber,
-                email = email,
-                role = assignedRole,
-                status = "Active",
-                isDeleted = false,
-                createdAt = nowMs,
-                lastLogin = nowMs
+                uid = dto.uid ?: firebaseUser.uid,
+                fullName = dto.fullName ?: fullName,
+                idNumber = dto.idNumber ?: idNumber,
+                phoneNumber = dto.phoneNumber ?: phoneNumber,
+                email = dto.email ?: email,
+                role = dto.role,
+                status = dto.status ?: "Active",
+                isDeleted = dto.isDeleted ?: false,
+                createdAt = dto.createdAt ?: nowMs,
+                lastLogin = dto.lastLogin ?: nowMs
             )
-
-            try {
-                withTimeout(8000L) {
-                    val userDocRef = firestore.collection("users").document(firebaseUser.uid)
-                    val roleGovRef = firestore.collection("config").document("role_governance")
-                    if (isFirstAdminSetup) {
-                        val batch = firestore.batch()
-                        batch.set(userDocRef, user)
-                        batch.set(
-                            adminLockRef,
-                            mapOf(
-                                "adminUid" to firebaseUser.uid,
-                                "initializedAt" to nowMs
-                            )
-                        )
-                        batch.set(
-                            roleGovRef,
-                            mapOf(
-                                "adminUids" to listOf(firebaseUser.uid),
-                                "treasurerUid" to "",
-                                "pendingTransferId" to "",
-                                "updatedAt" to nowMs
-                            )
-                        )
-                        batch.commit().await()
-                    } else {
-                        userDocRef.set(user).await()
-                    }
-                }
-            } catch (ex: Exception) {
-                runCatching { firebaseUser.delete().await() }
-                return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign up failed.")))
-            }
-
-            try {
-                // Create a shared notification for the new member
-                val notifId = firestore.collection("notifications").document().id
-                val notif = com.example.models.AppNotification(
-                    id = notifId,
-                    title = if (isFirstAdminSetup) "System Administrator Registered" else "New Member Joined",
-                    message = if (isFirstAdminSetup) {
-                        "$fullName registered as the initial System Administrator."
-                    } else {
-                        "$fullName has joined Sinzore Investment Group."
-                    },
-                    timestamp = System.currentTimeMillis(),
-                    senderName = fullName,
-                    type = "member_joined"
-                )
-                firestore.collection("notifications").document(notifId).set(notif).await()
-            } catch (ex: Exception) {
-                // If notification write fails, we still return the success user
-            }
 
             Result.success(user)
         } catch (e: Exception) {
@@ -200,9 +123,51 @@ class AuthRepositoryImpl @Inject constructor(
                 return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign in failed.")))
             }
 
+            // 3. First sign-in without a Firestore profile: onboard atomically via backend
             if (!userDoc.exists()) {
-                firebaseAuth.signOut()
-                return Result.failure(Exception(com.example.common.UserErrorMapper.LOGIN_INVALID_CREDENTIALS))
+                runCatching {
+                    withTimeout(10000L) {
+                        firebaseUser.getIdToken(true).await()
+                    }
+                }
+                val onboardResponse = try {
+                    com.example.network.ApiClient.apiService.onboardUser(
+                        com.example.network.OnboardUserRequest(
+                            fullName = firebaseUser.displayName,
+                            phoneNumber = firebaseUser.phoneNumber
+                        )
+                    )
+                } catch (ex: Exception) {
+                    firebaseAuth.signOut()
+                    return Result.failure(Exception(com.example.common.UserErrorMapper.fromException(ex, "Sign in failed.")))
+                }
+
+                if (!onboardResponse.isSuccessful) {
+                    val errMsg = parseApiErrorMessage(onboardResponse.errorBody()?.string(), "Sign in failed.")
+                    firebaseAuth.signOut()
+                    return Result.failure(Exception(com.example.common.UserErrorMapper.sanitize(errMsg, "Sign in failed.")))
+                }
+
+                val dto = onboardResponse.body()?.data ?: run {
+                    firebaseAuth.signOut()
+                    return Result.failure(Exception("Sign in failed."))
+                }
+
+                val nowMs = System.currentTimeMillis()
+                return Result.success(
+                    User(
+                        uid = dto.uid ?: firebaseUser.uid,
+                        fullName = dto.fullName ?: (firebaseUser.displayName ?: email.substringBefore("@")),
+                        idNumber = dto.idNumber ?: "",
+                        phoneNumber = dto.phoneNumber ?: (firebaseUser.phoneNumber ?: ""),
+                        email = dto.email ?: email,
+                        role = dto.role ?: "Member",
+                        status = dto.status ?: "Active",
+                        isDeleted = dto.isDeleted ?: false,
+                        createdAt = dto.createdAt ?: nowMs,
+                        lastLogin = dto.lastLogin ?: nowMs
+                    )
+                )
             }
 
             val user = userDoc.toObject(User::class.java) ?: run {
@@ -215,13 +180,14 @@ class AuthRepositoryImpl @Inject constructor(
                 return Result.failure(Exception("Account removed."))
             }
 
-            // 3. Update lastLogin timestamp in Firestore
-            val updatedUser = user.copy(lastLogin = System.currentTimeMillis())
+            // 4. Update only lastLogin timestamp (never overwrite role/status from client)
+            val nowMs = System.currentTimeMillis()
+            val updatedUser = user.copy(lastLogin = nowMs)
             try {
                 withTimeout(8000L) {
                     firestore.collection("users")
                         .document(firebaseUser.uid)
-                        .set(updatedUser)
+                        .update("lastLogin", nowMs)
                         .await()
                 }
             } catch (ex: Exception) {

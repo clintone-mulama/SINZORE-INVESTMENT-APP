@@ -80,7 +80,10 @@ interface ApiService {
     @DELETE("notifications/{id}")
     suspend fun deleteNotification(@Path("id") id: String): Response<ApiResponse<Any>>
 
-    // --- Admin Actions ---
+    // --- Auth & Admin Actions ---
+    @POST("auth/onboard")
+    suspend fun onboardUser(@Body request: OnboardUserRequest): Response<ApiResponse<OnboardUserResponseDto>>
+
     @POST("auth/remove-user")
     suspend fun removeUser(@Body request: RemoveUserRequest): Response<ApiResponse<Map<String, Any>>>
 
