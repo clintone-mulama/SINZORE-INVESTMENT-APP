@@ -1,0 +1,546 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Helpers
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Fetches user profile from Firestore to inspect their assigned role
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUserData(data) {
+      return (!('isDeleted' in data) || data.isDeleted != true) &&
+             (!('status' in data) || !(data.status is string) ||
+              (data.status.lower() != 'removed' &&
+               data.status.lower() != 'deleted' &&
+               data.status.lower() != 'disabled'));
+    }
+
+    function isNotRemoved() {
+      return isActiveUserData(getUserData());
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
+        getUserData().role is string &&
+        getUserData().role.lower() == 'admin';
+    }
+
+    function isTreasurer() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
+        getUserData().role is string &&
+        getUserData().role.lower() == 'treasurer';
+    }
+
+    function isSecretary() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isNotRemoved() &&
+        getUserData().role is string &&
+        getUserData().role.lower() == 'secretary';
+    }
+
+    function isStaff() {
+      return isAdmin() || isTreasurer();
+    }
+
+    function govDocPath() {
+      return /databases/$(database)/documents/config/role_governance;
+    }
+
+    function isOwnerNonRoleProfileUpdate(userId) {
+      return isOwner(userId) &&
+        isNotRemoved() &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
+        request.resource.data.get('status', 'Active') == resource.data.get('status', 'Active') &&
+        request.resource.data.get('role', 'Member') == resource.data.get('role', 'Member');
+    }
+
+    // DEV ONLY: Allow signed-in active user to update ONLY their own role field for role switching in Sinzore DEV.
+    function isDevOwnerRoleSwitch(userId) {
+      return isOwner(userId) &&
+        isNotRemoved() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']) &&
+        request.resource.data.role is string &&
+        request.resource.data.role.lower() in ['member', 'secretary', 'treasurer', 'admin'];
+    }
+
+    function checkAdminSelfStepDownGov(userId) {
+      let beforeGov = get(govDocPath()).data;
+      let afterGov = getAfter(govDocPath()).data;
+      return beforeGov.adminUids is list &&
+        beforeGov.adminUids.size() >= 2 &&
+        userId in beforeGov.adminUids &&
+        afterGov.adminUids is list &&
+        afterGov.adminUids.size() >= 1 &&
+        !(userId in afterGov.adminUids);
+    }
+
+    function isAdminSelfStepDown(userId) {
+      return isOwner(userId) &&
+        isAdmin() &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == resource.data.isDeleted) &&
+        request.resource.data.get('status', 'Active') == resource.data.get('status', 'Active') &&
+        request.resource.data.role is string &&
+        request.resource.data.role.lower() == 'member' &&
+        exists(govDocPath()) &&
+        checkAdminSelfStepDownGov(userId);
+    }
+
+    function checkAdminTargetRoleChange(userId, oldRole, newRole) {
+      let afterGov = getAfter(govDocPath()).data;
+      return isActiveUserData(resource.data) &&
+        newRole in ['member', 'treasurer', 'secretary', 'admin'] &&
+        afterGov.adminUids is list &&
+        afterGov.adminUids.size() >= 1 &&
+        afterGov.adminUids.size() <= 2 &&
+        request.auth.uid in afterGov.adminUids &&
+        (
+          newRole != 'admin' ||
+          (
+            userId in afterGov.adminUids &&
+            (!exists(govDocPath()) || (
+              !(userId in get(govDocPath()).data.adminUids) &&
+              get(govDocPath()).data.adminUids.size() < 2
+            )) &&
+            (oldRole != 'treasurer' || afterGov.get('treasurerUid', '') == '') &&
+            (oldRole != 'secretary' || afterGov.get('secretaryUid', '') == '')
+          )
+        ) &&
+        (
+          newRole != 'treasurer' ||
+          (
+            afterGov.get('treasurerUid', '') == userId &&
+            !(userId in afterGov.adminUids) &&
+            (!exists(govDocPath()) || get(govDocPath()).data.get('treasurerUid', '') == '') &&
+            (oldRole != 'secretary' || afterGov.get('secretaryUid', '') == '')
+          )
+        ) &&
+        (
+          newRole != 'secretary' ||
+          (
+            afterGov.get('secretaryUid', '') == userId &&
+            !(userId in afterGov.adminUids) &&
+            (!exists(govDocPath()) || get(govDocPath()).data.get('secretaryUid', '') == '') &&
+            (oldRole != 'treasurer' || afterGov.get('treasurerUid', '') == '')
+          )
+        ) &&
+        (
+          newRole != 'member' ||
+          (
+            !(userId in afterGov.adminUids) &&
+            (oldRole != 'treasurer' || afterGov.get('treasurerUid', '') == '') &&
+            (oldRole != 'secretary' || afterGov.get('secretaryUid', '') == '')
+          )
+        );
+    }
+
+    function isAuthorizedAdminTargetUpdate(userId) {
+      let oldRole = resource.data.get('role', 'Member') is string ? resource.data.get('role', 'Member').lower() : 'member';
+      let newRole = request.resource.data.get('role', 'Member') is string ? request.resource.data.get('role', 'Member').lower() : 'member';
+      return isAdmin() &&
+        userId != request.auth.uid &&
+        (oldRole == newRole || checkAdminTargetRoleChange(userId, oldRole, newRole));
+    }
+
+    function checkTreasurerHandoffTransfer(userId, transferId) {
+      let afterGov = getAfter(govDocPath()).data;
+      let transferBefore = get(/databases/$(database)/documents/treasurer_transfers/$(transferId)).data;
+      let transferAfter = getAfter(/databases/$(database)/documents/treasurer_transfers/$(transferId)).data;
+      return transferBefore.status == 'PENDING' &&
+        transferAfter.status == 'ACCEPTED' &&
+        transferBefore.fromTreasurerUid == request.auth.uid &&
+        afterGov.get('treasurerUid', '') == transferBefore.nomineeUid &&
+        afterGov.get('pendingTransferId', '') == '' &&
+        (
+          (userId == request.auth.uid && request.resource.data.role is string && request.resource.data.role.lower() == 'member') ||
+          (userId == transferBefore.nomineeUid && isActiveUserData(resource.data) && request.resource.data.role is string && request.resource.data.role.lower() == 'treasurer')
+        );
+    }
+
+    function checkTreasurerHandoffBeforeGov(userId) {
+      let beforeGov = get(govDocPath()).data;
+      let transferId = beforeGov.get('pendingTransferId', '');
+      return transferId != '' &&
+        exists(/databases/$(database)/documents/treasurer_transfers/$(transferId)) &&
+        checkTreasurerHandoffTransfer(userId, transferId);
+    }
+
+    function isTreasurerTransferAcceptanceUserUpdate(userId) {
+      return isTreasurer() &&
+        exists(govDocPath()) &&
+        checkTreasurerHandoffBeforeGov(userId);
+    }
+
+    function checkSecretaryHandoffTransfer(userId, transferId) {
+      let afterGov = getAfter(govDocPath()).data;
+      let transferBefore = get(/databases/$(database)/documents/secretary_transfers/$(transferId)).data;
+      let transferAfter = getAfter(/databases/$(database)/documents/secretary_transfers/$(transferId)).data;
+      return transferBefore.status == 'PENDING' &&
+        transferAfter.status == 'ACCEPTED' &&
+        transferBefore.fromSecretaryUid == request.auth.uid &&
+        afterGov.get('secretaryUid', '') == transferBefore.nomineeUid &&
+        afterGov.get('pendingSecretaryTransferId', '') == '' &&
+        (
+          (userId == request.auth.uid && request.resource.data.role is string && request.resource.data.role.lower() == 'member') ||
+          (userId == transferBefore.nomineeUid && isActiveUserData(resource.data) && request.resource.data.role is string && request.resource.data.role.lower() == 'secretary')
+        );
+    }
+
+    function checkSecretaryHandoffBeforeGov(userId) {
+      let beforeGov = get(govDocPath()).data;
+      let transferId = beforeGov.get('pendingSecretaryTransferId', '');
+      return transferId != '' &&
+        exists(/databases/$(database)/documents/secretary_transfers/$(transferId)) &&
+        checkSecretaryHandoffTransfer(userId, transferId);
+    }
+
+    function isSecretaryTransferAcceptanceUserUpdate(userId) {
+      return isSecretary() &&
+        exists(govDocPath()) &&
+        checkSecretaryHandoffBeforeGov(userId);
+    }
+
+    // --- USERS COLLECTION ---
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        (!('isDeleted' in request.resource.data) || request.resource.data.isDeleted == false) &&
+        (
+          !('role' in request.resource.data) ||
+          (request.resource.data.role is string && request.resource.data.role.lower() == 'member') ||
+          (request.resource.data.role is string &&
+           request.resource.data.role.lower() == 'admin' &&
+           !exists(/databases/$(database)/documents/config/admin_lock))
+        )
+      );
+      allow update: if isOwnerNonRoleProfileUpdate(userId) ||
+        isDevOwnerRoleSwitch(userId) ||
+        isAdminSelfStepDown(userId) ||
+        isAuthorizedAdminTargetUpdate(userId) ||
+        isTreasurerTransferAcceptanceUserUpdate(userId) ||
+        isSecretaryTransferAcceptanceUserUpdate(userId);
+      allow delete: if isAdmin();
+    }
+
+    // --- MEMBER PROFILES COLLECTION ---
+    match /member_profiles/{memberId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // --- GLOBAL CONFIG COLLECTION ---
+    match /config/admin_lock {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        !exists(/databases/$(database)/documents/config/admin_lock) &&
+        request.resource.data.adminUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role is string &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'admin'
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /config/role_governance {
+      allow read: if isAuthenticated();
+      allow create: if (
+        isAdmin() &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids.size() >= 1 &&
+        request.resource.data.adminUids.size() <= 2 &&
+        request.auth.uid in request.resource.data.adminUids &&
+        request.resource.data.get('treasurerUid', '') is string &&
+        request.resource.data.get('secretaryUid', '') is string &&
+        (
+          request.resource.data.get('pendingTransferId', '') == '' ||
+          getAfter(/databases/$(database)/documents/treasurer_transfers/$(request.resource.data.pendingTransferId)).data.status == 'PENDING'
+        ) &&
+        (
+          request.resource.data.get('pendingSecretaryTransferId', '') == '' ||
+          getAfter(/databases/$(database)/documents/secretary_transfers/$(request.resource.data.pendingSecretaryTransferId)).data.status == 'PENDING'
+        )
+      ) || (
+        isAuthenticated() &&
+        !exists(/databases/$(database)/documents/config/admin_lock) &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids == [request.auth.uid] &&
+        request.resource.data.get('treasurerUid', '') == '' &&
+        request.resource.data.get('pendingTransferId', '') == '' &&
+        request.resource.data.get('secretaryUid', '') == '' &&
+        request.resource.data.get('pendingSecretaryTransferId', '') == ''
+      );
+      allow update: if (
+        isAdmin() &&
+        request.resource.data.adminUids is list &&
+        request.resource.data.adminUids.size() >= 1 &&
+        request.resource.data.adminUids.size() <= 2 &&
+        request.resource.data.get('treasurerUid', '') is string &&
+        request.resource.data.get('secretaryUid', '') is string &&
+        (
+          request.resource.data.get('treasurerUid', '') == resource.data.get('treasurerUid', '') ||
+          resource.data.get('treasurerUid', '') == '' ||
+          request.resource.data.get('treasurerUid', '') == ''
+        ) &&
+        (
+          request.resource.data.get('pendingTransferId', '') == resource.data.get('pendingTransferId', '') ||
+          (
+            resource.data.get('pendingTransferId', '') == '' &&
+            request.resource.data.get('pendingTransferId', '') != '' &&
+            getAfter(/databases/$(database)/documents/treasurer_transfers/$(request.resource.data.pendingTransferId)).data.status == 'PENDING'
+          )
+        ) &&
+        (
+          request.resource.data.get('secretaryUid', '') == resource.data.get('secretaryUid', '') ||
+          resource.data.get('secretaryUid', '') == '' ||
+          request.resource.data.get('secretaryUid', '') == ''
+        ) &&
+        (
+          request.resource.data.get('pendingSecretaryTransferId', '') == resource.data.get('pendingSecretaryTransferId', '') ||
+          (
+            resource.data.get('pendingSecretaryTransferId', '') == '' &&
+            request.resource.data.get('pendingSecretaryTransferId', '') != '' &&
+            getAfter(/databases/$(database)/documents/secretary_transfers/$(request.resource.data.pendingSecretaryTransferId)).data.status == 'PENDING'
+          )
+        )
+      ) || (
+        isTreasurer() &&
+        resource.data.get('pendingTransferId', '') != '' &&
+        request.resource.data.get('pendingTransferId', '') == '' &&
+        request.resource.data.adminUids == resource.data.adminUids &&
+        get(/databases/$(database)/documents/treasurer_transfers/$(resource.data.pendingTransferId)).data.fromTreasurerUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/treasurer_transfers/$(resource.data.pendingTransferId)).data.status in ['ACCEPTED', 'REJECTED']
+      ) || (
+        isSecretary() &&
+        resource.data.get('pendingSecretaryTransferId', '') != '' &&
+        request.resource.data.get('pendingSecretaryTransferId', '') == '' &&
+        request.resource.data.adminUids == resource.data.adminUids &&
+        get(/databases/$(database)/documents/secretary_transfers/$(resource.data.pendingSecretaryTransferId)).data.fromSecretaryUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/secretary_transfers/$(resource.data.pendingSecretaryTransferId)).data.status in ['ACCEPTED', 'REJECTED']
+      );
+      allow delete: if false;
+    }
+
+    match /config/app_release {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff() && docId != 'app_release';
+    }
+
+    // --- TREASURER TRANSFERS COLLECTION ---
+    match /treasurer_transfers/{transferId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.requestedByAdminUid == request.auth.uid &&
+        request.resource.data.nomineeUid is string &&
+        request.resource.data.nomineeUid != '' &&
+        request.resource.data.nomineeUid != request.auth.uid &&
+        request.resource.data.fromTreasurerUid is string &&
+        request.resource.data.fromTreasurerUid != '' &&
+        request.resource.data.nomineeUid != request.resource.data.fromTreasurerUid &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)).data) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)).data) &&
+        get(/databases/$(database)/documents/users/$(request.resource.data.fromTreasurerUid)).data.role.lower() == 'treasurer' &&
+        (!exists(govDocPath()) || get(govDocPath()).data.get('pendingTransferId', '') == '') &&
+        getAfter(govDocPath()).data.get('pendingTransferId', '') == transferId &&
+        getAfter(govDocPath()).data.get('treasurerUid', '') == request.resource.data.fromTreasurerUid;
+      allow update: if isTreasurer() &&
+        resource.data.status == 'PENDING' &&
+        resource.data.fromTreasurerUid == request.auth.uid &&
+        request.resource.data.nomineeUid == resource.data.nomineeUid &&
+        request.resource.data.fromTreasurerUid == resource.data.fromTreasurerUid &&
+        request.resource.data.requestedByAdminUid == resource.data.requestedByAdminUid &&
+        request.resource.data.status in ['ACCEPTED', 'REJECTED'] &&
+        getAfter(govDocPath()).data.get('pendingTransferId', '') == '' &&
+        (
+          (
+            request.resource.data.status == 'ACCEPTED' &&
+            getAfter(govDocPath()).data.get('treasurerUid', '') == resource.data.nomineeUid &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.nomineeUid)).data.role.lower() == 'treasurer' &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.fromTreasurerUid)).data.role.lower() == 'member'
+          ) || (
+            request.resource.data.status == 'REJECTED' &&
+            getAfter(govDocPath()).data.get('treasurerUid', '') == resource.data.fromTreasurerUid
+          )
+        );
+      allow delete: if false;
+    }
+
+    // --- SECRETARY TRANSFERS COLLECTION ---
+    match /secretary_transfers/{transferId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.requestedByAdminUid == request.auth.uid &&
+        request.resource.data.nomineeUid is string &&
+        request.resource.data.nomineeUid != '' &&
+        request.resource.data.nomineeUid != request.auth.uid &&
+        request.resource.data.fromSecretaryUid is string &&
+        request.resource.data.fromSecretaryUid != '' &&
+        request.resource.data.nomineeUid != request.resource.data.fromSecretaryUid &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.nomineeUid)).data) &&
+        exists(/databases/$(database)/documents/users/$(request.resource.data.fromSecretaryUid)) &&
+        isActiveUserData(get(/databases/$(database)/documents/users/$(request.resource.data.fromSecretaryUid)).data) &&
+        get(/databases/$(database)/documents/users/$(request.resource.data.fromSecretaryUid)).data.role.lower() == 'secretary' &&
+        (!exists(govDocPath()) || get(govDocPath()).data.get('pendingSecretaryTransferId', '') == '') &&
+        getAfter(govDocPath()).data.get('pendingSecretaryTransferId', '') == transferId &&
+        getAfter(govDocPath()).data.get('secretaryUid', '') == request.resource.data.fromSecretaryUid;
+      allow update: if isSecretary() &&
+        resource.data.status == 'PENDING' &&
+        resource.data.fromSecretaryUid == request.auth.uid &&
+        request.resource.data.nomineeUid == resource.data.nomineeUid &&
+        request.resource.data.fromSecretaryUid == resource.data.fromSecretaryUid &&
+        request.resource.data.requestedByAdminUid == resource.data.requestedByAdminUid &&
+        request.resource.data.status in ['ACCEPTED', 'REJECTED'] &&
+        getAfter(govDocPath()).data.get('pendingSecretaryTransferId', '') == '' &&
+        (
+          (
+            request.resource.data.status == 'ACCEPTED' &&
+            getAfter(govDocPath()).data.get('secretaryUid', '') == resource.data.nomineeUid &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.nomineeUid)).data.role.lower() == 'secretary' &&
+            getAfter(/databases/$(database)/documents/users/$(resource.data.fromSecretaryUid)).data.role.lower() == 'member'
+          ) || (
+            request.resource.data.status == 'REJECTED' &&
+            getAfter(govDocPath()).data.get('secretaryUid', '') == resource.data.fromSecretaryUid
+          )
+        );
+      allow delete: if false;
+    }
+
+    // --- LOANS COLLECTION ---
+    match /loans/{loanId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.applicantId == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.memberId == request.auth.uid ||
+        request.resource.data.applicantUid == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- CONTRIBUTIONS COLLECTION ---
+    match /contributions/{contributionId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.contributorUid == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- REPAYMENTS COLLECTION ---
+    match /repayments/{repaymentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.memberId == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- PAYMENTS COLLECTION ---
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.memberId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- IMMUTABLE LEDGER COLLECTION ---
+    match /ledger/{ledgerId} {
+      allow read: if isAuthenticated();
+      allow create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // --- MANUAL RECORDS LOGS ---
+    match /manual_records/{logId} {
+      allow read: if isAuthenticated();
+      allow create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // --- ACTIVITIES COLLECTION ---
+    match /activities/{activityId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        isStaff() ||
+        request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // --- NOTIFICATIONS COLLECTION ---
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      // Admin-created announcements can be edited/deleted by Admin.
+      // Secretary-created announcements can ONLY be edited/deleted by the Secretary who authored them.
+      // System-generated notifications are immutable and only removed by a full system wipe.
+      allow update: if resource.data.type is string &&
+        resource.data.type.lower() == 'announcement' &&
+        (!('type' in request.resource.data) ||
+          (request.resource.data.type is string && request.resource.data.type.lower() == 'announcement')) &&
+        (
+          isAdmin() ||
+          (
+            isSecretary() &&
+            (resource.data.get('createdBy', '') == request.auth.uid ||
+             resource.data.get('authorId', '') == request.auth.uid) &&
+            request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '') &&
+            request.resource.data.get('authorId', '') == resource.data.get('authorId', '')
+          )
+        );
+      allow delete: if resource.data.type is string &&
+        resource.data.type.lower() == 'announcement' &&
+        (
+          isAdmin() ||
+          (
+            isSecretary() &&
+            (resource.data.get('createdBy', '') == request.auth.uid ||
+             resource.data.get('authorId', '') == request.auth.uid)
+          )
+        );
+    }
+
+    // --- MPESA TRANSACTIONS COLLECTION ---
+    match /mpesa_transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+
+    // --- PAYMENT TRANSACTIONS COLLECTION ---
+    match /payment_transactions/{transactionId} {
+      allow read: if isAuthenticated();
+      allow write: if isStaff();
+    }
+  }
+}

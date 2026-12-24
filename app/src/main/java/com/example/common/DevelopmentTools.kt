@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.common.components.AnimatedGlassDialog
 import com.example.common.components.LoanSummaryCard
 import com.example.common.components.PrimaryButton
@@ -49,6 +50,9 @@ fun DevelopmentRoleSwitcherDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (!BuildConfig.ENABLE_DEV_TOOLS) {
+        return
+    }
     val firestore = remember { FirebaseFirestore.getInstance() }
     val auth = remember { FirebaseAuth.getInstance() }
     val uid = auth.currentUser?.uid
@@ -190,7 +194,7 @@ fun DevelopmentRoleSwitcherDialog(
                     text = "Apply",
                     onClick = {
                         val targetRole = selectedRole
-                        if (uid != null && targetRole != null && !isUpdating) {
+                        if (BuildConfig.ENABLE_DEV_TOOLS && uid != null && targetRole != null && !isUpdating) {
                             isUpdating = true
                             errorMessage = null
                             firestore.collection("users").document(uid)

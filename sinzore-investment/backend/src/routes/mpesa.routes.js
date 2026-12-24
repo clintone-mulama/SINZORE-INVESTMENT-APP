@@ -11,8 +11,14 @@ router.post('/b2c', verifyToken, requireTreasuryStaff, mpesaController.disburseB
 router.post('/retry', verifyToken, mpesaController.retryTransaction);
 
 // Dev Mode simulation routes
-router.post('/simulate/stk-callback', verifyToken, requireTreasuryStaff, mpesaController.simulateStkCallback);
-router.post('/simulate/b2c-callback', verifyToken, requireTreasuryStaff, mpesaController.simulateB2cCallback);
+const requireDevTools = (req, res, next) => {
+  if (process.env.ENABLE_DEV_TOOLS !== 'true') {
+    return res.status(403).json({ error: 'Disabled in production' });
+  }
+  return next();
+};
+router.post('/simulate/stk-callback', requireDevTools, verifyToken, requireTreasuryStaff, mpesaController.simulateStkCallback);
+router.post('/simulate/b2c-callback', requireDevTools, verifyToken, requireTreasuryStaff, mpesaController.simulateB2cCallback);
 
 // Transaction History & Reconciliation
 router.get('/transactions', verifyToken, mpesaController.getPaymentTransactions);

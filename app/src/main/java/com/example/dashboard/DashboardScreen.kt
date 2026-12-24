@@ -1006,81 +1006,83 @@ fun DashboardSuccessState(
             )
         }
 
-        // --- Development Tools Section ---
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "DEVELOPMENT TOOLS",
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            ),
-            color = MutedText
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        // --- Development Tools Section (DEV flavor only) ---
+        if (com.example.BuildConfig.ENABLE_DEV_TOOLS) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "DEVELOPMENT TOOLS",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                ),
+                color = MutedText
+            )
+            Spacer(modifier = Modifier.height(12.dp))
 
-        var showRoleSwitcherDialog by remember { mutableStateOf(false) }
+            var showRoleSwitcherDialog by remember { mutableStateOf(false) }
 
-        GlassSlabCard(
-            onClick = { showRoleSwitcherDialog = true },
-            containerColor = SurfaceContainer,
-            borderColor = SubtleGoldBorder,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 40.dp)
-                .testTag("switch_role_card")
-        ) {
-            Row(
+            GlassSlabCard(
+                onClick = { showRoleSwitcherDialog = true },
+                containerColor = SurfaceContainer,
+                borderColor = SubtleGoldBorder,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(bottom = 40.dp)
+                    .testTag("switch_role_card")
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceContainerHigh)
-                            .border(1.dp, InstitutionalGoldBorder, RoundedCornerShape(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = InstitutionalGold
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SurfaceContainerHigh)
+                                .border(1.dp, InstitutionalGoldBorder, RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = null,
+                                tint = InstitutionalGold
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Set My Development Role",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = PrimaryText,
+                                modifier = Modifier.testTag("set_my_development_role_title")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Switch active testing role",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText
+                            )
+                        }
                     }
-                    Column {
-                        Text(
-                            text = "Set My Development Role",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = PrimaryText,
-                            modifier = Modifier.testTag("set_my_development_role_title")
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Switch active testing role",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MutedText
+                    )
                 }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MutedText
+            }
+
+            if (showRoleSwitcherDialog) {
+                com.example.common.DevelopmentRoleSwitcherDialog(
+                    onDismiss = { showRoleSwitcherDialog = false }
                 )
             }
-        }
-
-        if (showRoleSwitcherDialog) {
-            com.example.common.DevelopmentRoleSwitcherDialog(
-                onDismiss = { showRoleSwitcherDialog = false }
-            )
         }
         }
     }

@@ -162,8 +162,8 @@ class MpesaController {
    */
   async simulateStkCallback(req, res, next) {
     try {
-      if (process.env.NODE_ENV === 'production') {
-        return errorResponse(res, 'Not allowed.', 403);
+      if (process.env.ENABLE_DEV_TOOLS !== 'true') {
+        return res.status(403).json({ error: 'Disabled in production' });
       }
 
       const { checkoutRequestId, resultCode, mpesaReceiptNumber } = req.body;
@@ -188,8 +188,8 @@ class MpesaController {
    */
   async simulateB2cCallback(req, res, next) {
     try {
-      if (process.env.NODE_ENV === 'production') {
-        return errorResponse(res, 'Not allowed.', 403);
+      if (process.env.ENABLE_DEV_TOOLS !== 'true') {
+        return res.status(403).json({ error: 'Disabled in production' });
       }
 
       const { conversationId, resultCode, mpesaReceiptNumber } = req.body;

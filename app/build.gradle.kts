@@ -30,12 +30,14 @@ android {
       applicationId = "com.sinzore.investment"
       resValue("string", "app_name", "Sinzore Investment")
       buildConfigField("String", "API_BASE_URL", "\"https://sinzore-backend-v2.onrender.com/api/\"")
+      buildConfigField("boolean", "ENABLE_DEV_TOOLS", "false")
     }
     create("dev") {
       dimension = "env"
       applicationIdSuffix = ".dev"
       resValue("string", "app_name", "Sinzore DEV")
       buildConfigField("String", "API_BASE_URL", "\"https://sinzore-api-dev.onrender.com/api/\"")
+      buildConfigField("boolean", "ENABLE_DEV_TOOLS", "true")
     }
   }
 
